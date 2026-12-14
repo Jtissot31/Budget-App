@@ -1,20 +1,17 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { AppIcon } from '@/components/icons/AppIcon';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal';
-import { DatePickerField } from '@/components/MinimalDatePicker';
+import { MinimalDatePicker } from '@/components/MinimalDatePicker';
 import { NumericAmountInput } from '@/components/NumericAmountInput';
 import { PageTransition } from '@/components/PageTransition';
-import { ChipSelectField } from '@/components/ChipSelectField';
-import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { RegionPickerSheet } from '@/components/RegionPickerSheet';
+import { formatFriendlyDateLabel } from '@/lib/formatFriendlyDateLabel';
 import { SettingsPickerSheet } from '@/components/SettingsPickerSheet';
 import { HeaderIconButton, PageHeader } from '@/components/kit';
 import { SettingsSection } from '@/components/SettingsSection';
 import {
-  SettingsCustomRow,
   SettingsNavigationRow,
   SettingsToggleRow,
 } from '@/components/SettingsRow';
@@ -28,14 +25,11 @@ import {
 } from '@/constants/settingsOptions';
 import { formatRegionLabel } from '@/constants/regions';
 import {
-  destructiveTextActionStyle,
   FLOATING_NAV_CONTENT_PADDING,
   PAGE_TITLE_CONTENT_GAP,
   radius,
   screenHorizontalGutter,
   spacing,
-  subtleDeleteButtonStyle,
-  typography,
   typographyKit,
   type AppColors,
   type ThemePreference,
@@ -86,20 +80,30 @@ import {
 import { GeminiApiKeySheet } from '@/components/GeminiApiKeySheet';
 import { useAppTheme } from '@/lib/themeContext';
 
-type PickerKind = 'currency' | 'language' | 'region' | 'pay_frequency' | null;
+type PickerKind =
+  | 'theme'
+  | 'currency'
+  | 'language'
+  | 'region'
+  | 'date_format'
+  | 'numpad'
+  | 'pay_frequency'
+  | 'pay_last'
+  | 'pay_second_last'
+  | null;
 
-const LANGUAGE_TABS: { id: DisplayLanguage; label: string }[] = [
-  { id: 'fr-CA', label: '🇨🇦 FR' },
-  { id: 'en-CA', label: '🇨🇦 EN' },
-  { id: 'en-US', label: '🇺🇸 US' },
+const THEME_OPTIONS: { id: ThemePreference; label: string }[] = [
+  { id: 'light', label: 'Clair' },
+  { id: 'dark', label: 'Sombre' },
 ];
 
 export default function SettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { colors, isLight, mode, setMode } = useAppTheme();
+  const { colors, mode, setMode } = useAppTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
   const scrollRef = useRef<ScrollView>(null);
+  const payAmountRef = useRef<TextInput>(null);
 
   const [currency, setCurrency] = useState<CurrencyCode>('CAD');
   const [language, setLanguage] = useState<DisplayLanguage>('fr-CA');
@@ -185,10 +189,6 @@ export default function SettingsScreen() {
 
   useRefreshOnFocus(load, { minIntervalMs: 8_000 });
 
-  const handleThemeChange = (next: ThemePreference) => {
-    void setMode(next);
-  };
-
   const handleConnectAccount = async () => {
     if (cloudConnected) {
       await setCloudAccountConnected(false);
@@ -219,14 +219,6 @@ export default function SettingsScreen() {
     setCloudConnected(false);
     showFeedback(result.ok ? 'Données cloud' : 'Impossible', result.message, result.ok ? 'warning' : 'error');
   };
-
-  const themeTabs = useMemo(
-    () => [
-      { id: 'light' as const, label: 'Clair', icon: 'sunny-outline' as const },
-      { id: 'dark' as const, label: 'Sombre', icon: 'moon-outline' as const },
-    ],
-    [],
-  );
 
   /** Web: PageTransition already applies horizontal gutter — avoid double inset. */
   const contentGutter = Platform.OS === 'web' ? 0 : screenHorizontalGutter(insets);
@@ -265,81 +257,39 @@ export default function SettingsScreen() {
           <SettingsSection title="Compte">
             <SettingsNavigationRow
               label={cloudConnected ? 'Compte connecté' : 'Se connecter'}
-              hint={
-                cloudConnected
-                  ? 'Sauvegarde cloud active'
-                  : 'Sauvegarde tes données dans le cloud'
-              }
-              icon={cloudConnected ? 'person' : 'person-outline'}
               value={cloudConnected ? 'Actif' : connecting ? 'Connexion…' : undefined}
               onPress={() => void handleConnectAccount()}
               isLast
-              accessory={
-                cloudConnected ? (
-                  <View style={[styles.statusBadge, { backgroundColor: colors.successMuted }]}>
-                    <Text style={[styles.statusBadgeText, { color: colors.primary }]}>Connecté</Text>
-                  </View>
-                ) : undefined
-              }
             />
           </SettingsSection>
 
           <SettingsSection title="Apparence et région">
-            <SettingsCustomRow
+            <SettingsNavigationRow
               label="Thème"
-              icon="color-palette-outline"
-            >
-              <SegmentedTabs
-                tabs={themeTabs}
-                active={mode}
-                onChange={handleThemeChange}
-                size="section"
-                variant="section"
-                showDivider={false}
-              />
-            </SettingsCustomRow>
+              value={labelForOption(THEME_OPTIONS, mode)}
+              onPress={() => setActivePicker('theme')}
+            />
             <SettingsNavigationRow
               label="Région"
-              icon="earth-outline"
               value={formatRegionLabel(region)}
               onPress={() => setActivePicker('region')}
             />
-            {/* Few options → one-tap inline chips instead of a picker sheet. */}
-            <SettingsCustomRow label="Devise" icon="cash-outline">
-              <ChipSelectField
-                label="Devise"
-                showLabel={false}
-                options={CURRENCY_OPTIONS.map((option) => ({ id: option.id, label: option.label }))}
-                selectedId={currency}
-                onSelect={(id) => {
-                  setCurrency(id as typeof currency);
-                  void setDisplayCurrency(id as typeof currency);
-                }}
-              />
-            </SettingsCustomRow>
-            {/* Three options → inline one-tap switch, same control as « Thème » (no picker sheet). */}
-            <SettingsCustomRow label="Langue" icon="language-outline" isLast>
-              <SegmentedTabs
-                tabs={LANGUAGE_TABS}
-                active={language}
-                onChange={(id) => {
-                  if (id === language) return;
-                  tapHaptic();
-                  setLanguage(id);
-                  void setDisplayLanguage(id);
-                }}
-                size="section"
-                variant="section"
-                showDivider={false}
-              />
-            </SettingsCustomRow>
+            <SettingsNavigationRow
+              label="Devise"
+              value={currency}
+              onPress={() => setActivePicker('currency')}
+            />
+            <SettingsNavigationRow
+              label="Langue"
+              value={labelForOption(LANGUAGE_OPTIONS, language)}
+              onPress={() => setActivePicker('language')}
+              isLast
+            />
           </SettingsSection>
 
           <SettingsSection title="Saisie">
             <SettingsToggleRow
-              label="Haptique"
-              hint="Vibration au toucher"
-              icon="phone-portrait-outline"
+              label="Vibrations"
               value={hapticEnabled}
               onValueChange={(enabled) => {
                 setHapticEnabled(enabled);
@@ -348,128 +298,67 @@ export default function SettingsScreen() {
             />
             <SettingsToggleRow
               label="Suggestions"
-              hint="Marchands et contacts pendant la saisie"
-              icon="sparkles-outline"
               value={autocompleteEnabled}
               onValueChange={(enabled) => {
                 setAutocompleteEnabledState(enabled);
                 void setAutocompleteEnabled(enabled);
               }}
             />
-            <SettingsCustomRow
-              label="Date"
-              hint="Format dans les formulaires"
-              icon="calendar-outline"
-            >
-              <SegmentedTabs
-                tabs={DATE_FORMAT_OPTIONS.map((option) => ({
-                  id: option.id,
-                  label: option.label,
-                }))}
-                active={dateFormat}
-                onChange={(next) => {
-                  setDateFormat(next);
-                  void setDateFormatPreference(next);
-                }}
-                size="section"
-                variant="section"
-                showDivider={false}
-              />
-            </SettingsCustomRow>
-            <SettingsCustomRow
-              label="Pavé"
-              hint="Clavier des montants"
-              icon="keypad-outline"
+            <SettingsNavigationRow
+              label="Format des dates"
+              value={labelForOption(DATE_FORMAT_OPTIONS, dateFormat)}
+              onPress={() => setActivePicker('date_format')}
+            />
+            <SettingsNavigationRow
+              label="Clavier des montants"
+              value={labelForOption(NUMPAD_MODE_OPTIONS, numpadMode)}
+              onPress={() => setActivePicker('numpad')}
               isLast
-            >
-              <SegmentedTabs
-                tabs={NUMPAD_MODE_OPTIONS.map((option) => ({
-                  id: option.id,
-                  label: option.label,
-                }))}
-                active={numpadMode}
-                onChange={(next) => {
-                  setNumpadMode(next);
-                  void setNumpadDefaultMode(next);
-                }}
-                size="section"
-                variant="section"
-                showDivider={false}
-              />
-            </SettingsCustomRow>
+            />
           </SettingsSection>
 
           <SettingsSection title="Revenus">
-            <SettingsCustomRow label="Fréquence des paies" icon="repeat-outline">
-              <ChipSelectField
-                label="Fréquence des paies"
-                showLabel={false}
-                options={PAY_ESTIMATION_FREQUENCY_OPTIONS.map((option) => ({ id: option.id, label: option.label }))}
-                selectedId={payFrequency ?? ''}
-                onSelect={(id) => {
-                  const next = id as PayEstimationFrequency;
-                  setPayFrequency(next);
-                  void persistPayEstimationFrequency(next);
-                }}
-              />
-            </SettingsCustomRow>
-            <SettingsCustomRow
-              label="Avant-dernière paie"
-              icon="calendar-outline"
-            >
-              <DatePickerField
-                label="Date"
-                value={paySecondLastDate}
-                placeholder="Choisir une date"
-                variant="sheet"
-                onChangeDate={(next) => {
-                  setPaySecondLastDate(next);
-                  void persistPaySecondLastDate(next);
-                }}
-              />
-            </SettingsCustomRow>
-            <SettingsCustomRow
+            <SettingsNavigationRow
+              label="Fréquence des paies"
+              value={payFrequency ? payEstimationFrequencyLabel(payFrequency) : 'Choisir'}
+              onPress={() => setActivePicker('pay_frequency')}
+            />
+            <SettingsNavigationRow
               label="Dernière paie"
-              hint="Point de départ des estimations"
-              icon="calendar-outline"
-            >
-              <DatePickerField
-                label="Date"
-                value={payLastDate}
-                placeholder="Choisir une date"
-                variant="sheet"
-                onChangeDate={(next) => {
-                  setPayLastDate(next);
-                  void persistPayLastDate(next);
-                }}
-              />
-            </SettingsCustomRow>
-            <SettingsCustomRow
-              label="Montant moyen des paies"
-              hint="Optionnel"
-              icon="cash-outline"
+              value={payLastDate ? formatFriendlyDateLabel(payLastDate) : 'Choisir'}
+              onPress={() => setActivePicker('pay_last')}
+            />
+            <SettingsNavigationRow
+              label="Paie d’avant"
+              value={paySecondLastDate ? formatFriendlyDateLabel(paySecondLastDate) : 'Choisir'}
+              onPress={() => setActivePicker('pay_second_last')}
+            />
+            <SettingsNavigationRow
+              label="Montant moyen"
+              onPress={() => payAmountRef.current?.focus()}
               isLast
-            >
-              <NumericAmountInput
-                value={payAverageAmount}
-                onChangeText={(next) => {
-                  setPayAverageAmount(next);
-                  const parsed = Number(next);
-                  void persistPayAverageAmount(Number.isFinite(parsed) && parsed > 0 ? parsed : null);
-                }}
-                placeholder="Ex. 2 450"
-                placeholderTextColor={colors.textMuted}
-                style={styles.amountInput}
-                keyboardType="decimal-pad"
-              />
-            </SettingsCustomRow>
+              accessory={
+                <NumericAmountInput
+                  ref={payAmountRef}
+                  value={payAverageAmount}
+                  onChangeText={(next) => {
+                    setPayAverageAmount(next);
+                    const parsed = Number(next);
+                    void persistPayAverageAmount(Number.isFinite(parsed) && parsed > 0 ? parsed : null);
+                  }}
+                  placeholder="Optionnel"
+                  placeholderTextColor={colors.textMuted}
+                  style={styles.amountInput}
+                  keyboardType="decimal-pad"
+                  accessibilityLabel="Montant moyen des paies"
+                />
+              }
+            />
           </SettingsSection>
 
           <SettingsSection title="Saisie vocale">
             <SettingsNavigationRow
               label="Clé Gemini"
-              hint="Pour ajouter une dépense à la voix"
-              icon="key-outline"
               value={
                 geminiApiKeyConfigured
                   ? geminiApiKeySource === 'user'
@@ -482,59 +371,12 @@ export default function SettingsScreen() {
                 setGeminiKeySheetOpen(true);
               }}
               isLast
-              accessory={
-                <View
-                  style={[
-                    styles.statusBadge,
-                    {
-                      backgroundColor: geminiApiKeyConfigured
-                        ? colors.successMuted
-                        : colors.surfaceElevated,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.statusBadgeText,
-                      { color: geminiApiKeyConfigured ? colors.primary : colors.textMuted },
-                    ]}
-                  >
-                    {geminiApiKeyConfigured ? 'OK' : '—'}
-                  </Text>
-                </View>
-              }
             />
           </SettingsSection>
 
-          <SettingsSection title="Données cloud">
-            <View style={styles.dangerBlock}>
-              <Text style={[styles.dangerHint, { color: colors.textMuted }]}>
-                Efface les données du serveur. Celles de ce téléphone restent.
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Supprimer les données cloud"
-                disabled={deletingCloud}
-                onPress={() => {
-                  tapHaptic();
-                  setConfirmDeleteVisible(true);
-                }}
-                style={({ pressed }) => [pressed && styles.pressed, deletingCloud && styles.disabled]}
-              >
-                <View style={subtleDeleteButtonStyle(isLight, { alignSelf: 'stretch' })}>
-                  <AppIcon family="ionicons" name="trash-outline" size={16} color={colors.danger} />
-                  <Text style={destructiveTextActionStyle(isLight)}>
-                    {deletingCloud ? 'Suppression…' : 'Supprimer les données cloud'}
-                  </Text>
-                </View>
-              </Pressable>
-            </View>
-          </SettingsSection>
-
-          <SettingsSection title="Aide">
+          <SettingsSection title="Autre">
             <SettingsNavigationRow
               label="Revoir l’introduction"
-              icon="sparkles-outline"
               onPress={() => {
                 tapHaptic();
                 void (async () => {
@@ -542,26 +384,88 @@ export default function SettingsScreen() {
                   router.replace('/onboarding');
                 })();
               }}
-              isLast
             />
-          </SettingsSection>
-
-          {__DEV__ ? (
-            <SettingsSection title="Développeur">
+            {__DEV__ ? (
               <SettingsNavigationRow
                 label="Catalogue icônes Lucide"
-                icon="grid-outline"
                 onPress={() => {
                   tapHaptic();
                   router.push('/lucide-icons');
                 }}
-                isLast
               />
-            </SettingsSection>
-          ) : null}
+            ) : null}
+            <SettingsNavigationRow
+              label={deletingCloud ? 'Suppression…' : 'Supprimer les données cloud'}
+              destructive
+              onPress={() => {
+                if (deletingCloud) return;
+                setConfirmDeleteVisible(true);
+              }}
+              isLast
+            />
+          </SettingsSection>
 
           <Text style={[styles.footer, { color: colors.textMuted }]}>Budget-OX · v1.0</Text>
         </ScrollView>
+
+        <SettingsPickerSheet
+          visible={activePicker === 'theme'}
+          title="Thème"
+          options={THEME_OPTIONS}
+          selectedId={mode}
+          onClose={() => setActivePicker(null)}
+          onSelect={(id) => {
+            void setMode(id);
+          }}
+        />
+
+        <SettingsPickerSheet
+          visible={activePicker === 'date_format'}
+          title="Format des dates"
+          options={DATE_FORMAT_OPTIONS}
+          selectedId={dateFormat}
+          onClose={() => setActivePicker(null)}
+          onSelect={(id) => {
+            setDateFormat(id);
+            void setDateFormatPreference(id);
+          }}
+        />
+
+        <SettingsPickerSheet
+          visible={activePicker === 'numpad'}
+          title="Clavier des montants"
+          options={NUMPAD_MODE_OPTIONS}
+          selectedId={numpadMode}
+          onClose={() => setActivePicker(null)}
+          onSelect={(id) => {
+            setNumpadMode(id);
+            void setNumpadDefaultMode(id);
+          }}
+        />
+
+        <MinimalDatePicker
+          visible={activePicker === 'pay_last'}
+          value={payLastDate}
+          allowClear={false}
+          onCancel={() => setActivePicker(null)}
+          onConfirm={(next) => {
+            setPayLastDate(next);
+            void persistPayLastDate(next);
+            setActivePicker(null);
+          }}
+        />
+
+        <MinimalDatePicker
+          visible={activePicker === 'pay_second_last'}
+          value={paySecondLastDate}
+          allowClear={false}
+          onCancel={() => setActivePicker(null)}
+          onConfirm={(next) => {
+            setPaySecondLastDate(next);
+            void persistPaySecondLastDate(next);
+            setActivePicker(null);
+          }}
+        />
 
         <SettingsPickerSheet
           visible={activePicker === 'currency'}
@@ -714,21 +618,16 @@ const createStyles = (colors: AppColors) =>
       marginTop: spacing.sm,
       alignSelf: 'stretch',
     },
+    /** Borderless, right-aligned — reads like the other rows' values. */
     amountInput: {
-      alignSelf: 'stretch',
-      width: '100%',
-      maxWidth: '100%',
-      minWidth: 0,
-      minHeight: 50,
-      borderRadius: radius.md,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      backgroundColor: colors.surfaceElevated,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.md + 2,
+      minWidth: 96,
+      maxWidth: 160,
+      paddingVertical: 0,
+      paddingHorizontal: 0,
+      textAlign: 'right',
       color: colors.text,
-      fontSize: typography.body,
-      fontWeight: '700',
+      ...typographyKit.metaMedium,
+      lineHeight: typographyKit.metaMedium.fontSize + 4,
     },
     pressed: {
       opacity: 0.82,
