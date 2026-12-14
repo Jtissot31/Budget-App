@@ -12,7 +12,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomSheet } from '@/components/BottomSheet';
@@ -48,12 +48,16 @@ const EXAMPLE = '« 50 $ d’essence chez Petro-Canada »';
 /** Compact while listening (orb + one line + Terminer); taller only for the recap form. */
 const SHEET_HEIGHT_RATIO = 0.36;
 const SHEET_RESULT_HEIGHT_RATIO = 0.52;
+/** Orb + titre + indice + « Terminer » : la feuille d'écoute grandit pour ne jamais passer sous la barre Android. */
+const LISTENING_CONTENT_HEIGHT = 330;
+const SHEET_MAX_LISTENING_RATIO = 0.62;
 
 const ERROR_COPY: Record<VoiceCaptureErrorKind, { icon: string; title: string; message: string }> = {
   permission: { icon: 'mic-off-outline', title: 'Micro non autorisé', message: 'Autorise le micro dans les réglages de l’appareil.' },
   recording: { icon: 'mic-off-outline', title: 'Micro indisponible', message: 'L’enregistrement n’a pas démarré. Réessaie.' },
   'no-speech': { icon: 'volume-mute-outline', title: 'Je n’ai rien entendu', message: `Essaie par ex. ${EXAMPLE}.` },
   'no-api-key': { icon: 'key-outline', title: 'Clé Gemini absente', message: 'Ajoute ta clé API Gemini dans les réglages IA.' },
+  quota: { icon: 'wallet-outline', title: 'Crédits Gemini épuisés', message: 'Recharge tes crédits dans Google AI Studio, puis réessaie.' },
   network: { icon: 'cloud-offline-outline', title: 'Transcription impossible', message: 'Vérifie ta connexion puis réessaie.' },
 };
 
@@ -66,6 +70,15 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
   const router = useRouter();
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight, fontScale } = useWindowDimensions();
+  const bottomPadding = Math.max(insets.bottom, spacing.sm) + spacing.md;
+  const listeningRatio = Math.min(
+    SHEET_MAX_LISTENING_RATIO,
+    Math.max(
+      SHEET_HEIGHT_RATIO,
+      (SHEET_HANDLE_DRAG_ZONE_HEIGHT + LISTENING_CONTENT_HEIGHT * Math.max(1, fontScale) + bottomPadding) / windowHeight,
+    ),
+  );
   /** Brouillon complet : plus de question, on montre le récapitulatif. */
   const [finished, setFinished] = useState(false);
   /** Pendant que l'app parle, le micro est coupé (sinon il s'entendrait). */
@@ -409,12 +422,12 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
       hideTitleRow
       glass
       handle={handle}
-      heightRatio={finished ? SHEET_RESULT_HEIGHT_RATIO : SHEET_HEIGHT_RATIO}
+      heightRatio={finished ? Math.max(SHEET_RESULT_HEIGHT_RATIO, listeningRatio) : listeningRatio}
       scrollable={false}
       sheetStyle={styles.sheet}
       scrollContentContainerStyle={{
         paddingHorizontal: spacing.lg,
-        paddingBottom: Math.max(insets.bottom, spacing.sm) + spacing.md,
+        paddingBottom: bottomPadding,
         flex: 1,
         minHeight: SHEET_HANDLE_DRAG_ZONE_HEIGHT,
       }}

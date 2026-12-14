@@ -26,7 +26,7 @@ const TRANSCRIPTION_PROMPT = [
  */
 const AUDIO_MIME_CANDIDATES = ['audio/mp4', 'audio/aac'] as const;
 
-export type TranscriptionFailureKind = 'no-api-key' | 'no-speech' | 'network';
+export type TranscriptionFailureKind = 'no-api-key' | 'no-speech' | 'quota' | 'network';
 
 export class TranscriptionError extends Error {
   readonly kind: TranscriptionFailureKind;
@@ -121,5 +121,9 @@ export async function transcribeSpeechFromFile(uri: string, signal?: AbortSignal
       : lastError instanceof Error
         ? lastError.message
         : 'erreur inconnue';
+  // 402 = crédits prépayés épuisés, 429 = quota : ce n'est pas la connexion du téléphone.
+  if (lastError instanceof GeminiApiError && (lastError.status === 402 || lastError.status === 429)) {
+    throw new TranscriptionError('quota', `Crédits Gemini épuisés : ${detail}`);
+  }
   throw new TranscriptionError('network', `Transcription impossible : ${detail}`);
 }

@@ -42,6 +42,7 @@ export type VoiceCaptureErrorKind =
   | 'recording'
   | 'no-speech'
   | 'no-api-key'
+  | 'quota'
   | 'network';
 
 /** Garde-fou : au-delà, on coupe et on transcrit ce qui a été dit. */
