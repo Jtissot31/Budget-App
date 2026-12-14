@@ -344,8 +344,8 @@ export default function BudgetScreen() {
                     </View>
                   }
                 />
-                {/* Inset grouped list: every category in one card, hairlines between rows. */}
-                <ListCard>
+                {/* Same card as « Où va ton argent »: rows stacked with air, no hairlines. */}
+                <ListCard style={styles.categoryCard}>
                   {listCategories.map((category, index) => (
                     <Reveal key={category.id} index={3 + index}>
                       <BudgetCategoryTile
@@ -462,15 +462,15 @@ const styles = StyleSheet.create({
   starterSection: { gap: spacing.md },
   customRow: { flexDirection: 'row' },
   // Last row of the categories card; matches BudgetCategoryTile layout="row": 48 px lead, 12/14 padding.
+  categoryCard: { paddingVertical: 6 },
   newRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    minHeight: 72,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    gap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
   },
-  newRowLead: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  newRowLead: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   newRowWell: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   newRowTitle: { ...jakartaSemiboldText, fontSize: 15, lineHeight: 20, flexShrink: 1 },
   sectionActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

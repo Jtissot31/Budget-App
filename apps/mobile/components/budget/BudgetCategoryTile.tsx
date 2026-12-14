@@ -7,8 +7,8 @@ import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
 import { AppIcon } from '@/components/icons/AppIcon';
-import { FitText, PressScale, RingGauge } from '@/components/kit';
-import { jakartaMediumText, jakartaSemiboldText, moneyAmountTypography } from '@/constants/theme';
+import { AnimatedBar, FitText, PressScale, RingGauge } from '@/components/kit';
+import { jakartaSemiboldText, moneyAmountTypography } from '@/constants/theme';
 import type { BudgetCategoryUiModel } from '@/lib/budgetCategoryModel';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
@@ -22,7 +22,7 @@ type Props = {
   onPress: (id: string) => void;
   /** `row`: one wide card per line (ring, name and budget on the left, what's left on the right). */
   layout?: 'grid' | 'row';
-  /** Row inside a shared ListCard (inset grouped list): no own card, hairline under it unless `isLast`. */
+  /** Row inside a shared ListCard: no own card. `isLast` is kept for callers; rows no longer draw hairlines. */
   grouped?: boolean;
   isLast?: boolean;
 };
@@ -36,7 +36,6 @@ export const BudgetCategoryTile = memo(function BudgetCategoryTile({
   onPress,
   layout = 'grid',
   grouped = false,
-  isLast = false,
 }: Props) {
   const { colors } = useAppTheme();
   const over = category.usage.isOverBudget;
@@ -82,6 +81,8 @@ export const BudgetCategoryTile = memo(function BudgetCategoryTile({
   };
 
   if (layout === 'row') {
+    // Same anatomy as « Où va ton argent » on Accueil: icon · name … amount, then a thin bar … percent.
+    const barColor = over ? colors.danger : nearLimit ? BUDGET_NEAR : colors.text;
     return (
       <PressScale
         accessibilityRole="button"
@@ -98,31 +99,39 @@ export const BudgetCategoryTile = memo(function BudgetCategoryTile({
             : tileSurface,
         ]}
       >
-        {grouped && !isLast ? (
-          <View pointerEvents="none" style={[styles.rowDivider, { backgroundColor: colors.containerBorder }]} />
-        ) : null}
-        {ring}
-        <View style={styles.rowCopy}>
-          <Text style={[styles.rowName, jakartaSemiboldText, { color: colors.text }]} numberOfLines={2}>
-            {category.name}
-          </Text>
-          <Text style={[styles.rowMeta, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
-            {`${formatDisplayMoneyAbsolute(Math.round(category.spent))} sur ${formatDisplayMoneyAbsolute(Math.round(category.limit))}`}
-          </Text>
+        <View style={[styles.iconWell, { backgroundColor: colors.surfaceElevated }]}>
+          <BudgetCategoryIcon icon={category.icon} name={category.name} id={category.id} wellSize={32} glyphSize={16} />
         </View>
-        {selecting ? (
-          selectMark
-        ) : (
-          <View style={styles.rowTrailing}>
-            <Text style={[moneyAmountTypography({ tier: 'stat', fontSize: 18 }), styles.rowAmount, { color: over ? colors.danger : colors.text }]} numberOfLines={1}>
-              {leftLabel}
+        <View style={styles.rowBody}>
+          <View style={styles.rowLine}>
+            <FitText style={[styles.rowName, jakartaSemiboldText, { color: colors.text }]}>{category.name}</FitText>
+            {selecting ? (
+              selectMark
+            ) : (
+              <Text
+                style={[moneyAmountTypography({ tier: 'card', fontSize: 14 }), styles.rowAmount, { color: over ? colors.danger : colors.text }]}
+                numberOfLines={1}
+              >
+                {leftLabel}
+              </Text>
+            )}
+          </View>
+          <View style={styles.rowLine}>
+            <AnimatedBar
+              progress={Math.min(1, ratio)}
+              color={barColor}
+              trackColor={colors.borderSubtle}
+              height={5}
+              style={styles.rowBar}
+            />
+            <Text style={[styles.rowPct, jakartaSemiboldText, { color: over ? colors.danger : colors.textMuted }]}>
+              {`${pct} %`}
             </Text>
           </View>
-        )}
+        </View>
       </PressScale>
     );
   }
-
   return (
     <PressScale
       accessibilityRole="button"
@@ -185,18 +194,18 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 12,
     borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
   },
+  rowBody: { flexShrink: 1, flexGrow: 1, minWidth: 0, gap: 6 },
+  rowLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  rowBar: { flexGrow: 1, flexShrink: 1 },
+  rowPct: { fontSize: 11, lineHeight: 14, minWidth: 38, textAlign: 'right' },
   // Grouped: the shared card draws the surface; the hairline starts under the name (48 ring + 14 gap + 14 pad).
   rowGrouped: { borderRadius: 0, borderWidth: 0 },
-  rowDivider: { position: 'absolute', left: 76, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
-  rowCopy: { flexShrink: 1, flexGrow: 1, gap: 2 },
-  rowName: { fontSize: 15, lineHeight: 20 },
-  rowMeta: { fontSize: 12.5, lineHeight: 17 },
-  rowTrailing: { alignItems: 'flex-end', gap: 2, flexShrink: 0 },
-  rowAmount: { lineHeight: 23 },
+  rowName: { fontSize: 14, flexShrink: 1, flexGrow: 1 },
+  rowAmount: { flexShrink: 0 },
 });
