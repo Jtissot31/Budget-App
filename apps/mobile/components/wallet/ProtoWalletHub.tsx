@@ -525,7 +525,7 @@ export function ProtoWalletHub() {
           <>
           <Reveal index={0} style={styles.section}>
             <NetWorthOverview
-              amount={signedMoney(netWorth)}
+              amount={signedMoney(Math.round(netWorth))}
               trend={
                 netWorthPct != null
                   ? `${netWorthPct >= 0 ? '+' : '−'}${Math.abs(netWorthPct).toFixed(1).replace('.', ',')} % · 30 j`
@@ -533,8 +533,8 @@ export function ProtoWalletHub() {
               }
               trendUp={(netWorthPct ?? 0) >= 0}
               series={netWorthSeries}
-              assets={formatCompactCurrency(liquidCash)}
-              debts={creditUsed > 0 ? formatCompactCurrency(creditUsed) : null}
+              assets={formatCompactCurrency(Math.round(liquidCash))}
+              debts={creditUsed > 0 ? formatCompactCurrency(Math.round(creditUsed)) : null}
               assetsValue={liquidCash}
               debtsValue={creditUsed}
               hidden={hideBalances}

@@ -12,9 +12,11 @@ import { AppIcon } from '@/components/icons/AppIcon';
 import { AnimatedBar, AreaSparkline, FitText, ListCard, ListRow, PressScale, RingGauge, withAlpha } from '@/components/kit';
 import {
   jakartaMediumText,
+  jakartaRegularText,
   jakartaSemiboldText,
   moneyAmountTypography,
   PAGE_PADDING_HORIZONTAL,
+  transactionRowAmountTypography,
   typographyKit,
 } from '@/constants/theme';
 import type { BudgetCategoryUiModel } from '@/lib/budgetCategoryModel';
@@ -107,7 +109,13 @@ export function NextPayments({
               >
                 {next.bill.name}
               </FitText>
-              <FitText style={[styles.sub, jakartaMediumText, { color: colors.textMuted }]}>
+              {/* Warning sits under the name as plain amber text — no banner, no icon. */}
+              {nextShortfall > 0 ? (
+                <Text style={[styles.sub, jakartaMediumText, { color: AMBER }]} numberOfLines={1}>
+                  {`Fonds manquants · il manque ${formatDisplayMoneyAbsolute(nextShortfall)}`}
+                </Text>
+              ) : null}
+              <FitText style={[styles.sub, jakartaRegularText, { color: colors.textMuted }]}>
                 {[weekdayLabel(next.dateKey), next.bill.account].filter(Boolean).join(' · ')}
               </FitText>
             </View>
@@ -121,22 +129,11 @@ export function NextPayments({
             >
               {`−${formatDisplayMoneyAbsolute(next.bill.amount)}`}
             </FitText>
-            {/* Same pill as the Copilote status: dot + short label, amber when it is due within a day. */}
-            <View style={[styles.countdown, { backgroundColor: colors.surfaceElevated }]}>
-              <View style={[styles.countdownDot, { backgroundColor: nextDays <= 1 ? AMBER : colors.textMuted }]} />
-              <Text style={[styles.countdownText, { color: nextDays <= 1 ? AMBER : colors.textSecondary }]}>
-                {countdownLabel(nextDays)}
-              </Text>
-            </View>
+            {/* Countdown as plain text next to the amount, no pill or dot. */}
+            <Text style={[styles.countdownText, jakartaSemiboldText, { color: colors.textSecondary }]} numberOfLines={1}>
+              {countdownLabel(nextDays)}
+            </Text>
           </View>
-          {nextShortfall > 0 ? (
-            <View style={[styles.warning, { backgroundColor: withAlpha(AMBER, 0.12) }]}>
-              <AppIcon family="ionicons" name="alert-circle-outline" size={15} color={AMBER} />
-              <Text style={[styles.warningText, { color: AMBER }]} numberOfLines={1}>
-                {`Solde insuffisant · il manque ${formatDisplayMoneyAbsolute(nextShortfall)}`}
-              </Text>
-            </View>
-          ) : null}
         </View>
       </PressScale>
       {others.map(({ dateKey, bill }, index) => {
@@ -148,13 +145,15 @@ export function NextPayments({
             key={`${bill.sourceId ?? bill.name}:${dateKey}`}
             leading={<PayIcon bill={bill} />}
             title={bill.name}
-            subtitle={short ? `${countdownLabel(days)} · solde insuffisant` : countdownLabel(days)}
+            // Warning under the name only when money is short; the countdown sits above the amount.
+            subtitle={short ? 'Fonds manquants' : undefined}
             subtitleColor={short ? AMBER : undefined}
+            valueAbove={countdownLabel(days)}
             value={`−${formatDisplayMoneyAbsolute(bill.amount)}`}
             compactValue
             isLast={index === others.length - 1}
             onPress={() => onOpen({ dateKey, bill })}
-            accessibilityLabel={`${bill.name}, ${formatDisplayMoneyAbsolute(bill.amount)}, ${countdownLabel(days)}${short ? ', solde insuffisant' : ''}`}
+            accessibilityLabel={`${bill.name}, ${formatDisplayMoneyAbsolute(bill.amount)}, ${countdownLabel(days)}${short ? ', fonds manquants' : ''}`}
           />
         );
       })}
@@ -549,22 +548,23 @@ export function NetWorthOverview({
   );
   const split = showSplit ? (
     <View style={[styles.netWorthSplit, { backgroundColor: colors.borderSubtle }]}>
-      <View style={{ flexGrow: assetsShare, backgroundColor: colors.accentGreen }} />
-      <View style={{ flexGrow: 1 - assetsShare, backgroundColor: BUDGET_NEAR }} />
+      {/* Monochrome split: assets white, debts grey — matches the labels below without a colour legend. */}
+      <View style={{ flexGrow: assetsShare, backgroundColor: colors.text }} />
+      <View style={{ flexGrow: 1 - assetsShare, backgroundColor: colors.borderStrong }} />
     </View>
   ) : null;
   const statCells = items.map((item) => (
     <View key={item.label} style={styles.netWorthStat}>
       <View style={styles.netWorthLabel}>
-        <View style={[styles.netWorthDot, { backgroundColor: item.dot }]} />
-        <Text style={[styles.sub, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
+        <Text style={[styles.sub, jakartaRegularText, { color: colors.textMuted }]} numberOfLines={1}>
           {item.label}
         </Text>
       </View>
+      {/* Secondary figures: semibold and smaller, so the hero total stays the only extra-bold number. */}
       <FitText
-        style={[moneyAmountTypography({ tier: 'row', fontSize: 16 }), { color: item.valueColor ?? colors.text }]}
-        fontSize={16}
-        lineHeight={21}
+        style={[transactionRowAmountTypography({ fontSize: 15, lineHeight: 20 }), { color: item.valueColor ?? colors.text }]}
+        fontSize={15}
+        lineHeight={20}
         minScale={0.6}
       >
         {hidden ? '••••' : item.value}

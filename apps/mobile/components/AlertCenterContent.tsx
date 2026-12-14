@@ -1,14 +1,13 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { HomeAlertGlyph } from '@/components/alerts/HomeAlertGlyph';
-import { ListCard, PressScale, SectionLabel, withAlpha } from '@/components/kit';
-import { jakartaMediumText, jakartaSemiboldText, spacing, typographyKit } from '@/constants/theme';
+import { ListCard, PressScale, SectionLabel } from '@/components/kit';
+import { jakartaMediumText, jakartaRegularText, jakartaSemiboldText, spacing, typographyKit } from '@/constants/theme';
 import { useAppTheme } from '@/lib/themeContext';
 import { formatAlertClockTime, type AlertCenterItem, type AlertCenterSeverity } from '@/lib/alerts';
 import {
   ALERT_SEVERITY_GROUP_LABELS,
   groupAlertsBySeverity,
-  type AlertSeverityGroup,
 } from '@/lib/alertCenterFilters';
 import { alertHomePrimaryTitle, homeAlertPreviewAccent } from '@/lib/alertPresentation';
 import { tapHaptic } from '@/lib/haptics';
@@ -31,10 +30,6 @@ function severityTone(
   if (severity === 'warning') return WARN_TONE;
   if (severity === 'success') return colors.accentGreen;
   return colors.textMuted;
-}
-
-function toHex(color: string): string {
-  return /^#[0-9a-f]{6}$/i.test(color) ? color : '#8E8E9A';
 }
 
 function AlertRow({ item, isLast, onPress }: { item: AlertCenterItem; isLast: boolean; onPress: () => void }) {
@@ -60,8 +55,9 @@ function AlertRow({ item, isLast, onPress }: { item: AlertCenterItem; isLast: bo
           !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.containerBorder },
         ]}
       >
-        <View style={[styles.icon, { backgroundColor: withAlpha(toHex(tone), 0.12) }]}>
-          <HomeAlertGlyph icon={accent.icon} color={tone} size={17} />
+        {/* Bare glyph, no tinted well: only urgent keeps colour, the rest stays grey. */}
+        <View style={styles.icon}>
+          <HomeAlertGlyph icon={accent.icon} color={item.severity === 'danger' ? tone : colors.textMuted} size={20} />
         </View>
         <View style={styles.copy}>
           <View style={styles.titleRow}>
@@ -74,11 +70,11 @@ function AlertRow({ item, isLast, onPress }: { item: AlertCenterItem; isLast: bo
             <View style={styles.trailing}>
               {clock ? <Text style={[styles.time, { color: colors.textMuted }]}>{clock}</Text> : null}
               {!item.read ? (
-                <View style={[styles.unread, { backgroundColor: colors.accentGreen }]} accessibilityLabel="Non lu" />
+                <View style={[styles.unread, { backgroundColor: colors.text }]} accessibilityLabel="Non lu" />
               ) : null}
             </View>
           </View>
-          <Text style={[styles.body, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={2}>
+          <Text style={[styles.body, jakartaRegularText, { color: colors.textMuted }]} numberOfLines={2}>
             {item.message}
           </Text>
         </View>
@@ -86,12 +82,6 @@ function AlertRow({ item, isLast, onPress }: { item: AlertCenterItem; isLast: bo
       </View>
     </PressScale>
   );
-}
-
-function groupTone(group: AlertSeverityGroup, colors: { danger: string; textMuted: string }): string {
-  if (group === 'urgent') return colors.danger;
-  if (group === 'watch') return WARN_TONE;
-  return colors.textMuted;
 }
 
 export function AlertCenterContent({
@@ -107,11 +97,8 @@ export function AlertCenterContent({
     return (
       <ListCard padding={20}>
         <View style={styles.empty}>
-          <View style={[styles.emptyIcon, { backgroundColor: withAlpha('#22C55E', 0.12) }]}>
-            <AppIcon family="ionicons" name="checkmark-done" size={22} color={colors.accentGreen} />
-          </View>
           <Text style={[styles.emptyTitle, jakartaSemiboldText, { color: colors.text }]}>{emptyTitle}</Text>
-          <Text style={[styles.emptyMessage, jakartaMediumText, { color: colors.textMuted }]}>{emptyMessage}</Text>
+          <Text style={[styles.emptyMessage, jakartaRegularText, { color: colors.textMuted }]}>{emptyMessage}</Text>
         </View>
       </ListCard>
     );
@@ -120,26 +107,18 @@ export function AlertCenterContent({
   return (
     <View style={styles.list}>
       {groups.map((group) => {
-        const tone = groupTone(group.group, colors);
         const unread = group.items.filter((item) => !item.read).length;
         return (
         <View key={group.group}>
           <SectionLabel
             title={ALERT_SEVERITY_GROUP_LABELS[group.group]}
-            leading={<View style={[styles.groupDot, { backgroundColor: tone }]} />}
             trailing={
-              <Text style={[styles.groupCount, jakartaSemiboldText, { color: colors.textMuted }]} numberOfLines={1}>
+              <Text style={[styles.groupCount, jakartaRegularText, { color: colors.textMuted }]} numberOfLines={1}>
                 {unread > 0 ? `${unread} non lu${unread > 1 ? 's' : ''}` : String(group.items.length)}
               </Text>
             }
           />
-          <ListCard
-            style={
-              group.group === 'urgent'
-                ? { borderWidth: 1, borderColor: withAlpha(toHex(colors.danger), 0.45) }
-                : undefined
-            }
-          >
+          <ListCard>
             {group.items.map((item, index) => (
               <AlertRow
                 key={item.id}
@@ -161,7 +140,6 @@ export function AlertCenterContent({
 
 const styles = StyleSheet.create({
   list: { gap: spacing.lg },
-  groupDot: { width: 8, height: 8, borderRadius: 4 },
   groupCount: { fontSize: 12, lineHeight: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
   icon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
@@ -173,7 +151,6 @@ const styles = StyleSheet.create({
   unread: { width: 8, height: 8, borderRadius: 4 },
   body: { fontSize: 12, lineHeight: 16 },
   empty: { alignItems: 'center', gap: spacing.sm },
-  emptyIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   emptyTitle: { fontSize: 15 },
   emptyMessage: { fontSize: 13, lineHeight: 18, textAlign: 'center' },
 });

@@ -9,6 +9,7 @@ import { IncomeIcon } from '@/components/icons/IncomeIcon';
 import { RemoteLogoImage } from '@/components/IconFrame';
 import {
   jakartaMediumText,
+  jakartaRegularText,
   jakartaSemiboldText,
   transactionRowAmountTypography,
 } from '@/constants/theme';
@@ -180,7 +181,7 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
         </Text>
         {subtitle ? (
           <Text
-            style={[styles.subtitle, jakartaMediumText, { color: colors.textMuted }]}
+            style={[styles.subtitle, jakartaRegularText, { color: colors.textMuted }]}
             numberOfLines={1}
             ellipsizeMode="tail"
           >

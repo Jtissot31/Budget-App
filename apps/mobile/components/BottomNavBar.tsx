@@ -74,9 +74,9 @@ export function BottomNavBar({ currentTab, onTabPress }: BottomNavBarProps) {
       style={[
         styles.container,
         solidFill && { backgroundColor: isLight ? '#FFFFFF' : '#09090B' },
-        { borderTopColor: isLight ? 'rgba(15, 15, 30, 0.06)' : '#27272A' },
+        { borderTopColor: isLight ? 'rgba(15, 15, 30, 0.06)' : 'rgba(255, 255, 255, 0.06)' },
         // Breathing room above Android's system nav bar (insets alone put the labels right on it).
-        { paddingBottom: Math.max(insets.bottom, 4) + 10 },
+        { paddingBottom: Math.max(insets.bottom, 4) + 14 },
       ]}
     >
       {Platform.OS === 'ios' ? (
@@ -114,7 +114,7 @@ function TabIcon({ name, active, color }: { name: TabItem['icon']; active: boole
   const pop = usePopOnActive(active, 1.14, true);
   return (
     <Animated.View style={pop}>
-      <Ionicons name={name} size={28} color={color} />
+      <Ionicons name={name} size={TAB_ICON_SIZE} color={color} />
     </Animated.View>
   );
 }
@@ -216,6 +216,8 @@ const AGENDA_ADD_ACTIONS: SpeedDialAction<RecurringPaymentAddVariant>[] = [
 ];
 
 const FAB_RIGHT = 20;
+/** Smaller glyphs read calmer and leave room around each tab. */
+const TAB_ICON_SIZE = 24;
 const FAB_RIGHT_GAP_BOTTOM = 12;
 
 const styles = StyleSheet.create({
@@ -225,8 +227,9 @@ const styles = StyleSheet.create({
   },
   container: {
     width: '100%',
-    borderTopWidth: 1,
-    paddingTop: 10,
+    // Hairline instead of a hard 1 px rule, and more air above the icons.
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 14,
     overflow: 'hidden',
   },
   navRow: {
@@ -236,14 +239,14 @@ const styles = StyleSheet.create({
     maxWidth: 480,
     alignSelf: 'center',
     width: '100%',
-    paddingHorizontal: 12,
+    paddingHorizontal: 20,
   },
   tabButton: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 2,
-    minHeight: 52,
+    paddingVertical: 4,
+    minHeight: 48,
   },
   // « + » sits one FAB + gap above the voice button.
   addFab: {

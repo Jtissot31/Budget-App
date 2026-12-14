@@ -10,7 +10,12 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { FitText, ListCard, PressScale, withAlpha } from '@/components/kit';
-import { jakartaMediumText, moneyAmountTypography, typographyKit } from '@/constants/theme';
+import {
+  jakartaRegularText,
+  moneyAmountTypography,
+  transactionRowAmountTypography,
+  typographyKit,
+} from '@/constants/theme';
 import { BUDGET_NEAR } from '@/lib/budgetTone';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
@@ -74,7 +79,7 @@ export function SpendIncomeRatioCard({
   // Share of the income kept; amber (never red) when more went out than came in.
   const kept = income > 0 ? Math.round((net / income) * 100) : null;
   const tone = net >= 0 ? colors.accentGreen : BUDGET_NEAR;
-  const signed = `${net < 0 ? '−' : net > 0 ? '+' : ''}${formatDisplayMoneyAbsolute(Math.abs(net))}`;
+  const signed = `${net < 0 ? '−' : net > 0 ? '+' : ''}${formatDisplayMoneyAbsolute(Math.round(Math.abs(net)))}`;
 
   return (
     <PressScale
@@ -125,28 +130,29 @@ export function SpendIncomeRatioCard({
         </View>
 
         <View style={styles.stats}>
-          <SummaryStat label="Revenus" value={formatDisplayMoneyAbsolute(income)} dot={colors.accentGreen} />
-          <SummaryStat label="Dépenses" value={formatDisplayMoneyAbsolute(expenses)} dot={BUDGET_NEAR} />
+          <SummaryStat label="Revenus" value={formatDisplayMoneyAbsolute(Math.round(income))} dot={colors.accentGreen} />
+          <SummaryStat label="Dépenses" value={formatDisplayMoneyAbsolute(Math.round(expenses))} dot={BUDGET_NEAR} />
         </View>
       </ListCard>
     </PressScale>
   );
 }
 
-export function SummaryStat({ label, value, dot }: { label: string; value: string; dot: string }) {
+/** `dot` is kept for call sites but no longer drawn: labels stay plain (no colour legend without a chart). */
+export function SummaryStat({ label, value }: { label: string; value: string; dot?: string }) {
   const { colors } = useAppTheme();
   return (
     <View style={styles.stat}>
       <View style={styles.statLabel}>
-        <View style={[styles.dot, { backgroundColor: dot }]} />
-        <Text style={[styles.sub, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
+        {/* Hierarchy: label regular, value semibold — the card's hero stays the only extra-bold figure. */}
+        <Text style={[styles.sub, jakartaRegularText, { color: colors.textMuted }]} numberOfLines={1}>
           {label}
         </Text>
       </View>
       <FitText
-        style={[moneyAmountTypography({ tier: 'row', fontSize: 16 }), { color: colors.text }]}
-        fontSize={16}
-        lineHeight={21}
+        style={[transactionRowAmountTypography({ fontSize: 15, lineHeight: 20 }), { color: colors.text }]}
+        fontSize={15}
+        lineHeight={20}
         minScale={0.6}
       >
         {value}

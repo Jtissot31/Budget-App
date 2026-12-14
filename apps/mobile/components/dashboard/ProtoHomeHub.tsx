@@ -509,19 +509,19 @@ export function ProtoHomeHub() {
               {/* Same card, type and hierarchy as the Comptes « Valeur nette » card. */}
               <NetWorthOverview
                 label="Patrimoine net"
-                amount={signedMoney(totalNetWorth)}
+                amount={signedMoney(Math.round(totalNetWorth))}
                 trend={netWorthPct != null ? `${formatSignedPct(netWorthPct)} · 30 j` : null}
                 trendUp={(netWorthPct ?? 0) >= 0}
                 series={netWorthSeries}
                 stats={[
                   {
                     label: 'Revenus',
-                    value: `${monthlyIncome > 0 ? '+' : ''}${formatDisplayMoneyAbsolute(monthlyIncome)}`,
+                    value: `${monthlyIncome > 0 ? '+' : ''}${formatDisplayMoneyAbsolute(Math.round(monthlyIncome))}`,
                     dot: colors.accentGreen,
                   },
                   {
                     label: 'Dépenses',
-                    value: `${monthlyExpenses > 0 ? '−' : ''}${formatDisplayMoneyAbsolute(monthlyExpenses)}`,
+                    value: `${monthlyExpenses > 0 ? '−' : ''}${formatDisplayMoneyAbsolute(Math.round(monthlyExpenses))}`,
                     dot: BUDGET_NEAR,
                   },
                   {

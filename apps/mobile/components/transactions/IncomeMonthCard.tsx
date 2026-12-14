@@ -10,7 +10,7 @@ import { useRouter } from 'expo-router';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { FitText, ListCard, PressScale, withAlpha } from '@/components/kit';
 import { SummaryStat } from '@/components/transactions/SpendIncomeRatioCard';
-import { jakartaMediumText, moneyAmountTypography, typographyKit } from '@/constants/theme';
+import { jakartaRegularText, jakartaSemiboldText, moneyAmountTypography, typographyKit } from '@/constants/theme';
 import { BUDGET_NEAR } from '@/lib/budgetTone';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
@@ -88,7 +88,7 @@ export function IncomeMonthCard({
               lineHeight={29}
               minScale={0.6}
             >
-              {`${total > 0 ? '+' : ''}${formatDisplayMoneyAbsolute(total)}`}
+              {`${total > 0 ? '+' : ''}${formatDisplayMoneyAbsolute(Math.round(total))}`}
             </FitText>
           </View>
           {change != null ? (
@@ -125,7 +125,11 @@ export function IncomeMonthCard({
           {months.map((m, i) => (
             <Text
               key={m.key}
-              style={[styles.monthLabel, jakartaMediumText, { color: i === MONTHS - 1 ? colors.text : colors.textMuted }]}
+              style={[
+                styles.monthLabel,
+                i === MONTHS - 1 ? jakartaSemiboldText : jakartaRegularText,
+                { color: i === MONTHS - 1 ? colors.text : colors.textMuted },
+              ]}
               numberOfLines={1}
             >
               {m.short}
@@ -141,7 +145,7 @@ export function IncomeMonthCard({
           />
           <SummaryStat
             label={best.total > 0 ? `Meilleur mois · ${best.short}` : 'Meilleur mois'}
-            value={best.total > 0 ? formatDisplayMoneyAbsolute(best.total) : '—'}
+            value={best.total > 0 ? formatDisplayMoneyAbsolute(Math.round(best.total)) : '—'}
             dot={colors.accentGreen}
           />
         </View>

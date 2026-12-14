@@ -176,6 +176,8 @@ type ListRowProps = {
   valueColor?: string;
   /** Quieter value (15 px semibold) for balance lists where the amount shouldn't dominate. */
   compactValue?: boolean;
+  /** Right column, small muted line above the value (e.g. « Dans 2 j »). */
+  valueAbove?: string;
   /** Right column, small muted second line. */
   valueSub?: string;
   valueSubColor?: string;
@@ -204,6 +206,7 @@ export function ListRow({
   value,
   valueColor,
   compactValue = false,
+  valueAbove,
   valueSub,
   valueSubColor,
   progress,
@@ -253,16 +256,28 @@ export function ListRow({
           {subtitle && !subtitleAbove ? subtitleText : null}
         </View>
         {trailing ?? (
-          value != null || valueSub != null ? (
+          value != null || valueSub != null || valueAbove != null ? (
             <View style={[styles.valueCol, valueOnTitleLine && (subtitleAbove ? styles.valueColBottom : styles.valueColTop)]}>
+              {valueAbove ? (
+                <FitText
+                  align="right"
+                  minScale={0.8}
+                  style={[styles.rowSubtitle, jakartaMediumText, { color: colors.textMuted }]}
+                >
+                  {valueAbove}
+                </FitText>
+              ) : null}
               {value != null ? (
                 <FitText
                   align="right"
                   minScale={0.8}
                   style={[
                     large
-                      ? // Same money face as the cards around (Wallet).
-                        [moneyAmountTypography({ tier: 'row', fontSize: 17, lineHeight: 22 }), { color: valueColor ?? colors.text }]
+                      ? // Wallet balances: semibold like transaction amounts, so the card total above stays the boldest figure.
+                        [
+                          transactionRowAmountTypography({ fontSize: 16, lineHeight: 21 }),
+                          { color: valueColor ?? colors.text, letterSpacing: -0.3 },
+                        ]
                       : [
                           compactValue
                             ? [jakartaSemiboldText, { fontSize: 15, lineHeight: 20 }]

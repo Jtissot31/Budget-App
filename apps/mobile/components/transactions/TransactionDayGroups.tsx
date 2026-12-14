@@ -6,7 +6,7 @@ import { memo, useCallback, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ProtoGlassCard } from '@/components/proto/ProtoGlassCard';
 import { ProtoTransactionRow } from '@/components/transactions/ProtoTransactionRow';
-import { spacing, typographyKit } from '@/constants/theme';
+import { jakartaSemiboldText, spacing, typographyKit } from '@/constants/theme';
 import { useSavingsGoals } from '@/hooks/useSavingsGoals';
 import { openTransactionDetail } from '@/lib/openTransactionDetail';
 import { formatProtoDaySectionLabel, todayDayKey } from '@/lib/transactionListSectionFormat';
@@ -44,7 +44,7 @@ export const TransactionDayGroup = memo(function TransactionDayGroup({
 
   return (
     <View style={[styles.group, { paddingHorizontal: horizontalGutter }]}>
-      <Text style={[styles.dateLabel, { color: colors.textMuted }]}>{sectionLabel}</Text>
+      <Text style={[styles.dateLabel, jakartaSemiboldText, { color: colors.textMuted }]}>{sectionLabel}</Text>
       <ProtoGlassCard style={[styles.dayCard, plain && styles.plainCard]}>
         {txs.map((tx, index) => (
           <ProtoTransactionRow
@@ -126,8 +126,8 @@ const styles = StyleSheet.create({
   },
   dateLabel: {
     ...typographyKit.metaMedium,
-    fontSize: 13.5,
-    lineHeight: 18,
+    fontSize: 12.5,
+    lineHeight: 17,
     marginBottom: 8,
     paddingHorizontal: 2,
   },

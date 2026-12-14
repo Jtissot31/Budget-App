@@ -482,10 +482,10 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
         }
         title={bill.name}
         subtitle={paid ? `Payé · ${formatListShortDate(dateKey)}` : dueLong(dateKey)}
+        // Close due dates: the countdown itself turns amber — no extra « Bientôt » label.
+        subtitleColor={soon ? colors.warning : undefined}
         value={`${isIncome ? '+' : '−'}${formatDisplayMoneyAbsolute(Math.abs(bill.amount))}`}
         valueColor={paid ? colors.textMuted : isIncome ? colors.accentGreen : colors.text}
-        valueSub={soon ? 'Bientôt' : undefined}
-        valueSubColor={soon ? colors.warning : undefined}
         isLast={isLast}
         onPress={() => openBill(bill, dateKey)}
       />

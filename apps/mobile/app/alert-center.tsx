@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -12,18 +12,20 @@ import {
   IconWell,
   ListCard,
   ListRow,
-  PillButton,
-  RingGauge,
-  SummaryCard,
 } from '@/components/kit';
-import { AppIcon } from '@/components/icons/AppIcon';
 import { AlertCenterContent } from '@/components/AlertCenterContent';
-import { CopilotCard, useCopilotInsights, WARN_TONE } from '@/components/copilot/CopilotCard';
+import { CopilotCard, useCopilotInsights } from '@/components/copilot/CopilotCard';
 import { AlertFilterChips, type AlertFilterChip } from '@/components/alerts/AlertFilterChips';
 import { alertFilterCounts, filterAlertItems, type AlertCenterFilter } from '@/lib/alertCenterFilters';
 import { AlertTypePreferencesSheet } from '@/components/AlertTypePreferencesSheet';
 import { PageTransition } from '@/components/PageTransition';
-import { PAGE_PADDING_HORIZONTAL, spacing } from '@/constants/theme';
+import {
+  jakartaExtraBoldText,
+  jakartaRegularText,
+  jakartaSemiboldText,
+  PAGE_PADDING_HORIZONTAL,
+  spacing,
+} from '@/constants/theme';
 import { useAlertCenter, useAlertCenterSources } from '@/hooks/useAlertCenter';
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { alertDetailRouteParams } from '@/lib/alerts';
@@ -53,8 +55,8 @@ export default function AlertCenterScreen() {
 
   const chips: AlertFilterChip[] = [
     { key: 'all', label: 'Tout', count: counts.all },
-    { key: 'urgent', label: 'Urgents', count: urgentCount, dot: urgentCount > 0 ? colors.danger : undefined },
-    { key: 'watch', label: 'À surveiller', count: watchCount, dot: watchCount > 0 ? WARN_TONE : undefined },
+    { key: 'urgent', label: 'Urgents', count: urgentCount },
+    { key: 'watch', label: 'À surveiller', count: watchCount },
     { key: 'unread', label: 'Non lus', count: counts.unread },
     { key: 'tips', label: 'Conseils', count: insights?.length ?? undefined },
   ];
@@ -104,31 +106,46 @@ export default function AlertCenterScreen() {
           ]}
           showsVerticalScrollIndicator={false}
         >
-          <SummaryCard
-            label={unreadCount > 0 ? 'Non lus' : 'Messages'}
-            amount={unreadCount > 0 ? String(unreadCount) : 'Tout est lu'}
-            badge={
-              urgentCount > 0
-                ? { label: `${urgentCount} urgent${urgentCount > 1 ? 's' : ''}`, color: colors.danger }
-                : { label: 'Rien d’urgent', color: colors.accentGreen }
-            }
-            aside={
-              <RingGauge
-                progress={items.length > 0 ? 1 - unreadCount / items.length : 1}
-                color={urgentCount > 0 ? colors.danger : colors.accentGreen}
-                size={64}
-                stroke={7}
-              >
-                <AppIcon family="ionicons" name="notifications-outline" size={20} color={colors.text} />
-              </RingGauge>
-            }
-          >
-            {unreadCount > 0 ? (
-              <View style={styles.markAll}>
-                <PillButton label="Tout marquer comme lu" icon="checkmark-done" onPress={() => void markAllRead()} />
-              </View>
-            ) : null}
-          </SummaryCard>
+          {/* Typographic hero: one bold figure, one line, no card or colour. */}
+          <View style={styles.hero}>
+            <View style={styles.heroLine}>
+              <Text style={[styles.heroNumber, jakartaExtraBoldText, { color: colors.text }]} numberOfLines={1}>
+                {urgentCount > 0 ? urgentCount : unreadCount > 0 ? unreadCount : '0'}
+              </Text>
+              <Text style={[styles.heroLabel, jakartaSemiboldText, { color: colors.text }]} numberOfLines={2}>
+                {urgentCount > 0
+                  ? `urgent${urgentCount > 1 ? 's' : ''} à régler`
+                  : unreadCount > 0
+                    ? `non lu${unreadCount > 1 ? 's' : ''}`
+                    : 'Tout est lu'}
+              </Text>
+            </View>
+            <View style={styles.heroMetaRow}>
+              <Text style={[styles.heroMeta, jakartaRegularText, { color: colors.textMuted }]} numberOfLines={1}>
+                {`${unreadCount} non lu${unreadCount > 1 ? 's' : ''} · ${items.length} message${items.length > 1 ? 's' : ''}`}
+              </Text>
+              {unreadCount > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Tout marquer comme lu"
+                  hitSlop={10}
+                  onPress={() => {
+                    tapHaptic();
+                    void markAllRead();
+                  }}
+                >
+                  {({ pressed }) => (
+                    <Text
+                      style={[styles.heroAction, jakartaSemiboldText, { color: colors.text }, pressed && { opacity: 0.6 }]}
+                      numberOfLines={1}
+                    >
+                      Tout lire
+                    </Text>
+                  )}
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
           <AlertFilterChips chips={chips} selected={filter} onSelect={setFilter} />
 
           {filter === 'tips' ? (
@@ -180,5 +197,11 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { gap: spacing.md },
   typesShortcut: { marginTop: spacing.sm },
-  markAll: { alignItems: 'flex-start' },
+  hero: { gap: 6, paddingTop: spacing.sm, paddingBottom: spacing.xs },
+  heroLine: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
+  heroNumber: { fontSize: 44, lineHeight: 50 },
+  heroLabel: { fontSize: 18, lineHeight: 23, flexShrink: 1 },
+  heroMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  heroMeta: { fontSize: 13, lineHeight: 18, flexShrink: 1 },
+  heroAction: { fontSize: 13, lineHeight: 18 },
 });
