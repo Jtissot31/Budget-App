@@ -41,7 +41,9 @@ import {
 } from '@/constants/theme';
 import { useRefreshOnFocus, useScrollToTopOnTabSwitch } from '@/hooks/useRefreshOnFocus';
 import { ensureDbReady } from '@/lib/init';
-import { deleteRecurringPayment, getRecurringPayments, getTransactions } from '@/lib/db';
+import { deleteRecurringPayment, getRecurringPayments, getSimulatedAccounts, getTransactions } from '@/lib/db';
+import { computePaymentShortfalls, shortfallKey } from '@/lib/paymentShortfalls';
+import { countdownLabel, daysUntil, ShortfallChip } from '@/components/dashboard/HomeUpcoming';
 import { dataEvents, uiEvents } from '@/lib/events';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { daysUntilPayment } from '@/lib/paymentStatusBadge';
@@ -63,7 +65,7 @@ import { useAppTheme } from '@/lib/themeContext';
 import { BUDGET_OVER } from '@/lib/budgetTone';
 import { reportFabScroll } from '@/lib/fabScrollVisibility';
 import type { PaymentDetailPayload } from '@/components/PaymentDetailSheet';
-import type { AgendaBill, RecurringPayment, Transaction } from '@/types';
+import type { AgendaBill, RecurringPayment, SimulatedAccount, Transaction } from '@/types';
 
 type AgendaBodyMode = 'list' | 'calendar';
 
@@ -172,6 +174,7 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [bodyMode, setBodyMode] = useState<AgendaBodyMode>('calendar');
   const [payments, setPayments] = useState<RecurringPayment[]>([]);
+  const [accounts, setAccounts] = useState<SimulatedAccount[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [managingPayments, setManagingPayments] = useState(false);
@@ -187,9 +190,14 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
 
   const load = useCallback(async () => {
     await ensureDbReady();
-    const [nextPayments, nextTx] = await Promise.all([getRecurringPayments(), getTransactions()]);
+    const [nextPayments, nextTx, nextAccounts] = await Promise.all([
+      getRecurringPayments(),
+      getTransactions(),
+      getSimulatedAccounts(),
+    ]);
     setPayments(nextPayments);
     setTransactions(nextTx);
+    setAccounts(nextAccounts);
   }, []);
 
   useEffect(() => {
@@ -434,6 +442,11 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
     [listTimeline],
   );
   const unpaidItems = useMemo(() => flatItems.filter((item) => !item.paid), [flatItems]);
+  // Same « Insuffisant −X$ » warning as Accueil, for every payment still to come.
+  const shortfalls = useMemo(
+    () => computePaymentShortfalls(unpaidItems, payments, accounts),
+    [accounts, payments, unpaidItems],
+  );
   const paidItems = useMemo(() => flatItems.filter((item) => item.paid), [flatItems]);
   /** The next money-out still to pay (income never takes the hero slot). */
   const nextItem =
@@ -464,7 +477,7 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
     const isIncome = (bill.kind ?? 'payment') === 'income';
     const sourceId = bill.sourceId?.trim() ?? '';
     const isSelected = Boolean(sourceId) && selectedPaymentIds.includes(sourceId);
-    const soon = !paid && daysUntilPayment(dateKey, new Date(`${todayKey}T12:00:00`)) <= 2;
+    const missing = paid ? 0 : shortfalls.get(shortfallKey(item)) ?? 0;
     return (
       <ListRow
         key={`${dateKey}-${bill.sourceId ?? bill.name}`}
@@ -481,9 +494,11 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
           )
         }
         title={bill.name}
-        subtitle={paid ? `Payé · ${formatListShortDate(dateKey)}` : dueLong(dateKey)}
-        // Close due dates: the countdown itself turns amber — no extra « Bientôt » label.
-        subtitleColor={soon ? colors.warning : undefined}
+        // Same layout as Accueil: countdown above the amount, shortfall chip under the name.
+        subtitle={paid ? `Payé · ${formatListShortDate(dateKey)}` : undefined}
+        titleBadge={missing > 0 ? <ShortfallChip amount={missing} /> : undefined}
+        valueAbove={paid ? undefined : countdownLabel(daysUntil(dateKey, new Date(`${todayKey}T12:00:00`)))}
+        compactValue
         value={`${isIncome ? '+' : '−'}${formatDisplayMoneyAbsolute(Math.abs(bill.amount))}`}
         valueColor={paid ? colors.textMuted : isIncome ? colors.accentGreen : colors.text}
         isLast={isLast}

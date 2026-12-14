@@ -25,6 +25,7 @@ import {
   SECTION_GAP,
   SectionLabel,
 } from '@/components/kit';
+import { computePaymentShortfalls } from '@/lib/paymentShortfalls';
 import { GoalWideCard, GoalsOverview, NetWorthOverview, NextPayments, SpendingSnapshot } from '@/components/dashboard/HomeUpcoming';
 import { CopilotWidget } from '@/components/copilot/CopilotCard';
 import { SetupProgressCard, type SetupStep } from '@/components/dashboard/SetupProgressCard';
@@ -313,31 +314,10 @@ export function ProtoHomeHub() {
   );
 
   /** Missing amount per upcoming row, if the paying account can't cover it (earlier bills on the same account count first). */
-  const shortfalls = useMemo(() => {
-    const accountIdByPayment = new Map(recurringPayments.map((p) => [p.id, p.accountId]));
-    const accountById = new Map(accounts.map((a) => [a.id, a]));
-    const spentByAccount = new Map<string, number>();
-    const result = new Map<string, number>();
-    for (const row of upcoming) {
-      const accountId = row.bill.sourceId ? accountIdByPayment.get(row.bill.sourceId) : undefined;
-      const account = accountId ? accountById.get(accountId) : undefined;
-      if (!account) continue;
-      let available: number;
-      if (account.kind === 'credit') {
-        if (!(typeof account.creditLimit === 'number' && account.creditLimit > 0)) continue;
-        available = account.creditLimit + account.balance;
-      } else {
-        available = account.balance;
-      }
-      const alreadyDue = spentByAccount.get(account.id) ?? 0;
-      const needed = alreadyDue + row.bill.amount;
-      spentByAccount.set(account.id, needed);
-      if (needed > available) {
-        result.set(`${row.bill.sourceId}:${row.dateKey}`, Math.min(row.bill.amount, needed - Math.max(0, available)));
-      }
-    }
-    return result;
-  }, [accounts, recurringPayments, upcoming]);
+  const shortfalls = useMemo(
+    () => computePaymentShortfalls(upcoming, recurringPayments, accounts),
+    [accounts, recurringPayments, upcoming],
+  );
   const goalTotals = useMemo(() => {
     const all = buildGoalProgressions(goals);
     return {

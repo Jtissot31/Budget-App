@@ -41,14 +41,14 @@ const MONO_TONES_LIGHT = ['#27272A', '#52525B', '#A1A1AA', '#D4D4D8'];
 
 export type UpcomingRow = { dateKey: string; bill: AgendaBill };
 
-function daysUntil(dateKey: string, now = new Date()): number {
+export function daysUntil(dateKey: string, now = new Date()): number {
   const due = new Date(`${dateKey}T12:00:00`);
   const today = new Date(now);
   today.setHours(12, 0, 0, 0);
   return Math.max(0, Math.round((due.getTime() - today.getTime()) / 86_400_000));
 }
 
-function countdownLabel(days: number): string {
+export function countdownLabel(days: number): string {
   if (days === 0) return 'Aujourd’hui';
   if (days === 1) return 'Demain';
   return `Dans ${days} j`;
@@ -71,7 +71,7 @@ function open(action: () => void) {
 /* ───────────────────────── Prochain paiement ───────────────────────── */
 
 /** Compact amber tag: warning glyph + « Insuffisant −65$ ». */
-function ShortfallChip({ amount }: { amount: number }) {
+export function ShortfallChip({ amount }: { amount: number }) {
   return (
     <View
       style={[styles.shortChip, { backgroundColor: withAlpha(AMBER, 0.14) }]}
