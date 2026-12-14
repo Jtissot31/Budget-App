@@ -43,7 +43,7 @@ import { useRefreshOnFocus, useScrollToTopOnTabSwitch } from '@/hooks/useRefresh
 import { ensureDbReady } from '@/lib/init';
 import { deleteRecurringPayment, getRecurringPayments, getSimulatedAccounts, getTransactions } from '@/lib/db';
 import { computePaymentShortfalls, shortfallKey } from '@/lib/paymentShortfalls';
-import { CountdownTag, daysUntil, ShortfallChip } from '@/components/dashboard/HomeUpcoming';
+import { CountdownTag, daysUntil, ShortfallChip } from '@/components/payments/PaymentTags';
 import { dataEvents, uiEvents } from '@/lib/events';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { daysUntilPayment } from '@/lib/paymentStatusBadge';

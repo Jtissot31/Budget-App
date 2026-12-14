@@ -9,6 +9,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { PayIcon } from '@/components/agenda/ProtoAgendaScreen';
 import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
 import { AppIcon } from '@/components/icons/AppIcon';
+import { countdownLabel, CountdownTag, daysUntil, ShortfallChip } from '@/components/payments/PaymentTags';
 import { AnimatedBar, AreaSparkline, FitText, ListCard, ListRow, PressScale, RingGauge, withAlpha } from '@/components/kit';
 import {
   jakartaMediumText,
@@ -27,7 +28,6 @@ import { BUDGET_NEAR } from '@/lib/budgetTone';
 import { useAppTheme } from '@/lib/themeContext';
 import type { AgendaBill } from '@/types';
 
-const AMBER = '#F59E0B';
 const CAROUSEL_MAX = 3;
 /** Low-balance warnings cover the next payment and anything due up to this many days after it. */
 const WARN_WINDOW_DAYS = 3;
@@ -40,40 +40,6 @@ const MONO_TONES_DARK = ['#D4D4D8', '#A1A1AA', '#71717A', '#52525B'];
 const MONO_TONES_LIGHT = ['#27272A', '#52525B', '#A1A1AA', '#D4D4D8'];
 
 export type UpcomingRow = { dateKey: string; bill: AgendaBill };
-
-export function daysUntil(dateKey: string, now = new Date()): number {
-  const due = new Date(`${dateKey}T12:00:00`);
-  const today = new Date(now);
-  today.setHours(12, 0, 0, 0);
-  return Math.max(0, Math.round((due.getTime() - today.getTime()) / 86_400_000));
-}
-
-/** « Aujourd'hui », « Demain », the weekday within the week (« Jeudi »), then « Dans N j ». */
-export function countdownLabel(days: number, dateKey?: string): string {
-  if (days === 0) return 'Aujourd’hui';
-  if (days === 1) return 'Demain';
-  if (dateKey && days > 1 && days < 7) {
-    const day = new Date(`${dateKey}T12:00:00`).toLocaleDateString('fr-CA', { weekday: 'long' });
-    return day.charAt(0).toUpperCase() + day.slice(1);
-  }
-  return `Dans ${days} j`;
-}
-
-/**
- * When a payment is due, as a solid tag above its amount — read first, before the amount.
- * Today / tomorrow invert (white tag) so the urgent ones jump out; later ones sit on grey.
- */
-export function CountdownTag({ days, dateKey }: { days: number; dateKey?: string }) {
-  const { colors } = useAppTheme();
-  const urgent = days <= 1;
-  return (
-    <View style={[styles.countdownTag, { backgroundColor: urgent ? colors.text : colors.surfaceElevated }]}>
-      <Text style={[styles.countdownTagText, { color: urgent ? colors.background : colors.text }]} numberOfLines={1}>
-        {countdownLabel(days, dateKey)}
-      </Text>
-    </View>
-  );
-}
 
 function weekdayLabel(dateKey: string): string {
   const label = new Date(`${dateKey}T12:00:00`).toLocaleDateString('fr-CA', {
@@ -92,20 +58,6 @@ function open(action: () => void) {
 /* ───────────────────────── Prochain paiement ───────────────────────── */
 
 /** Compact amber tag: warning glyph + « Insuffisant −65$ ». */
-export function ShortfallChip({ amount }: { amount: number }) {
-  return (
-    <View
-      style={[styles.shortChip, { backgroundColor: withAlpha(AMBER, 0.14) }]}
-      accessibilityLabel={`Il manque ${formatDisplayMoneyAbsolute(Math.ceil(amount))}`}
-    >
-      <AppIcon family="ionicons" name="warning" size={12} color={AMBER} />
-      <Text style={[styles.shortChipText, jakartaSemiboldText, { color: AMBER }]} numberOfLines={1}>
-        {`Insuffisant −${formatDisplayMoneyAbsolute(Math.ceil(amount))}`}
-      </Text>
-    </View>
-  );
-}
-
 export function NextPayments({
   rows,
   onOpen,
@@ -804,6 +756,9 @@ export function GoalsOverview({
     </PressScale>
   );
 }
+
+// Shared with Agenda; kept in their own module so Accueil and Agenda don't import each other.
+export { countdownLabel, CountdownTag, daysUntil, ShortfallChip } from '@/components/payments/PaymentTags';
 
 const styles = StyleSheet.create({
   nwHeroTop: { padding: 16, paddingBottom: 0, gap: 14 },
