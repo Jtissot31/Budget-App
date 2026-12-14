@@ -4,19 +4,21 @@ import { HomeAlertGlyph } from '@/components/alerts/HomeAlertGlyph';
 import { ListCard, PressScale, SectionLabel, withAlpha } from '@/components/kit';
 import { jakartaMediumText, jakartaSemiboldText, spacing, typographyKit } from '@/constants/theme';
 import { useAppTheme } from '@/lib/themeContext';
+import { formatAlertClockTime, type AlertCenterItem, type AlertCenterSeverity } from '@/lib/alerts';
 import {
-  ALERT_SECTION_LABELS,
-  formatAlertClockTime,
-  groupAlertCenterItems,
-  type AlertCenterItem,
-  type AlertCenterSeverity,
-} from '@/lib/alerts';
+  ALERT_SEVERITY_GROUP_LABELS,
+  groupAlertsBySeverity,
+  type AlertSeverityGroup,
+} from '@/lib/alertCenterFilters';
 import { alertHomePrimaryTitle, homeAlertPreviewAccent } from '@/lib/alertPresentation';
 import { tapHaptic } from '@/lib/haptics';
 
 type Props = {
   items: AlertCenterItem[];
   onOpenAlert: (item: AlertCenterItem) => void;
+  /** Shown when `items` is empty (e.g. a filter with no match). */
+  emptyTitle?: string;
+  emptyMessage?: string;
 };
 
 const WARN_TONE = '#E0B354';
@@ -86,9 +88,20 @@ function AlertRow({ item, isLast, onPress }: { item: AlertCenterItem; isLast: bo
   );
 }
 
-export function AlertCenterContent({ items, onOpenAlert }: Props) {
+function groupTone(group: AlertSeverityGroup, colors: { danger: string; textMuted: string }): string {
+  if (group === 'urgent') return colors.danger;
+  if (group === 'watch') return WARN_TONE;
+  return colors.textMuted;
+}
+
+export function AlertCenterContent({
+  items,
+  onOpenAlert,
+  emptyTitle = 'Aucune alerte',
+  emptyMessage = 'On te prévient dès qu’un paiement, un solde ou un budget mérite ton attention.',
+}: Props) {
   const { colors } = useAppTheme();
-  const groups = groupAlertCenterItems(items);
+  const groups = groupAlertsBySeverity(items);
 
   if (items.length === 0) {
     return (
@@ -97,10 +110,8 @@ export function AlertCenterContent({ items, onOpenAlert }: Props) {
           <View style={[styles.emptyIcon, { backgroundColor: withAlpha('#22C55E', 0.12) }]}>
             <AppIcon family="ionicons" name="checkmark-done" size={22} color={colors.accentGreen} />
           </View>
-          <Text style={[styles.emptyTitle, jakartaSemiboldText, { color: colors.text }]}>Aucune alerte</Text>
-          <Text style={[styles.emptyMessage, jakartaMediumText, { color: colors.textMuted }]}>
-            On te prévient dès qu’un paiement, un solde ou un budget mérite ton attention.
-          </Text>
+          <Text style={[styles.emptyTitle, jakartaSemiboldText, { color: colors.text }]}>{emptyTitle}</Text>
+          <Text style={[styles.emptyMessage, jakartaMediumText, { color: colors.textMuted }]}>{emptyMessage}</Text>
         </View>
       </ListCard>
     );
@@ -108,10 +119,27 @@ export function AlertCenterContent({ items, onOpenAlert }: Props) {
 
   return (
     <View style={styles.list}>
-      {groups.map((group) => (
-        <View key={group.section}>
-          <SectionLabel title={ALERT_SECTION_LABELS[group.section]} />
-          <ListCard>
+      {groups.map((group) => {
+        const tone = groupTone(group.group, colors);
+        const unread = group.items.filter((item) => !item.read).length;
+        return (
+        <View key={group.group}>
+          <SectionLabel
+            title={ALERT_SEVERITY_GROUP_LABELS[group.group]}
+            leading={<View style={[styles.groupDot, { backgroundColor: tone }]} />}
+            trailing={
+              <Text style={[styles.groupCount, jakartaSemiboldText, { color: colors.textMuted }]} numberOfLines={1}>
+                {unread > 0 ? `${unread} non lu${unread > 1 ? 's' : ''}` : String(group.items.length)}
+              </Text>
+            }
+          />
+          <ListCard
+            style={
+              group.group === 'urgent'
+                ? { borderWidth: 1, borderColor: withAlpha(toHex(colors.danger), 0.45) }
+                : undefined
+            }
+          >
             {group.items.map((item, index) => (
               <AlertRow
                 key={item.id}
@@ -125,13 +153,16 @@ export function AlertCenterContent({ items, onOpenAlert }: Props) {
             ))}
           </ListCard>
         </View>
-      ))}
+        );
+      })}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   list: { gap: spacing.lg },
+  groupDot: { width: 8, height: 8, borderRadius: 4 },
+  groupCount: { fontSize: 12, lineHeight: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
   icon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   copy: { flexShrink: 1, flexGrow: 1, minWidth: 0, gap: 3 },

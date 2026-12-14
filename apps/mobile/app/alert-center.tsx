@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,7 +18,9 @@ import {
 } from '@/components/kit';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { AlertCenterContent } from '@/components/AlertCenterContent';
-import { CopilotCard } from '@/components/copilot/CopilotCard';
+import { CopilotCard, useCopilotInsights, WARN_TONE } from '@/components/copilot/CopilotCard';
+import { AlertFilterChips, type AlertFilterChip } from '@/components/alerts/AlertFilterChips';
+import { alertFilterCounts, filterAlertItems, type AlertCenterFilter } from '@/lib/alertCenterFilters';
 import { AlertTypePreferencesSheet } from '@/components/AlertTypePreferencesSheet';
 import { PageTransition } from '@/components/PageTransition';
 import { PAGE_PADDING_HORIZONTAL, spacing } from '@/constants/theme';
@@ -42,8 +44,29 @@ export default function AlertCenterScreen() {
     enabled: ready,
   });
 
-  const urgentCount = items.filter((item) => item.severity === 'danger').length;
-  const watchCount = items.filter((item) => item.severity === 'warning').length;
+  const [filter, setFilter] = useState<AlertCenterFilter>('all');
+  const insights = useCopilotInsights();
+  const counts = useMemo(() => alertFilterCounts(items), [items]);
+  const urgentCount = counts.urgent;
+  const watchCount = counts.watch;
+  const visibleItems = useMemo(() => filterAlertItems(items, filter), [items, filter]);
+
+  const chips: AlertFilterChip[] = [
+    { key: 'all', label: 'Tout', count: counts.all },
+    { key: 'urgent', label: 'Urgents', count: urgentCount, dot: urgentCount > 0 ? colors.danger : undefined },
+    { key: 'watch', label: 'À surveiller', count: watchCount, dot: watchCount > 0 ? WARN_TONE : undefined },
+    { key: 'unread', label: 'Non lus', count: counts.unread },
+    { key: 'tips', label: 'Conseils', count: insights?.length ?? undefined },
+  ];
+
+  const emptyByFilter: Record<AlertCenterFilter, { title: string; message: string } | undefined> = {
+    all: undefined,
+    urgent: { title: 'Rien d’urgent', message: 'Aucun paiement, solde ou budget ne demande d’action maintenant.' },
+    watch: { title: 'Rien à surveiller', message: 'Tout roule de ce côté.' },
+    unread: { title: 'Tout est lu', message: 'Tu es à jour dans tes messages.' },
+    tips: undefined,
+  };
+  const empty = emptyByFilter[filter];
 
   const refreshOnFocus = useCallback(() => {
     void refreshSources();
@@ -99,11 +122,6 @@ export default function AlertCenterScreen() {
                 <AppIcon family="ionicons" name="notifications-outline" size={20} color={colors.text} />
               </RingGauge>
             }
-            stats={[
-              { label: 'Messages', value: String(items.length) },
-              { label: 'Urgents', value: String(urgentCount), color: urgentCount > 0 ? colors.danger : undefined },
-              { label: 'À surveiller', value: String(watchCount), color: watchCount > 0 ? colors.warning : undefined },
-            ]}
           >
             {unreadCount > 0 ? (
               <View style={styles.markAll}>
@@ -111,17 +129,27 @@ export default function AlertCenterScreen() {
               </View>
             ) : null}
           </SummaryCard>
-          <CopilotCard limit={6} />
-          <AlertCenterContent
-            items={items}
-            onOpenAlert={(item) => {
-              void markRead(item);
-              router.push({
-                pathname: '/alert-detail',
-                params: alertDetailRouteParams(item),
-              });
-            }}
-          />
+          <AlertFilterChips chips={chips} selected={filter} onSelect={setFilter} />
+
+          {filter === 'tips' ? (
+            <CopilotCard limit={20} />
+          ) : (
+            <AlertCenterContent
+              items={visibleItems}
+              emptyTitle={empty?.title}
+              emptyMessage={empty?.message}
+              onOpenAlert={(item) => {
+                void markRead(item);
+                router.push({
+                  pathname: '/alert-detail',
+                  params: alertDetailRouteParams(item),
+                });
+              }}
+            />
+          )}
+
+          {/* Tips come after the alerts, so urgent items are never pushed down. */}
+          {filter === 'all' ? <CopilotCard limit={3} /> : null}
 
           <ListCard style={styles.typesShortcut}>
             <ListRow
