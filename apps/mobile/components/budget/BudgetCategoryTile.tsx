@@ -48,7 +48,8 @@ export const BudgetCategoryTile = memo(function BudgetCategoryTile({
   const ringColor = over ? colors.danger : nearLimit ? BUDGET_NEAR : colors.accentGreen;
   const pct = Math.round(ratio * 100);
   // One number: what's left, or the overrun in red with a minus. Whole dollars — the meta line has the detail.
-  const leftAmount = formatDisplayMoneyAbsolute(Math.round(Math.abs(over ? left : Math.max(0, left))));
+  // Over by a few cents still reads « −1$ », never « −0$ ».
+  const leftAmount = formatDisplayMoneyAbsolute(over ? Math.max(1, Math.ceil(Math.abs(left))) : Math.round(Math.max(0, left)));
   const leftLabel = over ? `−${leftAmount}` : leftAmount;
   const ring = (
     <RingGauge progress={ratio} color={ringColor} size={layout === 'row' ? 48 : 54} stroke={4}>
@@ -99,8 +100,9 @@ export const BudgetCategoryTile = memo(function BudgetCategoryTile({
             : tileSurface,
         ]}
       >
-        <View style={[styles.iconWell, { backgroundColor: colors.surfaceElevated }]}>
-          <BudgetCategoryIcon icon={category.icon} name={category.name} id={category.id} wellSize={32} glyphSize={16} />
+        {/* Bare glyph, no well or frame — larger so it reads on its own. */}
+        <View style={styles.rowIcon}>
+          <BudgetCategoryIcon icon={category.icon} name={category.name} id={category.id} tint={colors.text} bare wellSize={36} glyphSize={24} />
         </View>
         <View style={styles.rowBody}>
           <View style={styles.rowLine}>
@@ -200,6 +202,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
   },
+  rowIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   rowBody: { flexShrink: 1, flexGrow: 1, minWidth: 0, gap: 6 },
   rowLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   rowBar: { flexGrow: 1, flexShrink: 1 },

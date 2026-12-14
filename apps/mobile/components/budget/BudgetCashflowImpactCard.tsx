@@ -34,7 +34,7 @@ export function BudgetCashflowImpactCard({ style, ...input }: Props) {
         style,
       ]}
     >
-      <Text style={[styles.impactTitle, { color: colors.textMuted }]}>Impact cashflow</Text>
+      <Text style={[styles.impactTitle, { color: colors.text }]}>Impact cashflow</Text>
       {rows.map((row) => (
         <View key={row.id} style={styles.impactRow}>
           <Text style={[styles.impactLabel, { color: colors.textMuted }]}>{row.label}</Text>
@@ -65,8 +65,11 @@ export function BudgetCashflowImpactCard({ style, ...input }: Props) {
 }
 
 const styles = StyleSheet.create({
+  // Same weight as « Limite mensuelle » just above: a white card title, not a grey eyebrow.
   impactTitle: {
-    ...typographyKit.eyebrow,
+    ...jakartaSemiboldText,
+    fontSize: 15,
+    lineHeight: 20,
     marginBottom: spacing.xs,
   },
   impactRow: {

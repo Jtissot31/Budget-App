@@ -399,8 +399,14 @@ export function BudgetCategoryDetailSheet({
       })()}
 
       <ListCard>
+        {/* Plain row: label left, amount right, centred — explicit flex boxes so neither side drops to a new line. */}
         <View style={styles.limitInline}>
-          <FitText style={[styles.limitLabel, { color: colors.text }]}>Limite mensuelle</FitText>
+          <View style={styles.limitLabelBox}>
+            <Text style={[styles.limitLabel, { color: colors.text }]} numberOfLines={1}>
+              Limite mensuelle
+            </Text>
+          </View>
+          <View style={styles.limitValueField}>
           <EditableField
             editHandleRef={limitEditRef}
             type="money"
@@ -408,9 +414,9 @@ export function BudgetCategoryDetailSheet({
             onSave={handleSaveLimit}
             accessibilityLabel="Modifier la limite mensuelle"
             textStyle={[styles.rowValue, detailRowValueMoney]}
-            containerStyle={styles.limitValueField}
             align="right"
           />
+          </View>
         </View>
       </ListCard>
 
@@ -453,10 +459,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    height: 56,
+    minHeight: 56,
+    paddingVertical: 12,
     paddingHorizontal: 16,
-    overflow: 'hidden',
   },
+  limitLabelBox: { flex: 1, minWidth: 0 },
   limitLabel: { ...jakartaSemiboldText, fontSize: 15, lineHeight: 20, flexShrink: 1 },
   sheet: {
     borderTopLeftRadius: DETAIL_SHEET_TOP_RADIUS,
