@@ -37,7 +37,7 @@ import {
   type GoalForm,
 } from '@/components/SavingsGoalsForm';
 import { UserPickedIconWell } from '@/components/UserPickedIconWell';
-import { AddWideCard, GoalWideCard, GoalsOverview, LoanWideCard, LoansOverview, NetWorthOverview } from '@/components/dashboard/HomeUpcoming';
+import { AddWideCard, GoalWideCard, GoalsOverview, NetWorthOverview } from '@/components/dashboard/HomeUpcoming';
 import { InstitutionMark } from '@/components/wallet/AccountCardPrototypes';
 import {
   destructiveIconColor,
@@ -74,9 +74,7 @@ import { formatNumberDisplay } from '@/lib/formatNumber';
 import { resolveSavingsGoalDisplayIcon } from '@/lib/getAutomaticGoalIcon';
 import { buildGoalProgressions } from '@/lib/savingsGamification';
 import { successHaptic, tapHaptic } from '@/lib/haptics';
-import { LoanFormSheet } from '@/components/loans/LoanFormSheet';
-import { resolveLoanIcon } from '@/lib/loanIcons';
-import { formatLoanObligationName, formatWalletLoanGoalRow } from '@/lib/loanPresentation';
+import { formatWalletLoanGoalRow } from '@/lib/loanPresentation';
 import { useAppTheme } from '@/lib/themeContext';
 import type {
   AccountKind,
@@ -134,7 +132,6 @@ export function ProtoWalletHub() {
   const [accounts, setAccounts] = useState<SimulatedAccount[]>([]);
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [loans, setLoans] = useState<Loan[]>([]);
-  const [loanFormOpen, setLoanFormOpen] = useState(false);
   const [trendTx, setTrendTx] = useState<Transaction[]>([]);
   const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
   const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudget[]>([]);
@@ -363,22 +360,7 @@ export function ProtoWalletHub() {
 
   /* ── Derived numbers ── */
 
-  const loanTotals = useMemo(
-    () => ({
-      remaining: loans.reduce((sum, loan) => sum + Math.max(0, loan.balanceRemaining), 0),
-      principal: loans.reduce((sum, loan) => sum + loan.principal, 0),
-      count: loans.length,
-      paidOff: loans.filter((loan) => loan.principal > 0 && loan.balanceRemaining <= 0.005).length,
-    }),
-    [loans],
-  );
-
   // Smallest balance left first: the next win is at the top.
-  const sortedLoans = useMemo(
-    () => [...loans].sort((a, b) => Math.max(0, a.balanceRemaining) - Math.max(0, b.balanceRemaining)),
-    [loans],
-  );
-
   // Closest to done first, then under way, then not started; reached goals last.
   const sortedGoals = useMemo(() => {
     const progressOf = (goal: (typeof goals)[number]) =>
@@ -657,32 +639,6 @@ export function ProtoWalletHub() {
             ) : null}
           </Reveal>
 
-          <Reveal index={3} style={styles.section}>
-              <SectionLabel title="Prêts" />
-              {loanTotals.count > 1 ? (
-                <View style={styles.goalSummary}>
-                  <LoansOverview {...loanTotals} hidden={hideBalances} onPress={() => router.push('/loans')} />
-                </View>
-              ) : null}
-              {
-                <ListCard>
-                  {sortedLoans.map((loan) => (
-                    <View key={loan.id}>
-                      <LoanWideCard
-                        grouped
-                        name={formatLoanObligationName(loan)}
-                        icon={<UserPickedIconWell icon={resolveLoanIcon(loan)} size={34} iconSize={17} noBackground wellGlyphWhite />}
-                        principal={loan.principal}
-                        remaining={loan.balanceRemaining}
-                        hidden={hideBalances}
-                        onPress={() => router.push({ pathname: '/loan-detail', params: { loanId: loan.id } })}
-                      />
-                    </View>
-                  ))}
-                  <AddWideCard grouped label={loans.length === 0 ? 'Créer un prêt' : 'Ajouter un prêt'} onPress={() => setLoanFormOpen(true)} />
-                </ListCard>
-              }
-            </Reveal>
           </>
           ) : null}
 
@@ -721,7 +677,6 @@ export function ProtoWalletHub() {
           onConnectBank={handleConnectBank}
         />
 
-        <LoanFormSheet visible={loanFormOpen} accounts={accounts} onClose={() => setLoanFormOpen(false)} />
 
         <SimulatedAccountFormModal
           form={accountForm}

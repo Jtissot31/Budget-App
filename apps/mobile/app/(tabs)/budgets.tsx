@@ -7,6 +7,7 @@ import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal';
 import { BudgetCategoryDetailSheet } from '@/components/budget/BudgetCategoryDetailSheet';
 import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
 import { BudgetCategoryTile } from '@/components/budget/BudgetCategoryTile';
+import { LoansSection } from '@/components/loans/LoansSection';
 import { BudgetSuggestions } from '@/components/budget/BudgetSuggestions';
 import { AppIcon } from '@/components/icons/AppIcon';
 import {
@@ -424,6 +425,13 @@ export default function BudgetScreen() {
               </View>
             </View>
           )}
+
+          {/* Loan payments are monthly obligations: they live with the budget, not the wallet. */}
+          {hasLoaded && !managingCategories ? (
+            <Reveal index={3} style={styles.section}>
+              <LoansSection />
+            </Reveal>
+          ) : null}
         </ScrollView>
 
         <BudgetCategoryDetailSheet

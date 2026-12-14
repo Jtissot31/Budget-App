@@ -453,17 +453,17 @@ export function BudgetCategoryDetailSheet({
 
 const styles = StyleSheet.create({
   ringPct: { ...jakartaMediumText, fontSize: 15, fontWeight: "normal" },
-  // Fixed height + clip: some EditableField internals stretch vertically on Android.
+  // Fixed height + clip on the row AND each side: EditableField internals stretch vertically on Android,
+  // so both sides get the same 56 px box and centre their content.
   limitInline: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 10,
-    minHeight: 56,
-    paddingVertical: 12,
+    height: 56,
     paddingHorizontal: 16,
+    overflow: 'hidden',
   },
-  limitLabelBox: { flex: 1, minWidth: 0 },
+  limitLabelBox: { flexGrow: 1, flexShrink: 1, minWidth: 0, height: 56, justifyContent: 'center' },
   limitLabel: { ...jakartaSemiboldText, fontSize: 15, lineHeight: 20, flexShrink: 1 },
   sheet: {
     borderTopLeftRadius: DETAIL_SHEET_TOP_RADIUS,
@@ -549,7 +549,10 @@ const styles = StyleSheet.create({
   limitValueField: {
     flexShrink: 0,
     maxWidth: '50%',
+    height: 56,
+    justifyContent: 'center',
     alignItems: 'flex-end',
+    overflow: 'hidden',
   },
   transactionsSection: {
     gap: 0,
