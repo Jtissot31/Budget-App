@@ -45,7 +45,7 @@ export function showToast(options: ToastOptions) {
 
 export function ToastHost() {
   const insets = useSafeAreaInsets();
-  const { colors } = useAppTheme();
+  const { colors, isLight } = useAppTheme();
   const [toast, setToast] = useState<(ToastOptions & { id: number }) | null>(null);
   const progress = useSharedValue(0);
   const latestId = useRef(0);
@@ -70,9 +70,9 @@ export function ToastHost() {
     progress.set(0);
     progress.set(
       withSequence(
-        withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) }),
+        withTiming(1, { duration: 280, easing: Easing.out(Easing.back(1.2)) }),
         withDelay(
-          toast.durationMs ?? 2200,
+          toast.durationMs ?? 3200,
           withTiming(0, { duration: 220, easing: Easing.in(Easing.cubic) }, (done) => {
             if (done) runOnJS(clear)();
           }),
@@ -83,7 +83,7 @@ export function ToastHost() {
 
   const animated = useAnimatedStyle(() => ({
     opacity: progress.value,
-    transform: [{ translateY: (progress.value - 1) * 40 }, { scale: 0.96 + progress.value * 0.04 }],
+    transform: [{ translateY: (progress.value - 1) * 60 }, { scale: 0.94 + progress.value * 0.06 }],
   }));
 
   if (!toast) return null;
@@ -94,12 +94,12 @@ export function ToastHost() {
       <Animated.View
         style={[
           styles.toast,
-          { backgroundColor: colors.modalSurface ?? colors.containerBackground, borderColor: colors.containerBorder },
+          { backgroundColor: isLight ? '#FFFFFF' : TOAST_DARK, borderColor: `${tone}59` },
           animated,
         ]}
       >
-        <View style={[styles.iconDisc, { backgroundColor: `${tone}26` }]}>
-          <AppIcon family="ionicons" name={toast.icon ?? 'checkmark'} size={18} color={tone} />
+        <View style={[styles.iconDisc, { backgroundColor: `${tone}2E` }]}>
+          <AppIcon family="ionicons" name={toast.icon ?? 'checkmark'} size={22} color={tone} />
         </View>
         <View style={styles.copy}>
           {/* Plain Text: FitText measures after mount, which resized the toast mid-animation. */}
@@ -117,25 +117,31 @@ export function ToastHost() {
   );
 }
 
+/** Opaque and a step lighter than the cards, so the toast stands out on a dark page. */
+const TOAST_DARK = '#202024';
+
 const styles = StyleSheet.create({
   host: { position: 'absolute', left: 16, right: 16, alignItems: 'center', zIndex: 1000, elevation: 1000 },
+  // Full width of the screen (within the margins), so it reads at a glance.
   toast: {
+    alignSelf: 'stretch',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 10,
-    paddingLeft: 10,
-    paddingRight: 18,
-    maxWidth: 420,
+    gap: 14,
+    borderRadius: 22,
+    borderWidth: 1,
+    paddingVertical: 16,
+    paddingLeft: 14,
+    paddingRight: 20,
+    maxWidth: 520,
     shadowColor: '#000',
-    shadowOpacity: 0.3,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.4,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 14,
   },
-  iconDisc: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  iconDisc: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   copy: { flexShrink: 1, minWidth: 0 },
-  title: { ...typographyKit.metaSemibold, fontSize: 14, lineHeight: 18 },
-  subtitle: { ...typographyKit.metaMedium, fontSize: 12, lineHeight: 16, marginTop: 1 },
+  title: { ...typographyKit.metaSemibold, fontSize: 16, lineHeight: 21 },
+  subtitle: { ...typographyKit.metaMedium, fontSize: 14, lineHeight: 19, marginTop: 2 },
 });

@@ -35,7 +35,7 @@ export function CashBanknotesOutlineIcon({ size }: CashBanknotesOutlineIconProps
       style={{ width: size, height: size }}
       contentFit="contain"
       contentPosition="center"
-      accessibilityLabel="Argent cash"
+      accessibilityLabel="Argent comptant"
     />
   );
 }

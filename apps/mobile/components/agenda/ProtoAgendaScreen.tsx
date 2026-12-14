@@ -5,7 +5,7 @@
  * 2. Liste | Calendrier (segmented, même contrôle que Transactions)
  * 3. Paiements groupés par jour dans des cartes « verre »
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type ComponentRef } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,7 +39,7 @@ import {
   moneyAmountTypography,
   typographyKit,
 } from '@/constants/theme';
-import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
+import { useRefreshOnFocus, useScrollToTopOnTabSwitch } from '@/hooks/useRefreshOnFocus';
 import { ensureDbReady } from '@/lib/init';
 import { deleteRecurringPayment, getRecurringPayments, getTransactions } from '@/lib/db';
 import { dataEvents, uiEvents } from '@/lib/events';
@@ -68,8 +68,8 @@ import type { AgendaBill, RecurringPayment, Transaction } from '@/types';
 type AgendaBodyMode = 'list' | 'calendar';
 
 const AGENDA_BODY_TABS: { id: AgendaBodyMode; label: string }[] = [
-  { id: 'list', label: 'Liste' },
   { id: 'calendar', label: 'Calendrier' },
+  { id: 'list', label: 'Liste' },
 ];
 
 /** Extra bottom inset so the agenda FAB clears the last payment rows. */
@@ -82,7 +82,7 @@ const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D'] as const;
 
 /** Day-group eyebrow suffix — « aujourd'hui », « demain », « dans 5 jours ». */
 function relativeDayLabel(dateKey: string, todayKey: string): string | null {
-  if (dateKey === todayKey) return "aujourd'hui";
+  if (dateKey === todayKey) return 'aujourd’hui';
   if (dateKey < todayKey) return null;
   const days = daysUntilPayment(dateKey, new Date(`${todayKey}T12:00:00`));
   if (days <= 0) return null;
@@ -200,6 +200,11 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
   }, [load]);
 
   useRefreshOnFocus(load, { minIntervalMs: 5_000 });
+  const pageScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTopOnTabSwitch(
+    '/goals',
+    useCallback(() => pageScrollRef.current?.scrollTo({ y: 0, animated: false }), []),
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -493,6 +498,7 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
     <PageTransition animate={false}>
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
         <ScrollView
+          ref={pageScrollRef}
           style={styles.screen}
           // Padding lives on the background Pressable, so the side gutters and the space below the
           // content count as « background » too.
@@ -522,27 +528,32 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
             title="Agenda"
             subtitle={monthLabel}
             trailing={
-              bodyMode === 'calendar' ? undefined : (
-                <>
-                  <HeaderIconButton
-                    icon="chevron-back"
-                    accessibilityLabel="Mois précédent"
-                    onPress={() => shiftMonth(-1)}
-                  />
-                  <HeaderIconButton
-                    icon="chevron-forward"
-                    accessibilityLabel="Mois suivant"
-                    onPress={() => shiftMonth(1)}
-                  />
-                </>
-              )
+              <>
+                <HeaderIconButton
+                  icon="chevron-back"
+                  accessibilityLabel="Mois précédent"
+                  onPress={() => shiftMonth(-1)}
+                />
+                <HeaderIconButton
+                  icon="chevron-forward"
+                  accessibilityLabel="Mois suivant"
+                  onPress={() => shiftMonth(1)}
+                />
+              </>
             }
           />
 
           <Reveal index={0} style={styles.section}>
             <AbsorbTouches>
             <SummaryCard
-              label={monthCash.unpaidCount > 0 ? 'Reste à payer' : 'Tout est payé'}
+              walletType
+              label={
+                monthCash.unpaidCount > 0
+                  ? todayKey.startsWith(`${year}-${String(month0 + 1).padStart(2, '0')}`)
+                    ? 'Restant à payer ce mois-ci'
+                    : `Restant à payer en ${monthLabel.split(' ')[0]?.toLowerCase()}`
+                  : 'Tout est payé'
+              }
               amount={formatDisplayMoneyAbsolute(monthCash.unpaidOut)}
               amountValue={monthCash.unpaidOut}
               formatAmount={formatDisplayMoneyAbsolute}
@@ -566,8 +577,8 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
               }
               stats={[
                 // Scheduled (recurring) amounts only — the month's actual spending lives in Budget.
-                { label: 'Prévu', value: `−${formatDisplayMoneyAbsolute(Math.round(monthCash.committed))}` },
-                { label: 'Revenus', value: signedMoney(monthCash.inflows, { plus: true }), color: colors.accentGreen },
+                { label: 'Prévu', value: formatDisplayMoneyAbsolute(Math.round(monthCash.committed)) },
+                { label: 'Revenus', value: signedMoney(monthCash.inflows, { plus: true }) },
                 {
                   label: 'Solde',
                   // No scheduled income: a red "−2 166$" balance only alarms, it tells nothing.
@@ -624,27 +635,9 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
 
           {bodyMode === 'calendar' ? (
             <Reveal index={1} style={styles.section}>
-              {/* Any tap in the card that misses a date or an arrow clears the selected date. */}
+              {/* Any tap in the card that misses a date clears the selected date. */}
               <Pressable accessible={false} focusable={false} onPress={resetSelectedDay}><ListCard padding={12}>
-                <View style={styles.calHeader}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Mois précédent"
-                    onPress={() => shiftMonth(-1)}
-                    style={styles.calNav}
-                  >
-                    <AppIcon family="ionicons" name="chevron-back" size={20} color={colors.text} />
-                  </Pressable>
-                  <Text style={[styles.calMonth, { color: colors.text }]}>{monthLabel}</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Mois suivant"
-                    onPress={() => shiftMonth(1)}
-                    style={styles.calNav}
-                  >
-                    <AppIcon family="ionicons" name="chevron-forward" size={20} color={colors.text} />
-                  </Pressable>
-                </View>
+                {/* Month and arrows live in the page header only (one navigator, not two). */}
                 <View
                   onLayout={(e) => {
                     const w = Math.floor(e.nativeEvent.layout.width);

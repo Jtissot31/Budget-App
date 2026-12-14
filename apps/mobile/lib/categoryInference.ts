@@ -97,12 +97,12 @@ export const CATEGORY_RULES: CategoryRule[] = [
   },
   {
     categoryIds: ['cat-phone'],
-    categoryNames: ['telephone', 'facture', 'internet', 'cellulaire'],
+    categoryNames: ['telephone', 'facture', 'factures', 'internet', 'cellulaire'],
     keywords: ['telephone', 'cellulaire', 'internet', 'telus', 'bell', 'rogers', 'videotron', 'phone', 'fizz', 'koodo', 'virgin'],
   },
   {
     categoryIds: ['cat-utilities'],
-    categoryNames: ['electricite', 'services', 'hydro', 'chauffage'],
+    categoryNames: ['electricite', 'services', 'hydro', 'chauffage', 'facture', 'factures'],
     keywords: ['hydro-quebec', 'hydro quebec', 'energir', 'gaz metro'],
   },
   {

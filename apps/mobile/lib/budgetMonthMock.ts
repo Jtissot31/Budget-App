@@ -17,12 +17,12 @@ const BASELINE_LIMITS: Record<string, number> = {
   'cat-budget-logement': 1200,
   'cat-budget-epicerie': 400,
   'cat-budget-transport': 300,
-  'cat-budget-telephone': 100,
+  'cat-budget-factures': 100,
   'cat-budget-restaurants': 200,
   'cat-budget-loisirs': 150,
-  'cat-budget-vetements': 100,
+  'cat-budget-shopping': 100,
   'cat-budget-sante': 100,
-  'cat-budget-depenses-inutiles': 150,
+  'cat-budget-epargne': 150,
 };
 
 function monthKey(date: Date): string {
@@ -48,12 +48,12 @@ const OVER_BUDGET_SPENT: Record<string, number> = {
   'cat-budget-logement': 1200,
   'cat-budget-epicerie': 450,
   'cat-budget-transport': 320,
-  'cat-budget-telephone': 100,
+  'cat-budget-factures': 100,
   'cat-budget-restaurants': 230,
   'cat-budget-loisirs': 180,
-  'cat-budget-vetements': 100,
+  'cat-budget-shopping': 100,
   'cat-budget-sante': 100,
-  'cat-budget-depenses-inutiles': 200,
+  'cat-budget-epargne': 200,
 };
 
 const OVER_BUDGET_SNAPSHOT: BudgetMonthSnapshot = {
@@ -66,12 +66,12 @@ const MARCH_2026_HEAVY_OVERSPEND_SPENT: Record<string, number> = {
   'cat-budget-logement': 1450,
   'cat-budget-epicerie': 500,
   'cat-budget-transport': 370,
-  'cat-budget-telephone': 130,
+  'cat-budget-factures': 130,
   'cat-budget-restaurants': 250,
   'cat-budget-loisirs': 185,
-  'cat-budget-vetements': 130,
+  'cat-budget-shopping': 130,
   'cat-budget-sante': 125,
-  'cat-budget-depenses-inutiles': 190,
+  'cat-budget-epargne': 190,
 };
 
 const MARCH_2026_HEAVY_OVERSPEND_SNAPSHOT: BudgetMonthSnapshot = {
@@ -99,12 +99,12 @@ function buildHistoricalSnapshots(reference: Date): Map<string, BudgetMonthSnaps
     'cat-budget-logement': 1150,
     'cat-budget-epicerie': 380,
     'cat-budget-transport': 280,
-    'cat-budget-telephone': 95,
+    'cat-budget-factures': 95,
     'cat-budget-restaurants': 175,
     'cat-budget-loisirs': 170,
-    'cat-budget-vetements': 80,
+    'cat-budget-shopping': 80,
     'cat-budget-sante': 90,
-    'cat-budget-depenses-inutiles': 80,
+    'cat-budget-epargne': 80,
   };
 
   const exactSpent = { ...BASELINE_LIMITS };

@@ -1,8 +1,11 @@
-import { parseAccountIdFromNote } from '@/lib/accountTransactionFlow';
+import { buildRecurringBillsByDate } from '@/lib/protoAgendaBills';
 import type { AgendaBill, RecurringPayment, Transaction } from '@/types';
 
-/** Transaction must fall on or after the due date (subscriptions may post slightly late). */
-const MATCH_WINDOW_BEFORE_DAYS = 0;
+/**
+ * A bill counts as paid by an expense up to 10 days before its due date (paid early, e.g.
+ * Hydro-Québec entered today and due in 5 days) or 5 days after (subscriptions post late).
+ */
+const MATCH_WINDOW_BEFORE_DAYS = 10;
 const MATCH_WINDOW_AFTER_DAYS = 5;
 const AMOUNT_TOLERANCE_RATIO = 0.15;
 const AMOUNT_TOLERANCE_MIN = 0.5;
@@ -70,16 +73,11 @@ function merchantNamesMatch(billName: string, transactionLabel: string) {
   return label.includes(bill) || bill.includes(label);
 }
 
-function accountsMatch(billAccountId: string | undefined, transaction: Transaction) {
-  if (!billAccountId?.trim()) return true;
-  const txAccountId = parseAccountIdFromNote(transaction.note);
-  if (!txAccountId) return true;
-  return txAccountId.trim() === billAccountId.trim();
-}
 
 /**
  * True when an expense transaction matches a recurring bill occurrence:
- * same merchant label, amount within tolerance, due-date window, and account when known.
+ * same merchant label, amount within tolerance and due-date window. The account is not checked:
+ * a bill paid from another account (Visa instead of chèque) is still paid.
  */
 export function hasMatchingRecurringPaymentTransaction(
   bill: AgendaBill,
@@ -94,17 +92,43 @@ export function hasMatchingRecurringPaymentTransaction(
 
   const windowStart = addDays(center, -MATCH_WINDOW_BEFORE_DAYS);
   const windowEnd = addDays(center, MATCH_WINDOW_AFTER_DAYS);
-  const accountId = recurringPayment?.accountId;
 
   return transactions.some((transaction) => {
     if (transaction.type !== 'expense' || transaction.amount <= 0) return false;
     if (!merchantNamesMatch(bill.name, transaction.label)) return false;
     if (!amountsMatch(bill.amount, transaction.amount)) return false;
-    if (!accountsMatch(accountId, transaction)) return false;
 
     const key = getLocalDayKey(transaction.date);
     const txDay = key ? parseIsoDay(key) : null;
     if (!txDay) return false;
     return txDay >= windowStart && txDay <= windowEnd;
   });
+}
+
+/**
+ * The recurring bill an expense pays, if any: an occurrence whose window holds the expense date,
+ * same merchant, amount within tolerance and same account. Used to say « Facture payée ».
+ */
+export function findRecurringBillPaidBy(
+  transaction: Transaction,
+  payments: readonly RecurringPayment[],
+): AgendaBill | null {
+  if (transaction.type !== 'expense') return null;
+  const key = getLocalDayKey(transaction.date);
+  const day = key ? parseIsoDay(key) : null;
+  if (!day) return null;
+  // Occurrences the expense can pay: due from 5 days before it to 10 days after it.
+  const billsByDate = buildRecurringBillsByDate(
+    payments,
+    addDays(day, -MATCH_WINDOW_AFTER_DAYS),
+    addDays(day, MATCH_WINDOW_BEFORE_DAYS),
+  );
+  const byId = new Map(payments.map((payment) => [payment.id, payment]));
+  for (const [dateKey, bills] of Object.entries(billsByDate)) {
+    for (const bill of bills) {
+      const source = bill.sourceId ? byId.get(bill.sourceId) : undefined;
+      if (hasMatchingRecurringPaymentTransaction(bill, dateKey, [transaction], source)) return bill;
+    }
+  }
+  return null;
 }

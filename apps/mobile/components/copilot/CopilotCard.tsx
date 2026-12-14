@@ -307,7 +307,7 @@ export function CopilotWidget({ gentle = false }: { gentle?: boolean }) {
             <Text style={[styles.headTitle, jakartaSemiboldText, { color: colors.text }]} numberOfLines={1}>
               Copilote
             </Text>
-            <View style={[styles.status, styles.statusStacked, { backgroundColor: withAlpha(toHex(headTone), 0.14) }]}>
+            <View style={[styles.status, styles.statusStacked, { backgroundColor: colors.surfaceElevated }]}>
               <View style={[styles.statusDot, { backgroundColor: headTone }]} />
               <Text style={[styles.statusText, { color: headTone }]} numberOfLines={1}>
                 {status.title}
@@ -337,9 +337,9 @@ export function CopilotWidget({ gentle = false }: { gentle?: boolean }) {
             const shown = gentle && insight.tone === 'risk' ? { ...insight, tone: 'warn' as const } : insight;
             const tone = toneColor(shown.tone, colors);
             return (
-              <View key={insight.id} style={[styles.tipTile, { backgroundColor: withAlpha(toHex(tone), 0.08) }]}>
-                <View style={[styles.tipIcon, { backgroundColor: withAlpha(toHex(tone), 0.18) }]}>
-                  <AppIcon family="ionicons" name={shown.icon as never} size={16} color={tone} />
+              <View key={insight.id} style={[styles.tipTile, { backgroundColor: colors.surfaceElevated }]}>
+                <View style={[styles.tipIcon, { backgroundColor: colors.containerBackground }]}>
+                  <AppIcon family="ionicons" name={shown.icon as never} size={17} color={tone} />
                 </View>
                 <Text style={[styles.tipTitle, jakartaSemiboldText, { color: colors.text }]} numberOfLines={3}>
                   {shown.title}
@@ -364,7 +364,7 @@ export function CopilotWidget({ gentle = false }: { gentle?: boolean }) {
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 12 },
-  spark: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  spark: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   headTitle: { fontSize: 15, lineHeight: 20, letterSpacing: -0.2, flexGrow: 1, flexShrink: 1 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingHorizontal: 11, borderRadius: 14, flexShrink: 0 },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
@@ -372,9 +372,9 @@ const styles = StyleSheet.create({
   mixBar: { flexDirection: 'row', gap: 4, height: 6, marginHorizontal: 14, marginBottom: 12 },
   mixSegment: { flex: 1, borderRadius: 3 },
   tiles: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingBottom: 12 },
-  tipTile: { flex: 1, minWidth: 0, borderRadius: 16, padding: 12, gap: 10 },
-  tipIcon: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  tipTitle: { fontSize: 13, lineHeight: 17, letterSpacing: -0.1 },
+  tipTile: { flex: 1, minWidth: 0, borderRadius: 16, padding: 12, gap: 12 },
+  tipIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  tipTitle: { fontSize: 14, lineHeight: 19, letterSpacing: -0.1 },
   moreRow: { flexDirection: 'row', paddingHorizontal: 12, paddingBottom: 12, marginTop: -4 },
   moreChip: { height: 26, paddingHorizontal: 10, borderRadius: 13, justifyContent: 'center' },
   moreChipText: { fontSize: 12, lineHeight: 16 },

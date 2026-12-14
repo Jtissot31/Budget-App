@@ -49,6 +49,7 @@ import { ThemedFormMessage } from '@/components/ThemedFormMessage';
 import { formValidationError, type FormFeedback } from '@/lib/formFeedback';
 import { MinimalDatePicker } from '@/components/MinimalDatePicker';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
+import { PillButton } from '@/components/kit';
 import { showToast } from '@/components/kit/Toast';
 import { formatFriendlyDateLabel } from '@/lib/formatFriendlyDateLabel';
 import {
@@ -56,7 +57,6 @@ import {
   CHIP_PADDING_HORIZONTAL,
   TYPE_TRANSACTION_CHIP_MIN_WIDTH,
   ICON_WELL_SIZE,
-  chipSelectableShellStyle,
   colors,
   containerSurfaceStyle,
   FORM_SECTION_LABEL_STYLE,
@@ -66,8 +66,6 @@ import {
   jakartaMediumText,
   radius,
   spacing,
-  tagContainerStyle,
-  tagTypography,
   typography,
   typographyKit,
 } from '@/constants/theme';
@@ -107,7 +105,9 @@ import {
   insertTransaction,
   upsertCategory,
   upsertContactByName,
+  getRecurringPayments,
 } from '@/lib/db';
+import { findRecurringBillPaidBy } from '@/lib/recurringPaymentMatch';
 import {
   ensureCategoryInPickerList,
   loadBudgetCategoriesForPicker,
@@ -139,6 +139,7 @@ import {
 } from '@/lib/contactHistory';
 import { TransactionAmountLabel, type TransactionAmountDirection } from '@/components/TransactionAmountLabel';
 import { formatMoneyAmountInput } from '@/lib/formatMoneyAmountInput';
+import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import {
   formatNumberDisplay,
   formatNumberInputFromValue,
@@ -157,6 +158,7 @@ import { getLocalDateInputValue, toLocalDateInputValue } from '@/lib/localDateIn
 import { createLocalTransaction, syncWithServer } from '@/lib/sync';
 import {
   getIncomeReasonSuggestions,
+  getLastGlobalIncomeReason,
   resolveIncomeReasonForSelectedContact,
   saveIncomeReasonSuggestion,
 } from '@/lib/incomeReasonSuggestions';
@@ -368,6 +370,8 @@ export default function AddTransactionScreen() {
     setHostHeight((prev) => (prev === metrics.hostHeight ? prev : metrics.hostHeight));
   }, []);
   const [keyboardInset, setKeyboardInset] = useState(0);
+  /** Same value, readable from a scroll scheduled in the keyboard event (state is stale there). */
+  const keyboardInsetRef = useRef(0);
   const [scanPrefillApplied, setScanPrefillApplied] = useState(false);
   const [iconPickedManually, setIconPickedManually] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -630,6 +634,12 @@ export default function AddTransactionScreen() {
     void getEmployerIncomeAccountMap().then(setEmployerIncomeAccountMap);
   }, [type]);
 
+  // New income: the reason starts on the last one used, or « Salaire ».
+  useEffect(() => {
+    if (type !== 'income' || isEditMode) return;
+    setIncomeReason((current) => (current.trim() ? current : getLastGlobalIncomeReason(allTransactions) ?? 'Salaire'));
+  }, [allTransactions, isEditMode, type]);
+
   useEffect(() => {
     if (type !== 'transfer') return;
     void getTransferReasonSuggestions().then(setTransferReasonSuggestions);
@@ -769,7 +779,7 @@ export default function AddTransactionScreen() {
     const goalEntries: TransferEndpoint[] = savingsGoals.map((g) => ({
       id: g.id,
       label: g.name,
-      sublabel: `${formatNumberDisplay(Math.round(g.currentAmount))} $`,
+      sublabel: `${formatNumberDisplay(Math.round(g.currentAmount))}$`,
       kind: 'goal',
       isSimulated: false,
       icon: (g.icon as string) || 'flag-outline',
@@ -782,7 +792,7 @@ export default function AddTransactionScreen() {
       .map((e) => ({
         id: `${ENVELOPE_ENDPOINT_PREFIX}${e.id}`,
         label: `${e.icon} ${e.name}`,
-        sublabel: `Enveloppe · ${formatNumberDisplay(Math.round(e.amount))} $`,
+        sublabel: `Enveloppe · ${formatNumberDisplay(Math.round(e.amount))}$`,
         kind: 'envelope' as const,
         isSimulated: false,
         accountId: e.accountId,
@@ -1026,7 +1036,7 @@ export default function AddTransactionScreen() {
 
   const displayAmount = useMemo(() => {
     const amt = amount.length ? formatMoneyAmountInput(amount) : '0';
-    return `${amt} $`;
+    return `${amt}$`;
   }, [amount]);
   const amountDirection = useMemo((): TransactionAmountDirection => {
     if (type === 'income') return 'income';
@@ -1169,7 +1179,7 @@ export default function AddTransactionScreen() {
   const inlineArticleForcedScrollExtent = Math.round(windowHeight * 0.12);
 
   const estimateInlineArticleKeyboardInset = useCallback(() => {
-    if (keyboardInset > 0) return keyboardInset;
+    if (keyboardInsetRef.current > 0) return keyboardInsetRef.current;
     if (!inlineArticleEditingRef.current) return 0;
     return Math.min(Math.round(windowHeight * 0.38), 360);
   }, [keyboardInset, windowHeight]);
@@ -1230,26 +1240,22 @@ export default function AddTransactionScreen() {
         const visibleBottom = viewportHeight - effectiveKeyboardInset;
 
         const nameTopY = formY + nameTop;
-        const extentBottomY = formY + (extentBottom > 0 ? extentBottom : nameBottom);
+        const nameBottomY = formY + (nameBottom > 0 ? nameBottom : nameTop);
 
-        const desiredNameTop = Math.max(
-          INLINE_ARTICLE_NAME_MIN_TOP,
-          Math.round(visibleBottom * INLINE_ARTICLE_NAME_VIEWPORT_RATIO),
-        );
-
-        let scrollY = Math.max(nameTopY - desiredNameTop, 0);
-
-        if (effectiveKeyboardInset > 0 && extentBottom > 0) {
-          const scrollForKeyboard = extentBottomY - visibleBottom + INLINE_ARTICLE_SCROLL_OFFSET;
-          if (scrollForKeyboard > 0) {
-            scrollY = Math.max(scrollY, scrollForKeyboard);
-          }
+        let scrollY: number;
+        if (effectiveKeyboardInset > 0) {
+          // Typing: the name field sits just above the keyboard; the rest of the form can stay below.
+          scrollY = nameBottomY - visibleBottom + INLINE_ARTICLE_SCROLL_OFFSET;
+        } else {
+          const desiredNameTop = Math.max(
+            INLINE_ARTICLE_NAME_MIN_TOP,
+            Math.round(visibleBottom * INLINE_ARTICLE_NAME_VIEWPORT_RATIO),
+          );
+          scrollY = nameTopY - desiredNameTop;
         }
 
         const maxScrollBeforeOvershoot = Math.max(nameTopY - INLINE_ARTICLE_NAME_MIN_TOP, 0);
-        if (effectiveKeyboardInset <= 0) {
-          scrollY = Math.min(scrollY, maxScrollBeforeOvershoot);
-        }
+        scrollY = Math.min(scrollY, maxScrollBeforeOvershoot);
 
         sheetScrollRef.current?.scrollTo({
           y: Math.max(scrollY, 0),
@@ -1322,12 +1328,16 @@ export default function AddTransactionScreen() {
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
 
     const showSub = Keyboard.addListener(showEvent, (event) => {
+      keyboardInsetRef.current = event.endCoordinates.height;
       setKeyboardInset(event.endCoordinates.height);
       if (inlineArticleEditingRef.current) {
-        scheduleInlineArticleScroll();
+        // Wait for the keyboard padding to render: scrolling earlier is clamped by the old content
+        // height, which left the name under the keyboard when it reopened.
+        scheduleInlineArticleScroll(180);
       }
     });
     const hideSub = Keyboard.addListener(hideEvent, () => {
+      keyboardInsetRef.current = 0;
       setKeyboardInset(0);
     });
 
@@ -1656,11 +1666,23 @@ export default function AddTransactionScreen() {
       return;
     }
     if (type === 'expense') {
-      // Reuse the category from the last time this merchant was logged.
+      // The merchant's kind decides first (Starbucks → Restaurants / cafés); the category used
+      // last time only fills in when no merchant rule knows it.
       const last = merchantLastExpense.get(normalizeMerchantKey(name));
-      if (last?.categoryId && visibleCats.some((cat) => cat.id === last.categoryId)) {
+      const inferred = inferCategoryId(name, visibleCats, null);
+      const pick = inferred ?? (last?.categoryId && visibleCats.some((cat) => cat.id === last.categoryId) ? last.categoryId : null);
+      if (pick) {
         setCategoryManuallySelected(true);
-        setCategoryId(last.categoryId);
+        setCategoryId(pick);
+      }
+      // …and the account it was paid with, unless one was picked by hand.
+      const lastAccountId = last ? parseAccountIdFromNote(last.note) : null;
+      if (
+        lastAccountId &&
+        !accountManuallySelectedRef.current &&
+        accountPickerOptions.some((option) => option.id === lastAccountId)
+      ) {
+        setAccountId(lastAccountId);
       }
     }
     labelInputRef.current?.blur();
@@ -1895,6 +1917,21 @@ export default function AddTransactionScreen() {
 
     // Account → its own envelope: just re-split the balance, no transaction.
     if (saveAsStandardTransfer && destinationEndpoint?.kind === 'envelope') {
+      // Same rule as EnvelopeTransferSheet: only the account's free part can go in.
+      const ownerAccount = simulatedAccounts.find((a) => a.id === destinationEndpoint.accountId);
+      if (ownerAccount) {
+        const assigned = (envelopesByAccount[ownerAccount.id] ?? []).reduce((sum, e) => sum + e.amount, 0);
+        const free = Math.max(0, ownerAccount.balance - assigned);
+        if ((parsed ?? 0) > free + 0.001) {
+          setFormFeedback(
+            formValidationError(
+              'Montant trop élevé',
+              `Il reste ${formatDisplayMoneyAbsolute(free)} disponibles sur ce compte.`,
+            ),
+          );
+          return;
+        }
+      }
       setSaving(true);
       try {
         await moveEnvelopeMoney(null, destinationEndpoint.id.slice(ENVELOPE_ENDPOINT_PREFIX.length), parsed ?? 0);
@@ -2062,6 +2099,15 @@ export default function AddTransactionScreen() {
       setTransferReasonSuggestions(await getTransferReasonSuggestions());
     }
 
+    // An expense that matches a recurring bill (name, amount, date window) pays that bill:
+    // the Agenda marks it « Payé » and the toast says so.
+    const paidBill =
+      !isEditing && persistedType === 'expense' && !isTransfer
+        ? await getRecurringPayments()
+            .then((payments) => findRecurringBillPaidBy(tx, payments))
+            .catch(() => null)
+        : null;
+
     successHaptic();
     showToast({
       title: isEditing
@@ -2070,7 +2116,9 @@ export default function AddTransactionScreen() {
           ? 'Revenu ajouté'
           : isTransfer
             ? 'Virement enregistré'
-            : 'Dépense ajoutée',
+            : paidBill
+              ? 'Facture payée'
+              : 'Dépense ajoutée',
       subtitle: [label.trim(), displayAmount].filter(Boolean).join(' · '),
       icon: type === 'income' ? 'arrow-down' : isTransfer ? 'swap-horizontal' : 'checkmark',
       delayMs: SAVE_TOAST_DELAY_MS,
@@ -2314,94 +2362,68 @@ export default function AddTransactionScreen() {
                       ))}
                     </View>
                   ) : hasNameSuggestions ? (
-                    <View style={styles.suggestionRow}>
+                    <View style={styles.merchantChips}>
                       {(type === 'income' ? contactSuggestions : usesContactField ? contactSuggestions : merchantSuggestions).map((name) => (
                         <Pressable
                           key={name}
                           accessibilityRole="button"
                           accessibilityLabel={`Sélectionner ${name}`}
                           onPress={() => selectNameSuggestion(name)}
-                          style={({ pressed }) => [styles.suggestionChip, themed.control, pressed && styles.pressed]}
+                          style={({ pressed }) => [pressed && styles.pressed]}
                         >
-                          <AppIcon family="ionicons"
-                            name={
-                              type === 'income'
-                                ? 'business-outline'
-                                : usesContactField
-                                  ? 'person-outline'
-                                  : 'sparkles-outline'
-                            }
-                            size={13}
-                            color={colors.textMuted}
-                          />
-                          <Text style={[styles.suggestionText, themed.text]} numberOfLines={1}>
-                            {name}
-                          </Text>
+                          {/* Name only: the field label already says employer / contact. */}
+                          <View style={[styles.merchantChip, styles.nameOnlyChip, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
+                            <Text style={[styles.merchantChipText, { color: colors.text }]} numberOfLines={2}>
+                              {name}
+                            </Text>
+                          </View>
                         </Pressable>
                       ))}
                     </View>
                   ) : null}
                   {type === 'income' &&
                   (incomeContactActions.showAddEmployer || incomeContactActions.showAddContact) ? (
-                    <View style={styles.createContactActionsColumn}>
+                    // Small neutral pills side by side (the old fill lived in a Pressable style function,
+                    // which Android drops: bare green text).
+                    // One line, two separate pills; scrolls sideways on a narrow screen instead of wrapping.
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      keyboardShouldPersistTaps="always"
+                      contentContainerStyle={[styles.createContactActions, creatingContact && styles.createContactButtonDisabled]}
+                    >
                       {incomeContactActions.showAddEmployer ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Ajouter un employeur"
-                          onPress={() => void handleAddEmployer()}
-                          disabled={creatingContact}
-                          style={({ pressed }) => [
-                            styles.createContactButton,
-                            themed.control,
-                            pressed && styles.pressed,
-                            creatingContact && styles.createContactButtonDisabled,
-                          ]}
-                        >
-                          <AppIcon family="ionicons" name="business-outline" size={16} color={colors.primary} />
-                          <Text style={[styles.createContactButtonText, themed.selectedText]}>
-                            {creatingContact ? 'Ajout...' : 'Ajouter un employeur'}
-                          </Text>
-                        </Pressable>
+                        <PillButton
+                          label={creatingContact ? 'Ajout…' : 'Nouvel employeur'}
+                          icon="add"
+                          accessibilityLabel="Ajouter comme employeur"
+                          onPress={() => {
+                            if (!creatingContact) void handleAddEmployer();
+                          }}
+                        />
                       ) : null}
                       {incomeContactActions.showAddContact ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Ajouter un contact"
-                          onPress={() => void handleAddContact()}
-                          disabled={creatingContact}
-                          style={({ pressed }) => [
-                            styles.createContactButton,
-                            themed.control,
-                            pressed && styles.pressed,
-                            creatingContact && styles.createContactButtonDisabled,
-                          ]}
-                        >
-                          <AppIcon family="ionicons" name="person-add-outline" size={16} color={colors.primary} />
-                          <Text style={[styles.createContactButtonText, themed.selectedText]}>
-                            {creatingContact ? 'Création...' : 'Ajouter un contact'}
-                          </Text>
-                        </Pressable>
+                        <PillButton
+                          label={creatingContact ? 'Création…' : 'Nouveau contact'}
+                          icon="add"
+                          accessibilityLabel="Ajouter comme contact"
+                          onPress={() => {
+                            if (!creatingContact) void handleAddContact();
+                          }}
+                        />
                       ) : null}
-                    </View>
+                    </ScrollView>
                   ) : null}
                   {usesContactField && type !== 'income' && label.trim() && !linkedContactId && !isKnownContactName(label) ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Ajouter un contact"
-                      onPress={() => void handleCreateTransferContact()}
-                      disabled={creatingContact}
-                      style={({ pressed }) => [
-                        styles.createContactButton,
-                        themed.control,
-                        pressed && styles.pressed,
-                        creatingContact && styles.createContactButtonDisabled,
-                      ]}
-                    >
-                      <AppIcon family="ionicons" name="person-add-outline" size={16} color={colors.primary} />
-                      <Text style={[styles.createContactButtonText, themed.selectedText]}>
-                        {creatingContact ? 'Création...' : 'Ajouter un contact'}
-                      </Text>
-                    </Pressable>
+                    <View style={[styles.createContactActions, creatingContact && styles.createContactButtonDisabled]}>
+                      <PillButton
+                        label={creatingContact ? 'Création…' : 'Ajouter aux contacts'}
+                        icon="person-add-outline"
+                        onPress={() => {
+                          if (!creatingContact) void handleCreateTransferContact();
+                        }}
+                      />
+                    </View>
                   ) : null}
                   {type === 'income' && incomeContactPickStatus === 'employer' ? (
                     <Text style={[styles.linkedContactHint, themed.textMuted]}>
@@ -2462,38 +2484,16 @@ export default function AddTransactionScreen() {
                     onSubmitEditing={handleTransferReasonSubmit}
                   />
                   {transferReasonSuggestions.length > 0 ? (
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      keyboardShouldPersistTaps="always"
-                      style={styles.transferReasonChipsScroll}
-                      contentContainerStyle={styles.transferReasonChipsContent}
-                    >
-                      {transferReasonSuggestions.map((reason) => {
-                        const selected =
-                          transferReason.trim().toLowerCase() === reason.trim().toLowerCase();
-                        return (
-                          <Pressable
-                            key={reason}
-                            onPress={() => selectTransferReasonSuggestion(reason)}
-                            style={({ pressed }) => [
-                              tagContainerStyle({
-                                backgroundColor: selected ? colors.successMuted : colors.surfaceElevated,
-                                borderColor: selected ? colors.primary : colors.border,
-                                bordered: true,
-                                pill: true,
-                              }),
-                              chipSelectableShellStyle(selected ? colors.primary : colors.border),
-                              pressed && styles.pressed,
-                            ]}
-                          >
-                            <Text style={tagTypography({ color: selected ? colors.primary : colors.text })}>
-                              {reason}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </ScrollView>
+                    // Same chips as Catégorie (the old ones put their fill in a Pressable style function).
+                    <ChipSelectField
+                      label="Raison"
+                      showLabel={false}
+                      options={transferReasonSuggestions.map((reason) => ({ id: reason, label: reason }))}
+                      selectedId={
+                        transferReasonSuggestions.find((reason) => reason.trim().toLowerCase() === transferReason.trim().toLowerCase()) ?? ''
+                      }
+                      onSelect={(reason) => selectTransferReasonSuggestion(reason)}
+                    />
                   ) : null}
                 </View>
               ) : null}
@@ -2515,38 +2515,16 @@ export default function AddTransactionScreen() {
                     onSubmitEditing={handleIncomeReasonSubmit}
                   />
                   {incomeReasonSuggestions.length > 0 ? (
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      keyboardShouldPersistTaps="always"
-                      style={styles.transferReasonChipsScroll}
-                      contentContainerStyle={styles.transferReasonChipsContent}
-                    >
-                      {incomeReasonSuggestions.map((reason) => {
-                        const selected =
-                          incomeReason.trim().toLowerCase() === reason.trim().toLowerCase();
-                        return (
-                          <Pressable
-                            key={reason}
-                            onPress={() => selectIncomeReasonSuggestion(reason)}
-                            style={({ pressed }) => [
-                              tagContainerStyle({
-                                backgroundColor: selected ? colors.successMuted : colors.surfaceElevated,
-                                borderColor: selected ? colors.primary : colors.border,
-                                bordered: true,
-                                pill: true,
-                              }),
-                              chipSelectableShellStyle(selected ? colors.primary : colors.border),
-                              pressed && styles.pressed,
-                            ]}
-                          >
-                            <Text style={tagTypography({ color: selected ? colors.primary : colors.text })}>
-                              {reason}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </ScrollView>
+                    // Same chips as Catégorie (the old ones put their fill in a Pressable style function).
+                    <ChipSelectField
+                      label="Raison"
+                      showLabel={false}
+                      options={incomeReasonSuggestions.map((reason) => ({ id: reason, label: reason }))}
+                      selectedId={
+                        incomeReasonSuggestions.find((reason) => reason.trim().toLowerCase() === incomeReason.trim().toLowerCase()) ?? ''
+                      }
+                      onSelect={(reason) => selectIncomeReasonSuggestion(reason)}
+                    />
                   ) : null}
                 </View>
               ) : null}
@@ -2813,6 +2791,8 @@ export default function AddTransactionScreen() {
                   onPress={() => {
                     tapHaptic();
                     setArticlesOpen(true);
+                    setInlineArticleExpanded(true);
+                    scheduleInlineArticleScroll(120);
                   }}
                   style={({ pressed }) => [styles.articlesHit, pressed && styles.pressed]}
                 >
@@ -2841,6 +2821,7 @@ export default function AddTransactionScreen() {
                   }}
                   onCloseInlineArticle={() => {
                     setInlineArticleExpanded(false);
+                    if (articles.length === 0) setArticlesOpen(false);
                     inlineArticleEditingRef.current = false;
                     inlineArticleScrollTargetRef.current = {
                       nameTop: 0,
@@ -2995,7 +2976,8 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  dateChipText: { ...typographyKit.metaSemibold, fontSize: 13 },
+  // Android pads custom fonts above the glyphs: drop it so the label sits on the chip's centre line.
+  dateChipText: { ...typographyKit.metaSemibold, fontSize: 13, lineHeight: 17, includeFontPadding: false, textAlignVertical: 'center' },
   screen: {
     flex: 1,
     backgroundColor: 'transparent',
@@ -3051,14 +3033,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     padding: spacing.md,
   },
-  transferReasonChipsScroll: {
-    marginTop: 2,
-  },
-  transferReasonChipsContent: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingRight: spacing.sm,
-  },
   amountText: {
     ...interNumericExtraBoldText,
     letterSpacing: -2,
@@ -3103,6 +3077,8 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   merchantChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  // Full name: no width cap, a long one wraps inside the pill.
+  nameOnlyChip: { paddingLeft: 14, paddingRight: 14, maxWidth: '100%', height: undefined, minHeight: 34, paddingVertical: 6 },
   merchantChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3130,52 +3106,19 @@ const styles = StyleSheet.create({
   },
   merchantOptionName: { ...typographyKit.metaSemibold, fontSize: 15, flexShrink: 1, flexGrow: 1 },
   merchantOptionMeta: { ...typographyKit.metaMedium, fontSize: 12, flexShrink: 0, maxWidth: '45%' },
-  suggestionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
-  },
-  createContactButton: {
+  createContactActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    minHeight: 44,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  createContactActionsColumn: {
-    flexDirection: 'column',
     gap: spacing.sm,
+    marginTop: spacing.xs,
   },
   createContactButtonDisabled: {
     opacity: 0.6,
-  },
-  createContactButtonText: {
-    ...jakartaBoldText,
-    fontSize: typography.caption,
-    lineHeight: 18,
   },
   linkedContactHint: {
     ...jakartaMediumText,
     fontSize: typography.micro,
     lineHeight: 15,
-  },
-  suggestionChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    borderRadius: radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  suggestionText: {
-    ...jakartaBoldText,
-    fontSize: typography.meta,
-    maxWidth: 138,
   },
   addItemBtn: {
     flexDirection: 'row',

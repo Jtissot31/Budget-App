@@ -1,7 +1,6 @@
 import { assignCategoryColor, getColorForCategoryIndex } from '@/constants/budgetCategoryColors';
 import type { BudgetCategory } from '@/lib/budgetCategories';
 import {
-  categoryBudgetPrioritySortKey,
   getCategoryBudgetUsage,
   type CategoryBudgetUsage,
 } from '@/lib/categoryBudgetUsage';
@@ -104,20 +103,39 @@ export function sortBudgetCategoriesByLimitDesc(
   });
 }
 
+/** Spent / limit, as the Budget ring shows it (an overspent zero-limit category counts as full). */
+function spendRatio(category: BudgetCategoryUiModel): number {
+  if (category.limit > 0) return category.spent / category.limit;
+  return category.spent > 0 ? Infinity : 0;
+}
+
 /**
- * Category list order: red (>115 % or zero-limit overspend) → amber (101–115 %) → green (≤100 %).
- * Within a tier: highest usage % first, then limit desc, then name (fr).
+ * Budget list groups, in display order:
+ * 0 to watch (over the limit, or 90 % and more without having reached it),
+ * 1 under way (started, under 90 %), 2 not used yet, 3 done (at the limit, not over).
+ * Same thresholds as the tile ring (`BudgetCategoryTile`).
+ */
+export function budgetCategoryProgressGroup(category: BudgetCategoryUiModel): 0 | 1 | 2 | 3 {
+  const ratio = spendRatio(category);
+  if (category.usage.isOverBudget || (ratio >= 0.9 && ratio < 0.995)) return 0;
+  if (category.spent <= 0) return 2;
+  if (ratio >= 0.995) return 3;
+  return 1;
+}
+
+/**
+ * Category list order: to watch → under way → not used yet → done.
+ * Within a group: highest usage first, then limit desc, then name (fr).
  */
 export function sortBudgetCategoriesByPriority(
   categories: readonly BudgetCategoryUiModel[],
 ): BudgetCategoryUiModel[] {
   return [...categories].sort((a, b) => {
-    const tierDiff = categoryBudgetPrioritySortKey(a.usage) - categoryBudgetPrioritySortKey(b.usage);
-    if (tierDiff !== 0) return tierDiff;
+    const groupDiff = budgetCategoryProgressGroup(a) - budgetCategoryProgressGroup(b);
+    if (groupDiff !== 0) return groupDiff;
 
-    if (b.usage.usagePercent !== a.usage.usagePercent) {
-      return b.usage.usagePercent - a.usage.usagePercent;
-    }
+    const ratioDiff = spendRatio(b) - spendRatio(a);
+    if (ratioDiff !== 0 && Number.isFinite(ratioDiff)) return ratioDiff;
     if (b.limit !== a.limit) return b.limit - a.limit;
     return a.name.localeCompare(b.name, 'fr');
   });

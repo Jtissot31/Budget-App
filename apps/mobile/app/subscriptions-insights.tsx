@@ -214,7 +214,7 @@ export default function SubscriptionsInsightsScreen() {
                       title={payment.name}
                       subtitle={metaParts.join(' · ')}
                       value={`−${formatDisplayMoneyAbsolute(monthlyEquivalent)}`}
-                      valueSub="/ mois"
+                      valueSub={`${formatDisplayMoneyAbsolute(monthlyEquivalent * 12)} / an`}
                       isLast={index === analysis.items.length - 1}
                       accessibilityLabel={`Détail ${payment.name}`}
                       onPress={() => openPayment(payment)}

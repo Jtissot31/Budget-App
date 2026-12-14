@@ -32,7 +32,7 @@ import { OnyxContainer } from '@/components/OnyxContainer';
 import { ProtoSectionHeader } from '@/components/proto/ProtoSectionHeader';
 import { AccountBankCard } from '@/components/wallet/AccountBankCard';
 import { AccountDetailSummaryCard } from '@/components/wallet/AccountCardPrototypes';
-import { AnimatedBar, EmptyRow, IconWell, ListCard, ListRow, PillButton, SectionLabel } from '@/components/kit';
+import { AnimatedBar, EmptyRow, IconWell, ListCard, ListRow, PillButton, PressScale, SectionLabel } from '@/components/kit';
 import { IconPickerSheet } from '@/components/IconPickerSheet';
 import { EnvelopeTransferSheet } from '@/components/wallet/EnvelopeTransferSheet';
 import { EnvelopeEmoji, EnvelopeSheet, newEnvelopeDraft, type EnvelopeDraft } from '@/components/wallet/AccountEnvelopes';
@@ -55,15 +55,7 @@ import { getMerchantLogoUrl } from '@/lib/merchantLogo';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { AccountHistoryList } from '@/components/wallet/AccountHistoryList';
 import { formatShortDay } from '@/lib/transactionListSectionFormat';
-import {
-  frequencyLabel,
-  manualAccountOptions,
-  RecurringPaymentFormModal,
-  recurringPaymentToForm,
-  saveRecurringPaymentForm,
-  toAccountOptions,
-  type PaymentForm,
-} from '@/lib/recurringPaymentsForm';
+import { dateKeyFromDate } from '@/lib/protoAgendaBills';
 import {
   ONYX_CONTAINER,
 } from '@/constants/planFinanceKit';
@@ -93,7 +85,6 @@ import {
 } from '@/lib/recurringPaymentPresentation';
 import {
   deleteSimulatedAccount,
-  getCategoryBudgets,
   getLoans,
   getRecurringPayments,
   getSavingsGoals,
@@ -102,7 +93,6 @@ import {
   insertSimulatedAccount,
   sortTransactionsNewestFirst,
 } from '@/lib/db';
-import { ensureCategoryInPickerList, loadRecurringPickerCategories } from '@/lib/budgetCategories';
 import { dataEvents } from '@/lib/events';
 import { tapHaptic, successHaptic } from '@/lib/haptics';
 import {
@@ -127,8 +117,9 @@ import {
   type HistoryTypeFilter,
   transactionMatchesSearch,
 } from '@/lib/transactionListUtils';
-import type { AccountKind, Category, CategoryBudget, Loan, RecurringPayment, SavingsGoal, SimulatedAccount, Transaction } from '@/types';
+import type { AccountKind, Loan, RecurringPayment, SavingsGoal, SimulatedAccount, Transaction } from '@/types';
 import { FitText } from '@/components/kit/FitText';
+import { SwipeBackExclusion } from '@/components/gestures/SwipeBackExclusion';
 
 function formatMoney(value: number) {
   return formatDisplayMoneyAbsolute(value);
@@ -137,7 +128,7 @@ function formatMoney(value: number) {
 function accountEditFormTitle(kind: AccountKind) {
   if (kind === 'credit') return 'Modifier la carte de crédit';
   if (kind === 'savings') return 'Modifier le compte épargne';
-  if (kind === 'cash') return 'Modifier Argent Cash';
+  if (kind === 'cash') return 'Modifier Argent comptant';
   return 'Modifier le compte chèque';
 }
 
@@ -182,12 +173,13 @@ function nextRecurringOccurrence(payment: RecurringPayment, from: Date) {
 /** Soon = relative (Aujourd'hui, Demain, Dans 3 j), later = the date. */
 function upcomingDateLabel(next: Date, today: Date) {
   const days = Math.round((next.getTime() - today.getTime()) / 86_400_000);
-  if (days === 0) return "Aujourd'hui";
+  if (days === 0) return 'Aujourd’hui';
   if (days === 1) return 'Demain';
   return days < 7 ? `Dans ${days} j` : formatShortDay(next);
 }
 
 const SOON_TONE = '#F59E0B';
+const UPCOMING_TILE_GAP = 10;
 
 export default function AccountDetailScreen() {
   const router = useRouter();
@@ -210,7 +202,7 @@ export default function AccountDetailScreen() {
   const [searchExpanded, setSearchExpanded] = useState(false);
   const [historyTypeFilter, setHistoryTypeFilter] = useState<HistoryTypeFilter>('all');
   const [historyFiltersExpanded, setHistoryFiltersExpanded] = useState(false);
-  const [showRecurringPayments, setShowRecurringPayments] = useState(false);
+  const [upcomingRowWidth, setUpcomingRowWidth] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [formFeedback, setFormFeedback] = useState<FormFeedback | null>(null);
@@ -227,12 +219,6 @@ export default function AccountDetailScreen() {
   const [fullIconPickerVisible, setFullIconPickerVisible] = useState(false);
   const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
   const [pendingDeleteAccount, setPendingDeleteAccount] = useState<SimulatedAccount | null>(null);
-  const [recurringForm, setRecurringForm] = useState<PaymentForm | null>(null);
-  const [recurringAccounts, setRecurringAccounts] = useState<ReturnType<typeof manualAccountOptions>>([]);
-  const [recurringCategories, setRecurringCategories] = useState<Category[]>([]);
-  const [recurringCategoryBudgets, setRecurringCategoryBudgets] = useState<CategoryBudget[]>([]);
-  const [recurringSaving, setRecurringSaving] = useState(false);
-  const [recurringFeedback, setRecurringFeedback] = useState<FormFeedback | null>(null);
 
   const load = useCallback(async () => {
     const [nextAccounts, nextSavingsGoals, nextTransactions, nextRecurringPayments, nextLoans, nextEnvelopes] =
@@ -306,13 +292,11 @@ export default function AccountDetailScreen() {
       .map((payment) => ({ payment, next: payment.active ? nextRecurringOccurrence(payment, today) : null }))
       .sort((a, b) => (a.next?.getTime() ?? Infinity) - (b.next?.getTime() ?? Infinity));
   }, [account, recurringPayments, today]);
-  const envelopeTotals = useMemo(() => {
-    const assigned = accountEnvelopes.reduce((sum, envelope) => sum + envelope.amount, 0);
-    return { assigned, free: Math.max(0, (account?.balance ?? 0) - assigned) };
-  }, [account?.balance, accountEnvelopes]);
-  const visibleRecurringPayments = showRecurringPayments
-    ? accountRecurringPayments
-    : accountRecurringPayments.slice(0, 3);
+  // Two tiles fit inside the page margins; a lone payment fills the row.
+  const upcomingTileWidth =
+    accountRecurringPayments.length === 1
+      ? upcomingRowWidth
+      : Math.max(0, Math.floor((upcomingRowWidth - UPCOMING_TILE_GAP) / 2));
 
   const monthlyTransactionStats = useMemo(() => {
     if (!account || (account.kind !== 'checking' && account.kind !== 'credit' && account.kind !== 'cash')) return null;
@@ -433,30 +417,6 @@ export default function AccountDetailScreen() {
     setConfirmDeleteVisible(true);
   };
 
-  const openEditRecurringPayment = useCallback(async (payment: RecurringPayment) => {
-    tapHaptic();
-    const [categories, categoryBudgets, simulatedAccounts] = await Promise.all([
-      loadRecurringPickerCategories(),
-      getCategoryBudgets(),
-      getSimulatedAccounts(),
-    ]);
-    const accounts = toAccountOptions(simulatedAccounts);
-    const pickerCategories =
-      payment.kind === 'income'
-        ? categories
-        : ensureCategoryInPickerList(categories.filter((c) => c.name !== 'Revenus'), {
-            id: payment.categoryId ?? '',
-            name: payment.categoryName ?? '',
-            icon: payment.categoryIcon,
-            color: payment.categoryColor,
-          });
-    setRecurringAccounts(accounts.length ? accounts : manualAccountOptions());
-    setRecurringCategories(pickerCategories);
-    setRecurringCategoryBudgets(categoryBudgets);
-    setRecurringForm(recurringPaymentToForm(payment));
-    setRecurringFeedback(null);
-  }, []);
-
   const collapseSearch = useCallback(() => {
     setSearch('');
     setSearchExpanded(false);
@@ -467,21 +427,6 @@ export default function AccountDetailScreen() {
     tapHaptic();
     setSearchExpanded(true);
   }, []);
-
-  const saveRecurringPayment = async () => {
-    if (!recurringForm) return;
-    setRecurringSaving(true);
-    const result = await saveRecurringPaymentForm(recurringForm, recurringAccounts);
-    setRecurringSaving(false);
-    if (result !== true) {
-      setRecurringFeedback(result);
-      return;
-    }
-    setRecurringFeedback(null);
-    setRecurringForm(null);
-    successHaptic();
-    await load();
-  };
 
   return (
     <PageTransition animate={false}>
@@ -614,36 +559,6 @@ export default function AccountDetailScreen() {
                   </ListCard>
                 ) : (
                 <ListCard>
-                  {/* How the balance is split: set aside vs still free. */}
-                  <View style={[styles.envelopeSummary, { borderBottomColor: colors.containerBorder }]}>
-                    <View style={styles.envelopeTotals}>
-                      <View style={styles.envelopeTotal}>
-                        <Text style={[styles.envelopeTotalLabel, { color: colors.textMuted }]} numberOfLines={1}>
-                          Mis de côté
-                        </Text>
-                        <FitText style={[styles.envelopeTotalValue, jakartaSemiboldText, { color: colors.text }]}>
-                          {formatMoney(envelopeTotals.assigned)}
-                        </FitText>
-                      </View>
-                      <View style={[styles.envelopeTotal, styles.envelopeTotalEnd]}>
-                        <Text style={[styles.envelopeTotalLabel, { color: colors.textMuted }]} numberOfLines={1}>
-                          Libre
-                        </Text>
-                        <FitText
-                          align="right"
-                          style={[styles.envelopeTotalValue, jakartaSemiboldText, { color: colors.text }]}
-                        >
-                          {formatMoney(envelopeTotals.free)}
-                        </FitText>
-                      </View>
-                    </View>
-                    <AnimatedBar
-                      progress={account.balance > 0 ? envelopeTotals.assigned / account.balance : 0}
-                      color={colors.accentGreen}
-                      trackColor={colors.borderSubtle}
-                      height={6}
-                    />
-                  </View>
                   {accountEnvelopes.map((envelope, index) => {
                     const share = account.balance > 0 ? (envelope.amount / account.balance) * 100 : 0;
                     return (
@@ -706,52 +621,90 @@ export default function AccountDetailScreen() {
             ) : null}
 
             <View>
-              <SectionLabel
-                title="À venir"
-                actionLabel={
-                  accountRecurringPayments.length > 3
-                    ? showRecurringPayments
-                      ? 'Réduire'
-                      : `Tout voir (${accountRecurringPayments.length})`
-                    : undefined
-                }
-                onAction={() => setShowRecurringPayments((visible) => !visible)}
-              />
+              <SectionLabel title="À venir" />
               {accountRecurringPayments.length === 0 ? (
                 <ListCard>
                   <EmptyRow label="Aucun paiement récurrent lié à ce compte" />
                 </ListCard>
               ) : (
-                <ListCard>
-                  {visibleRecurringPayments.map(({ payment, next }, index) => {
-                    const soon = next != null && next.getTime() - today.getTime() < 2 * 86_400_000;
-                    const logoUrl = payment.logoUrl?.trim() || getMerchantLogoUrl(payment.name) || null;
-                    return (
-                      <ListRow
-                        key={payment.id}
-                        leading={
-                          <UserPickedIconWell
-                            icon={resolveRecurringPaymentDisplayIconById(payment, loanByRecurringPaymentId)}
-                            size={40}
-                            // No logo: a quiet glyph without a tile, so it sits level with the logos around it.
-                            noBackground={!logoUrl}
-                            iconSize={logoUrl ? undefined : 24}
-                            logoUrl={logoUrl}
-                          />
-                        }
-                        title={payment.name}
-                        subtitle={`${next ? upcomingDateLabel(next, today) : 'Inactif'} · ${frequencyLabel(payment.frequency)}`}
-                        subtitleColor={soon ? SOON_TONE : undefined}
-                        value={`${payment.kind === 'income' ? '+' : '−'}${formatMoney(Math.abs(payment.amount))}`}
-                        valueColor={payment.kind === 'income' ? colors.accentGreen : colors.text}
-                        compactValue
-                        isLast={index === visibleRecurringPayments.length - 1}
-                        accessibilityLabel={`Modifier ${payment.name}`}
-                        onPress={() => void openEditRecurringPayment(payment)}
-                      />
-                    );
-                  })}
-                </ListCard>
+                <SwipeBackExclusion>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.upcomingRow}
+                    onLayout={(event) => setUpcomingRowWidth(Math.floor(event.nativeEvent.layout.width))}
+                    decelerationRate="fast"
+                    snapToInterval={upcomingTileWidth + UPCOMING_TILE_GAP}
+                  >
+                    {accountRecurringPayments.map(({ payment, next }) => {
+                      const soon = next != null && next.getTime() - today.getTime() < 2 * 86_400_000;
+                      const logoUrl = payment.logoUrl?.trim() || getMerchantLogoUrl(payment.name) || null;
+                      return (
+                        <PressScale
+                          key={payment.id}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${payment.name}, voir le détail`}
+                          scaleTo={0.95}
+                          onPress={() => {
+                            tapHaptic();
+                            router.push({
+                              pathname: '/payment-detail',
+                              params: next ? { id: payment.id, date: dateKeyFromDate(next) } : { id: payment.id },
+                            });
+                          }}
+                          style={[
+                            styles.upcomingTile,
+                            {
+                              width: upcomingTileWidth,
+                              backgroundColor: colors.containerBackground,
+                              borderColor: colors.containerBorder,
+                            },
+                          ]}
+                        >
+                          <View style={styles.upcomingTileTop}>
+                            <UserPickedIconWell
+                              icon={resolveRecurringPaymentDisplayIconById(payment, loanByRecurringPaymentId)}
+                              size={32}
+                              // No logo: a quiet glyph without a tile, so it sits level with the logos around it.
+                              noBackground={!logoUrl}
+                              iconSize={logoUrl ? undefined : 20}
+                              logoUrl={logoUrl}
+                            />
+                            <View style={styles.upcomingWhenBox}>
+                              <FitText
+                                style={[styles.upcomingWhen, { color: soon ? SOON_TONE : colors.textMuted }]}
+                                fontSize={12}
+                                lineHeight={16}
+                                minScale={0.7}
+                              >
+                                {next ? upcomingDateLabel(next, today) : 'Inactif'}
+                              </FitText>
+                            </View>
+                          </View>
+                          <FitText
+                            style={[jakartaSemiboldText, { color: colors.text }]}
+                            fontSize={13.5}
+                            lineHeight={18}
+                            minScale={0.75}
+                          >
+                            {payment.name}
+                          </FitText>
+                          <FitText
+                            style={[
+                              moneyAmountTypography({ tier: 'stat', fontSize: 17 }),
+                              { color: payment.kind === 'income' ? colors.accentGreen : colors.text },
+                            ]}
+                            fontSize={17}
+                            lineHeight={22}
+                            minScale={0.6}
+                          >
+                            {`${payment.kind === 'income' ? '+' : '−'}${formatMoney(Math.abs(payment.amount))}`}
+                          </FitText>
+                        </PressScale>
+                      );
+                    })}
+                  </ScrollView>
+                </SwipeBackExclusion>
               )}
             </View>
 
@@ -951,7 +904,7 @@ export default function AccountDetailScreen() {
                       kind === 'credit'
                         ? 'Visa Desjardins'
                         : kind === 'cash'
-                          ? 'Argent Cash'
+                          ? 'Argent comptant'
                           : kind === 'savings'
                             ? 'CELI Tangerine'
                             : 'Tangerine chèque'
@@ -1178,22 +1131,6 @@ export default function AccountDetailScreen() {
 
       <EnvelopeSheet draft={envelopeDraft} onClose={() => setEnvelopeDraft(null)} />
 
-      <RecurringPaymentFormModal
-        visible={recurringForm != null}
-        form={recurringForm}
-        accounts={recurringAccounts}
-        categories={recurringCategories}
-        categoryBudgets={recurringCategoryBudgets}
-        saving={recurringSaving}
-        bottomInset={insets.bottom}
-        onClose={() => {
-          setRecurringForm(null);
-          setRecurringFeedback(null);
-        }}
-        onChange={setRecurringForm}
-        onSave={() => void saveRecurringPayment()}
-        feedback={recurringFeedback}
-      />
       <ConfirmDeleteModal
         visible={confirmDeleteVisible}
         title="Supprimer le compte ?"
@@ -1313,6 +1250,16 @@ function escapeRegExp(value: string) {
 
 const styles = StyleSheet.create({
   hero: { gap: spacing.md },
+  upcomingRow: { gap: UPCOMING_TILE_GAP },
+  upcomingTile: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, padding: 12, gap: 2 },
+  upcomingTileTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  upcomingWhenBox: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, marginLeft: 8 },
+  upcomingWhen: { ...typographyKit.metaSemibold, textAlign: 'right' },
   envelopeActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   flowBars: { gap: 8 },
   flowRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -1320,12 +1267,6 @@ const styles = StyleSheet.create({
   flowLabel: { ...typographyKit.metaMedium, fontSize: 12, flexShrink: 0 },
   flowTrackWrap: { flex: 1 },
   flowValue: { ...typographyKit.metaSemibold, fontSize: 13, minWidth: 82, textAlign: 'right' },
-  envelopeSummary: { padding: 14, gap: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  envelopeTotals: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.lg },
-  envelopeTotal: { flexShrink: 1, minWidth: 0, gap: 2 },
-  envelopeTotalEnd: { alignItems: 'flex-end' },
-  envelopeTotalLabel: { ...typographyKit.metaMedium, fontSize: 12.5, lineHeight: 16 },
-  envelopeTotalValue: { fontSize: 17, lineHeight: 22, letterSpacing: -0.2 },
   screen: { flex: 1, backgroundColor: 'transparent' },
   backButton: {
     width: 38,

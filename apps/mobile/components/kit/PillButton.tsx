@@ -67,5 +67,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     borderRadius: 14,
   },
-  label: { ...typographyKit.metaSemibold, fontSize: 12 },
+  // No Android font padding, so the label sits on the pill's centre line.
+  label: { ...typographyKit.metaSemibold, fontSize: 12, lineHeight: 16, includeFontPadding: false, textAlignVertical: 'center' },
 });

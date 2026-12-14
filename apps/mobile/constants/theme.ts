@@ -27,8 +27,8 @@ export const interExtraBoldText = jakartaExtraBoldText;
 
 /** Light app canvas — single smooth diagonal warm-grey gradient */
 export const appBackgroundGradientLight = {
-  // Cool grey canvas — dark enough that solid white cards clearly separate from it.
-  colors: ['#ECEDF1', '#E8E9EE', '#E3E4EA', '#DEDFE5'] as const,
+  // Soft near-white canvas (modern light apps): white cards still lift off it, without glare.
+  colors: ['#F6F6F8', '#F4F4F7', '#F2F2F5', '#F0F0F3'] as const,
   locations: [0, 0.38, 0.72, 1] as const,
   start: { x: 0, y: 0 },
   end: { x: 0.28, y: 1 },
@@ -54,10 +54,10 @@ export const CONTAINER_SURFACE = 'rgba(255, 255, 255, 0.055)';
  * Standard container outline — Figma `DARK.BORDER`.
  * Use with {@link CONTAINER_SURFACE} / `containerBackground` and `borderWidth: 1`.
  */
-export const CONTAINER_BORDER = 'rgba(255, 255, 255, 0.1)';
+export const CONTAINER_BORDER = 'rgba(255, 255, 255, 0.055)';
 
 /** Light-theme container outline (Figma LIGHT.BORDER). */
-export const CONTAINER_BORDER_LIGHT = 'rgba(15, 15, 30, 0.10)';
+export const CONTAINER_BORDER_LIGHT = 'rgba(15, 15, 30, 0.04)';
 
 /**
  * Liquid spring presets for {@link ThemeSegmentedControl} / {@link SegmentedTabs} sliding pill.
@@ -197,18 +197,19 @@ export const darkColors = {
 } as const;
 
 /**
- * Light theme hierarchy (3 clear layers): cool-grey page → solid white cards → light-grey
- * chips / wells / inputs on those cards. Deeper accents so colour reads on white.
+ * Light theme hierarchy, soft like most modern apps: near-white page → white cards with a
+ * whisper border → pale-grey chips / wells / inputs. Text is near-black, never pure black,
+ * and secondary text is a calm grey, so the page reads without glare or hard contrast.
  */
 export const lightColors = {
-  background: '#E8E9EE',
+  background: '#F4F4F7',
   screenCanvas: 'transparent',
   surface: '#FFFFFF',
   surfaceSolid: '#FFFFFF',
   /** Opaque dialog/modal card — confirm sheets must not use glass. */
   modalSurface: '#FFFFFF',
   /** Opaque secondary control on {@link lightColors.modalSurface}. */
-  modalAction: '#F0F0F4',
+  modalAction: '#F2F2F5',
   /** Standard card/container fill — Budget Proto LIGHT.CARD */
   containerBackground: '#FFFFFF',
   /** Standard card/container outline — Budget Proto LIGHT.BORDER */
@@ -216,24 +217,24 @@ export const lightColors = {
   cardBackground: '#FFFFFF',
   glassSolid: '#FFFFFF',
   /** Chips, pills, icon wells on white cards — must read as a distinct grey. */
-  surfaceElevated: '#EEEFF3',
+  surfaceElevated: '#F2F2F5',
   /** Line-icon well — always filled; kit pale gray (`USER_PICKED_ICON_WELL_BG_LIGHT`). */
-  iconWell: '#EEEFF3',
-  input: '#F3F4F7',
+  iconWell: '#F2F2F5',
+  input: '#F4F4F7',
   accentGreen: '#16A34A',
   toggleTrackOff: '#D4D4DC',
   toggleTrackOn: 'rgba(34, 197, 94, 0.24)',
   toggleThumb: '#FFFFFF',
   toggleBorder: 'rgba(0, 0, 0, 0.08)',
   codeBg: '#E4E4EA',
-  borderSubtle: 'rgba(15, 15, 30, 0.08)',
+  borderSubtle: 'rgba(15, 15, 30, 0.06)',
   border: CONTAINER_BORDER_LIGHT,
-  borderStrong: 'rgba(15, 15, 30, 0.18)',
+  borderStrong: 'rgba(15, 15, 30, 0.14)',
   cardBorder: CONTAINER_BORDER_LIGHT,
-  text: '#0A0A0F',
-  textSecondary: '#2E2E3A',
-  textMuted: '#6B6B78',
-  textDisabled: '#9A9AA6',
+  text: '#1C1C21',
+  textSecondary: '#48484F',
+  textMuted: '#8A8A93',
+  textDisabled: '#B4B4BC',
   primary: '#16A34A',
   primaryAlt: '#16A34A',
   success: '#16A34A',

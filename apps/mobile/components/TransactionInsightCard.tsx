@@ -1,7 +1,6 @@
 import { LayoutAnimation, Platform, Pressable, StyleSheet, Text, UIManager, View } from 'react-native';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { useState } from 'react';
-import { GlassContainer } from '@/components/GlassContainer';
 import { SurfaceCard } from '@/components/SurfaceCard';
 import {
   jakartaBoldText,
@@ -67,110 +66,83 @@ function InsightTipText({ text, color }: { text: string; color: string }) {
 
 type Props = {
   insight: TransactionInsight;
+  /** Controlled: the screen shows {@link InsightBulbButton} elsewhere (e.g. beside the title)
+   * and this renders only the open tip. Uncontrolled: the bulb sits here, folded. */
+  open?: boolean;
+  onToggle?: () => void;
 };
 
-export function TransactionInsightCard({ insight }: Props) {
+/** The tip folded into a lightbulb: one tap shows the message. */
+export function InsightBulbButton({ open, onPress }: { open: boolean; onPress: () => void }) {
   const { colors } = useAppTheme();
-  const accentColor = colors.success;
-  const [expanded, setExpanded] = useState(false);
-  const teaser = stripMarkdown(insight.tip);
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={open ? 'Masquer le conseil' : 'Voir le conseil'}
+      accessibilityState={{ expanded: open }}
+      style={({ pressed }) => [pressed && styles.pressed]}
+    >
+      {/* Fill on a plain View: Android drops it from a Pressable style function. */}
+      <View style={[styles.bulb, { backgroundColor: open ? colors.warningMuted : colors.surfaceElevated }]}>
+        <AppIcon family="ionicons" name={open ? 'bulb' : 'bulb-outline'} size={18} color={colors.warning} />
+      </View>
+    </Pressable>
+  );
+}
+
+export function TransactionInsightCard({ insight, open, onToggle }: Props) {
+  const { colors } = useAppTheme();
+  const [ownOpen, setOwnOpen] = useState(false);
+  const controlled = open !== undefined;
+  const expanded = controlled ? open : ownOpen;
 
   function toggle() {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setExpanded((prev) => !prev);
+    if (controlled) onToggle?.();
+    else setOwnOpen((prev) => !prev);
   }
 
-  if (expanded) {
-    return (
-      <SurfaceCard style={detailSectionsCardStyle()}>
-        <Pressable
-          onPress={toggle}
-          style={({ pressed }) => [styles.rowHit, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Conseil IA"
-          accessibilityState={{ expanded: true }}
-        >
-          {/* Row layout stays on a View. Pressable drops flexDirection on Android. */}
-          <View style={styles.expandedHeaderRow}>
-            <View style={[styles.iconWell, { backgroundColor: colors.successMuted, borderColor: `${accentColor}33` }]}>
-              <AppIcon family="ionicons" name="sparkles-outline" size={14} color={accentColor} />
-            </View>
-            <Text style={[detailSectionLabelStyle(), styles.expandedEyebrow, { color: colors.textMuted }]}>
-              {insight.title}
-            </Text>
-            <AppIcon family="ionicons" name="chevron-up" size={14} color={colors.textMuted} style={styles.chevronMuted} />
-          </View>
-        </Pressable>
-        <InsightTipText text={insight.tip} color={colors.text} />
-      </SurfaceCard>
+  if (!expanded) {
+    return controlled ? null : (
+      <View style={styles.bulbAlone}>
+        <InsightBulbButton open={false} onPress={toggle} />
+      </View>
     );
   }
 
   return (
-    <GlassContainer
-      padding={0}
-      borderRadius={radius.lg}
-      innerBackgroundColor={colors.surfaceElevated}
-      style={[styles.collapsedShell, { borderColor: colors.border }]}
-    >
+    <SurfaceCard style={detailSectionsCardStyle()}>
       <Pressable
         onPress={toggle}
         style={({ pressed }) => [styles.rowHit, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel="Conseil IA"
-        accessibilityHint={teaser}
-        accessibilityState={{ expanded: false }}
+        accessibilityLabel="Masquer le conseil"
+        accessibilityState={{ expanded: true }}
       >
         {/* Row layout stays on a View. Pressable drops flexDirection on Android. */}
-        <View style={styles.collapsedRow}>
-          <AppIcon family="ionicons" name="sparkles-outline" size={11} color={accentColor} style={styles.collapsedSparkle} />
-          <Text style={[styles.collapsedLabel, { color: colors.textMuted }]}>Conseil</Text>
-          <Text style={[styles.collapsedTeaser, { color: colors.textSecondary }]} numberOfLines={1} ellipsizeMode="tail">
-            {teaser}
+        <View style={styles.expandedHeaderRow}>
+          <View style={[styles.iconWell, { backgroundColor: colors.warningMuted }]}>
+            <AppIcon family="ionicons" name="bulb" size={14} color={colors.warning} />
+          </View>
+          <Text style={[detailSectionLabelStyle(), styles.expandedEyebrow, { color: colors.textMuted }]}>
+            {insight.title}
           </Text>
-          <AppIcon family="ionicons" name="chevron-down" size={12} color={colors.textMuted} style={styles.chevronMuted} />
+          <AppIcon family="ionicons" name="chevron-up" size={14} color={colors.textMuted} style={styles.chevronMuted} />
         </View>
       </Pressable>
-    </GlassContainer>
+      <InsightTipText text={insight.tip} color={colors.text} />
+    </SurfaceCard>
   );
 }
 
 const styles = StyleSheet.create({
-  collapsedShell: {
-    alignSelf: 'stretch',
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-  },
+  bulb: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  bulbAlone: { alignSelf: 'flex-start' },
   rowHit: {
     alignSelf: 'stretch',
     width: '100%',
-  },
-  collapsedRow: {
-    flexDirection: 'row',
-    flexWrap: 'nowrap',
-    alignItems: 'center',
-    width: '100%',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    minHeight: 34,
-  },
-  collapsedSparkle: {
-    flexGrow: 0,
-    flexShrink: 0,
-  },
-  collapsedLabel: {
-    ...jakartaExtraBoldText,
-    ...typographyKit.microMedium,
-    flexGrow: 0,
-    flexShrink: 0,
-    letterSpacing: 0.2,
-  },
-  collapsedTeaser: {
-    ...typographyKit.metaMedium,
-    ...(Platform.OS === 'web' ? { flex: 1, minWidth: 0 } : nativeTextColumnFlex),
-    fontSize: typography.meta - 1,
-    lineHeight: typography.meta + 3,
   },
   chevronMuted: {
     opacity: 0.45,
@@ -189,7 +161,6 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
     flexGrow: 0,

@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Alert,
   Keyboard,
+  LayoutAnimation,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -33,7 +34,7 @@ import type { SettingsPickerOption } from '@/components/SettingsPickerSheet';
 import type { TransactionInsight } from '@/lib/transactionInsight';
 import { OverflowMenuButton } from '@/components/OverflowMenuButton';
 import { SurfaceCard } from '@/components/SurfaceCard';
-import { TransactionInsightCard } from '@/components/TransactionInsightCard';
+import { InsightBulbButton, TransactionInsightCard } from '@/components/TransactionInsightCard';
 import { PageTransition } from '@/components/PageTransition';
 import { TransactionAvatar } from '@/components/TransactionAvatar';
 import {
@@ -1921,6 +1922,7 @@ export default function TransactionDetailScreen() {
     return articles.length > 0 && derivedCategories.length === 1;
   }, [transaction, articles]);
 
+  const [insightOpen, setInsightOpen] = useState(false);
   const insight = useMemo(
     () => (transaction ? getTransactionInsight(transaction, parseItemizedNote(transaction.note)) : null),
     [transaction],
@@ -2158,6 +2160,15 @@ export default function TransactionDetailScreen() {
                           onFocusEdit={heroLabelScrollHandlers.onFocusEdit}
                         />
                       </View>
+                      {insight ? (
+                        <InsightBulbButton
+                          open={insightOpen}
+                          onPress={() => {
+                            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                            setInsightOpen((prev) => !prev);
+                          }}
+                        />
+                      ) : null}
                     </View>
 
                     <TransactionAmountLabel
@@ -2171,7 +2182,9 @@ export default function TransactionDetailScreen() {
                     />
                   </View>
 
-                  {insight ? <TransactionInsightCard insight={insight} /> : null}
+                  {insight ? (
+                    <TransactionInsightCard insight={insight} open={insightOpen} onToggle={() => setInsightOpen((prev) => !prev)} />
+                  ) : null}
 
                   <TransactionDetailCard
                     sections={detailSections}

@@ -85,6 +85,7 @@ export function PickerLeadingTile({
   iconColor,
   wellBackground,
   size = PICKER_LEADING_TILE_SIZE,
+  logoTint,
 }: {
   icon?: string | null;
   logoUrl?: string | null;
@@ -96,6 +97,8 @@ export function PickerLeadingTile({
   /** @deprecated Wells are borderless now; kept so existing callers still type-check. */
   defaultBorder?: string;
   size?: number;
+  /** Single-colour bundled logo (Visa in chips): drawn in this colour to match the label. */
+  logoTint?: string;
 }) {
   const uri = logoUrl?.trim() || null;
   const [logoFailed, setLogoFailed] = useState(false);
@@ -130,6 +133,7 @@ export function PickerLeadingTile({
           asset={logoAsset}
           size={size}
           insetRatio={PICKER_CARD_NETWORK_LOGO_INSET_RATIO}
+          tintColor={logoTint}
           onError={() => setAssetFailed(true)}
         />
       ) : showLogo && uri ? (

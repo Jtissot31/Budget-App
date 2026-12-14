@@ -37,11 +37,13 @@ export function GoalTile({ name, icon, saved, target, hidden = false, selecting 
       accessibilityRole="button"
       accessibilityLabel={`${name}, ${pct} %`}
       scaleTo={0.96}
+      containerStyle={styles.fill}
       onPress={() => {
         tapHaptic();
         onPress();
       }}
       style={[
+        styles.fill,
         styles.tile,
         {
           backgroundColor: colors.containerBackground,
@@ -64,9 +66,9 @@ export function GoalTile({ name, icon, saved, target, hidden = false, selecting 
           <Text style={[styles.pct, jakartaSemiboldText, { color: colors.accentGreen }]}>{`${pct} %`}</Text>
         )}
       </View>
-      <FitText style={[styles.name, jakartaSemiboldText, { color: colors.text }]} fontSize={14} lineHeight={18} minScale={0.75}>
+      <Text style={[styles.name, jakartaSemiboldText, { color: colors.text }]} numberOfLines={3}>
         {name}
-      </FitText>
+      </Text>
       <FitText
         style={[moneyAmountTypography({ tier: 'stat', fontSize: 20 }), { color: colors.text }]}
         fontSize={20}
@@ -88,11 +90,12 @@ export function GoalTile({ name, icon, saved, target, hidden = false, selecting 
 }
 
 const styles = StyleSheet.create({
+  fill: { flexGrow: 1 },
   tile: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, padding: 14, gap: 2 },
-  top: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 },
+  top: { flexGrow: 1, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10 },
   iconWell: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   pct: { fontSize: 13 },
-  name: { letterSpacing: -0.2 },
+  name: { fontSize: 14, lineHeight: 18, letterSpacing: -0.2 },
   meta: { fontSize: 11.5, marginTop: -2 },
   left: { fontSize: 11.5, marginTop: 6 },
 });

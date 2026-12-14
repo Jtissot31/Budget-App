@@ -19,6 +19,8 @@ type Props = {
   labelStyle?: StyleProp<TextStyle>;
   /** `chips` = inline scrolling chips (add-transaction form); `sheet` = field + bottom-sheet list. */
   variant?: 'sheet' | 'chips';
+  /** Hide the field label (chips only). */
+  showLabel?: boolean;
 };
 
 export function BudgetCategoryPicker({
@@ -30,6 +32,7 @@ export function BudgetCategoryPicker({
   label = 'Catégorie',
   labelStyle,
   variant = 'sheet',
+  showLabel,
 }: Props) {
   const { suggested } = useMemo(
     // Chips: tapping one must not reorder the row, so only the typed text picks the suggestion.
@@ -65,6 +68,7 @@ export function BudgetCategoryPicker({
     <Field
       label={label}
       labelStyle={labelStyle}
+      {...(variant === 'chips' && showLabel != null ? { showLabel } : null)}
       options={options}
       selectedId={selectedId ?? ''}
       onSelect={onSelect}

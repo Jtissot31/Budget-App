@@ -59,7 +59,10 @@ import {
   validateBudgetCategoryDraft,
   type BudgetCategoryFieldKey,
 } from '@/lib/budgetCategoryValidation';
-import { upsertCategory, upsertCategoryBudget } from '@/lib/db';
+import { getTransactions, upsertCategory, upsertCategoryBudget } from '@/lib/db';
+import { suggestMonthlyLimit } from '@/lib/budgetLimitSuggestion';
+import { PillButton } from '@/components/kit';
+import type { Transaction } from '@/types';
 import { formValidationError, type FormFeedback } from '@/lib/formFeedback';
 import { successHaptic, tapHaptic } from '@/lib/haptics';
 import {
@@ -177,6 +180,7 @@ export default function AddBudgetCategoryScreen() {
   const [saving, setSaving] = useState(false);
   const [existing, setExisting] = useState<BudgetCategory[]>([]);
   const [monthlySalary, setMonthlySalary] = useState<number | null>(null);
+  const [pastTransactions, setPastTransactions] = useState<Transaction[]>([]);
   const [footerHeight, setFooterHeight] = useState(0);
   const [chromeHeight, setChromeHeight] = useState(FORM_SHEET_CHROME_HEIGHT + spacing.lg);
 
@@ -186,17 +190,20 @@ export default function AddBudgetCategoryScreen() {
   const limitSectionRef = useRef<View>(null);
   const nameInputRef = useRef<TextInput>(null);
   const limitInputRef = useRef<TextInput>(null);
+  const suggestedLimit = useMemo(() => suggestMonthlyLimit(pastTransactions, name), [name, pastTransactions]);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const [categories, paySettings] = await Promise.all([
+        const [categories, paySettings, transactions] = await Promise.all([
           getCategories(),
           getPayEstimationSettings(),
+          getTransactions(),
         ]);
         if (cancelled) return;
         setExisting(categories);
+        setPastTransactions(transactions);
         setMonthlySalary(
           paySettings.averageAmount != null
             ? toMonthlyAveragePayAmount(paySettings.averageAmount, paySettings.frequency)
@@ -786,6 +793,19 @@ export default function AddBudgetCategoryScreen() {
                       />
                       <Text style={[styles.suffix, { color: colors.textSecondary }]}>$</Text>
                     </View>
+                    {suggestedLimit != null && limit.trim() !== String(suggestedLimit) ? (
+                      <View style={styles.suggestionRow}>
+                        <PillButton
+                          label={`Utiliser ${suggestedLimit} $`}
+                          icon="sparkles-outline"
+                          accessibilityLabel={`Utiliser ${suggestedLimit} dollars, ta moyenne des 3 derniers mois`}
+                          onPress={() => handleMonthlyLimitChange(String(suggestedLimit))}
+                        />
+                        <Text style={[styles.suggestionHint, { color: colors.textMuted }]} numberOfLines={2}>
+                          Ta moyenne des 3 derniers mois
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
 
                   {atCapacity ? (
@@ -836,6 +856,8 @@ export default function AddBudgetCategoryScreen() {
 
 /** One-tap monthly limits — the field stays editable. */
 const styles = StyleSheet.create({
+  suggestionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
+  suggestionHint: { fontSize: 12.5, lineHeight: 17, flexShrink: 1 },
   screen: {
     flex: 1,
     backgroundColor: 'transparent',

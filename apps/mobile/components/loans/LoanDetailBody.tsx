@@ -174,7 +174,7 @@ export function LoanDetailBody({
               leading={<DateWell {...calendarBoxParts(nextDue)} />}
               title={recurringPaymentName ?? displayTitle}
               subtitle={[
-                nextDays == null ? null : nextDays <= 0 ? "Aujourd'hui" : nextDays === 1 ? 'Demain' : `Dans ${nextDays} jours`,
+                nextDays == null ? null : nextDays <= 0 ? 'Aujourd’hui' : nextDays === 1 ? 'Demain' : `Dans ${nextDays} jours`,
                 paymentAccount?.name,
               ]
                 .filter(Boolean)

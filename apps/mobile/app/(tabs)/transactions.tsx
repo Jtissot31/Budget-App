@@ -2,7 +2,7 @@
  * Transactions tab — Budget Proto (type filters + date-grouped list).
  * FAB → add-transaction; row tap → transaction detail. Agenda / merchants live elsewhere.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   FlatList,
   Platform,
@@ -21,7 +21,15 @@ import {
   ProtoSearchField,
   ProtoToolbarIconButton,
 } from '@/components/proto/ProtoSearchToolbar';
+import { IncomeMonthCard } from '@/components/transactions/IncomeMonthCard';
 import { SpendIncomeRatioCard } from '@/components/transactions/SpendIncomeRatioCard';
+import { TransactionFilterSheet } from '@/components/transactions/TransactionFilterSheet';
+import {
+  EMPTY_TX_FILTERS,
+  activeTxFilterCount,
+  matchesTxFilters,
+  type TxFilters,
+} from '@/lib/transactionFilters';
 import { ProtoTransactionRow } from '@/components/transactions/ProtoTransactionRow';
 import {
   TransactionsTypeFilter,
@@ -34,6 +42,7 @@ import {
   FLOATING_NAV_CONTENT_PADDING,
   jakartaExtraBoldText,
   jakartaMediumText,
+  jakartaSemiboldText,
   radius,
   screenHorizontalGutter,
   spacing,
@@ -55,7 +64,7 @@ import { KNOWN_MERCHANT_NAMES, QUEBEC_DEMO_MERCHANT_NAMES } from '@/lib/merchant
 import { tapHaptic } from '@/lib/haptics';
 import { openTransactionDetail } from '@/lib/openTransactionDetail';
 import { UNIFORM_ACTION_BUTTON_MIN_HEIGHT } from '@/lib/uniformGroupStyles';
-import { useRefreshOnFocus, useScrollToTopOnFocus } from '@/hooks/useRefreshOnFocus';
+import { useRefreshOnFocus, useScrollToTopOnTabSwitch } from '@/hooks/useRefreshOnFocus';
 import { useSavingsGoals } from '@/hooks/useSavingsGoals';
 import { useAppTheme } from '@/lib/themeContext';
 import { reportFabScroll } from '@/lib/fabScrollVisibility';
@@ -112,7 +121,16 @@ export default function TransactionsScreen() {
   const listRef = useRef<FlatList<[string, Transaction[]]>>(null);
   const [items, setItems] = useState<Transaction[]>([]);
   const [simulatedAccounts, setSimulatedAccounts] = useState<SimulatedAccount[]>([]);
-  const [historyTypeFilter, setHistoryTypeFilter] = useState<HistoryTypeFilter>('all');
+  const [filters, setFilters] = useState<TxFilters>(EMPTY_TX_FILTERS);
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [filterAnchorY, setFilterAnchorY] = useState(0);
+  const filterButtonRef = useRef<ComponentRef<typeof View>>(null);
+  // The Tout / Dépenses / Revenus tabs drive the same type filter as the sheet.
+  const historyTypeFilter: HistoryTypeFilter = filters.type === 'expense' || filters.type === 'income' ? filters.type : 'all';
+  const setHistoryTypeFilter = useCallback((type: HistoryTypeFilter) => {
+    setFilters((current) => (current.type === type ? current : { ...current, type, name: '', categoryId: '' }));
+  }, []);
+  const filterCount = activeTxFilterCount(filters);
   const [searchQuery, setSearchQuery] = useState('');
   const [voiceSheetOpen, setVoiceSheetOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -138,20 +156,19 @@ export default function TransactionsScreen() {
   useEffect(() => uiEvents.subscribeVoiceTransaction(() => setVoiceSheetOpen(true)), []);
 
   useRefreshOnFocus(load, { minIntervalMs: 5_000 });
-  useScrollToTopOnFocus(
-    useCallback(() => {
-      listRef.current?.scrollToOffset({ offset: 0, animated: false });
-    }, []),
+  useScrollToTopOnTabSwitch(
+    '/transactions',
+    useCallback(() => listRef.current?.scrollToOffset({ offset: 0, animated: false }), []),
   );
 
   const filteredItems = useMemo(() => {
     const query = searchQuery.trim();
     return items.filter((tx) => {
-      if (historyTypeFilter !== 'all' && tx.type !== historyTypeFilter) return false;
+      if (!matchesTxFilters(tx, filters)) return false;
       if (query && !transactionMatchesSearch(tx, query)) return false;
       return true;
     });
-  }, [historyTypeFilter, items, searchQuery]);
+  }, [filters, items, searchQuery]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, Transaction[]>();
@@ -190,6 +207,34 @@ export default function TransactionsScreen() {
               onChangeText={setSearchQuery}
               accessibilityLabel="Rechercher une transaction"
             />
+            <View ref={filterButtonRef} collapsable={false}>
+              <ProtoToolbarIconButton
+                icon="options-outline"
+                active={filterCount > 0}
+                onPress={() => {
+                  tapHaptic();
+                  // The panel opens right under the button.
+                  const node = filterButtonRef.current as unknown as {
+                    measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+                  } | null;
+                  if (node?.measureInWindow) {
+                    node.measureInWindow((_x, y, _w, h) => {
+                      setFilterAnchorY(y + h);
+                      setFilterSheetOpen(true);
+                    });
+                  } else {
+                    setFilterAnchorY(insets.top + 160);
+                    setFilterSheetOpen(true);
+                  }
+                }}
+                accessibilityLabel={filterCount > 0 ? `Filtres, ${filterCount} actif${filterCount > 1 ? 's' : ''}` : 'Filtres'}
+              />
+              {filterCount > 0 ? (
+                <View pointerEvents="none" style={[styles.filterBadge, { backgroundColor: colors.text }]}>
+                  <Text style={[styles.filterBadgeText, { color: colors.background }]}>{filterCount}</Text>
+                </View>
+              ) : null}
+            </View>
             <ProtoToolbarIconButton
               icon="receipt-outline"
               onPress={() => {
@@ -202,19 +247,30 @@ export default function TransactionsScreen() {
           <TransactionsTypeFilter value={historyTypeFilter} onChange={setHistoryTypeFilter} />
         </View>
         <View style={{ paddingHorizontal: contentGutter, marginBottom: spacing.md }}>
-          <SpendIncomeRatioCard
-            transactions={items}
-            monthKey={getLocalDayKey(new Date().toISOString()).slice(0, 7)}
-            dayKeyOf={getLocalDayKey}
-          />
+          {/* Revenus tab: a widget about income itself (sources, vs last month). */}
+          {historyTypeFilter === 'income' ? (
+            <IncomeMonthCard
+              transactions={items}
+              monthKey={getLocalDayKey(new Date().toISOString()).slice(0, 7)}
+              dayKeyOf={getLocalDayKey}
+            />
+          ) : (
+            <SpendIncomeRatioCard
+              transactions={items}
+              monthKey={getLocalDayKey(new Date().toISOString()).slice(0, 7)}
+              dayKeyOf={getLocalDayKey}
+            />
+          )}
         </View>
       </>
     ),
     [
       colors.text,
       contentGutter,
+      filterCount,
       historyTypeFilter,
       insets.top,
+      setHistoryTypeFilter,
       items,
       router,
       searchQuery,
@@ -235,7 +291,7 @@ export default function TransactionsScreen() {
     [contentGutter, handlePressTransaction, savingsGoals, simulatedAccounts],
   );
 
-  const hasActiveFilter = historyTypeFilter !== 'all' || searchQuery.trim().length > 0;
+  const hasActiveFilter = filterCount > 0 || searchQuery.trim().length > 0;
 
   return (
     <PageTransition>
@@ -245,7 +301,7 @@ export default function TransactionsScreen() {
           style={styles.listViewport}
           data={grouped}
           keyExtractor={([date]) => date}
-          extraData={`${historyTypeFilter}:${searchQuery}:${simulatedAccounts.length}`}
+          extraData={`${JSON.stringify(filters)}:${searchQuery}:${simulatedAccounts.length}`}
           initialNumToRender={8}
           maxToRenderPerBatch={6}
           windowSize={7}
@@ -295,22 +351,28 @@ export default function TransactionsScreen() {
                       tapHaptic();
                       router.push({ pathname: '/add-transaction', params: { type: 'expense' } });
                     }}
-                    style={({ pressed }) => [
-                      styles.emptyCta,
-                      { backgroundColor: colors.accentGreen },
-                      pressed && styles.pressed,
-                    ]}
+                    style={({ pressed }) => [pressed && styles.pressed]}
                   >
-                    <AppIcon family="ionicons" name="add" size={16} color={colors.background} />
-                    <Text style={[styles.emptyCtaText, { color: colors.background }]}>
-                      Nouvelle transaction
-                    </Text>
+                    {/* Neutral pill like every primary button; fill on a View (Android drops it from a style function). */}
+                    <View style={[styles.emptyCta, { backgroundColor: colors.text }]}>
+                      <AppIcon family="ionicons" name="add" size={16} color={colors.background} />
+                      <Text style={[styles.emptyCtaText, { color: colors.background }]}>Nouvelle transaction</Text>
+                    </View>
                   </Pressable>
                 ) : null}
               </ProtoGlassCard>
             </View>
           }
           renderItem={renderDayGroup}
+        />
+
+        <TransactionFilterSheet
+          visible={filterSheetOpen}
+          transactions={items}
+          value={filters}
+          onApply={setFilters}
+          onClose={() => setFilterSheetOpen(false)}
+          anchorY={filterAnchorY}
         />
 
         <VoiceTransactionSheet
@@ -367,15 +429,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
-    borderRadius: radius.lg,
+    borderRadius: UNIFORM_ACTION_BUTTON_MIN_HEIGHT / 2,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
     marginTop: spacing.sm,
     minHeight: UNIFORM_ACTION_BUTTON_MIN_HEIGHT,
   },
   emptyCtaText: {
-    ...jakartaExtraBoldText,
+    ...jakartaSemiboldText,
     fontSize: typography.body,
+    lineHeight: typography.body + 5,
   },
   group: {
     marginBottom: spacing.md,
@@ -394,4 +457,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   pressed: { opacity: 0.78 },
+  filterBadge: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterBadgeText: { ...typographyKit.metaSemibold, fontSize: 11, lineHeight: 14 },
 });

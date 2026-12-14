@@ -74,7 +74,7 @@ export const ACCOUNT_KIND_OPTIONS: {
   description: string;
   icon: string;
 }[] = [
-  { id: 'cash', label: 'Espèces', description: 'Argent cash — solde manuel', icon: 'cash-outline' },
+  { id: 'cash', label: 'Espèces', description: 'Argent comptant — solde manuel', icon: 'cash-outline' },
   { id: 'checking', label: 'Chèque', description: 'Compte bancaire courant', icon: 'wallet-outline' },
   { id: 'savings', label: 'Épargne', description: 'Compte d’épargne', icon: 'trending-up-outline' },
   { id: 'credit', label: 'Crédit', description: 'Carte ou ligne de crédit', icon: 'card-outline' },

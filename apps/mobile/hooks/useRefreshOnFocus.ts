@@ -1,7 +1,7 @@
 import type { MutableRefObject } from 'react';
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { runAfterInteractions } from '@/lib/runAfterInteractions';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, usePathname } from 'expo-router';
 
 type RefreshOnFocusOptions = {
   /** Skip the focus callback on first mount (useEffect already loaded). */
@@ -90,29 +90,19 @@ export function useRefreshOnFocus(
   );
 }
 
+const MAIN_TAB_PATHS = new Set(['/', '/transactions', '/budgets', '/goals', '/accounts']);
+
 /**
- * Scrolls the screen to the top whenever the route gains focus (tab or stack).
- * When `skipOnceRef` is provided and `ref.current === true`, skips one scroll
- * (e.g. returning from a stack overlay opened from this screen) and clears the ref.
+ * A tab you leave for another tab starts at the top when you come back. It is reset while
+ * hidden, with no animation, so it is simply there. Coming back from a detail page opened
+ * from the tab keeps your place.
  */
-export function useScrollToTopOnFocus(
-  scrollToTop: () => void,
-  skipOnceRef?: MutableRefObject<boolean>,
-) {
-  useFocusEffect(
-    useCallback(() => {
-      if (skipOnceRef?.current) {
-        skipOnceRef.current = false;
-        return undefined;
-      }
+export function useScrollToTopOnTabSwitch(tabPath: string, scrollToTop: () => void) {
+  const pathname = usePathname();
+  const scrollToTopRef = useRef(scrollToTop);
+  scrollToTopRef.current = scrollToTop;
 
-      scrollToTop();
-
-      const frame = requestAnimationFrame(scrollToTop);
-
-      return () => {
-        cancelAnimationFrame(frame);
-      };
-    }, [scrollToTop, skipOnceRef]),
-  );
+  useEffect(() => {
+    if (pathname !== tabPath && MAIN_TAB_PATHS.has(pathname)) scrollToTopRef.current();
+  }, [pathname, tabPath]);
 }

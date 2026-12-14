@@ -16,9 +16,13 @@ import {
   shouldCommitSwipeBack,
 } from '@/lib/gestures/swipeBackDecision';
 import { isSwipeBackExcluded } from '@/lib/gestures/swipeBackExclusion';
+import { setInstantPop } from '@/lib/gestures/swipeBackPop';
 
 const SWIPE_BACK_SETTLE_MS = 220;
 const SWIPE_BACK_EXIT_MS = 200;
+/** The page underneath comes back from slightly left, like a native pop. */
+const SWIPE_BACK_RETURN_MS = 260;
+const SWIPE_BACK_RETURN_SHIFT = 0.18;
 
 type Props = {
   children: ReactNode;
@@ -48,21 +52,34 @@ export function SwipeBackHost({ children }: Props) {
   useEffect(() => {
     const allowed = Platform.OS === 'android' && !isSwipeBackBlockedPath(pathname);
     enabledSV.value = allowed ? 1 : 0;
-    translateX.value = 0;
+    if (isNavigating.value) {
+      // Swipe finished: the page below slides back into place instead of popping in.
+      translateX.value = -screenWidth.value * SWIPE_BACK_RETURN_SHIFT;
+      translateX.value = withTiming(0, { duration: SWIPE_BACK_RETURN_MS, easing: Easing.out(Easing.cubic) });
+    } else {
+      translateX.value = 0;
+    }
     isNavigating.value = false;
-  }, [enabledSV, isNavigating, pathname, translateX]);
+    setInstantPop(false);
+  }, [enabledSV, isNavigating, pathname, screenWidth, translateX]);
 
   const navigateBack = useCallback(() => {
-    if (!consumeSwipeBackNavigationSlot()) {
+    if (!consumeSwipeBackNavigationSlot() || !router.canGoBack()) {
       translateX.value = 0;
       isNavigating.value = false;
       return;
     }
-    if (router.canGoBack()) {
-      router.back();
-    }
-    translateX.value = 0;
-    isNavigating.value = false;
+    // The page is already off screen: pop it without its closing animation (the Stack
+    // re-renders with `animation: 'none'` first), then the pathname effect settles the host.
+    setInstantPop(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => router.back()));
+    // Safety net: if the route never changes, never leave the app slid off screen.
+    setTimeout(() => {
+      if (!isNavigating.value) return;
+      isNavigating.value = false;
+      translateX.value = withTiming(0, { duration: SWIPE_BACK_SETTLE_MS, easing: Easing.out(Easing.cubic) });
+      setInstantPop(false);
+    }, 700);
   }, [isNavigating, router, translateX]);
 
   const panGesture = useMemo(

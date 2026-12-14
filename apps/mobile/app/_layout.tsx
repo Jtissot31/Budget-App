@@ -2,7 +2,7 @@ import 'react-native-gesture-handler';
 /** Install web SQLite error guards before boot UI / LogBox mounts. */
 import '@/lib/db';
 import '../global.css';
-import { Stack } from 'expo-router';
+import { Stack, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { loadAsync as loadFontAsync } from 'expo-font';
@@ -24,6 +24,7 @@ import {
 import { AppBackgroundGradient } from '@/components/AppBackgroundGradient';
 import { RootErrorBoundary } from '@/components/RootErrorBoundary';
 import { SwipeBackHost } from '@/components/gestures/SwipeBackHost';
+import { useInstantPop } from '@/lib/gestures/swipeBackPop';
 import { ensureDbReady } from '@/lib/init';
 import { preloadVectorIconFonts } from '@/lib/preloadVectorIconFonts';
 import { useAppFonts } from '@/lib/useAppFonts';
@@ -88,6 +89,23 @@ function StatusBarScrim() {
   );
 }
 
+/** Routes with their own bottom surface: the tab bar, or a sheet over the previous page. */
+const ROUTES_WITHOUT_NAV_SCRIM = new Set(['(tabs)', 'add-transaction', 'add-budget-category', 'budget-category', 'payment-detail']);
+
+/** Content scrolled to the bottom must not run under Android's navigation buttons. */
+function NavigationBarScrim() {
+  const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const route = useSegments()[0] as string | undefined;
+  if (Platform.OS !== 'android' || (route != null && ROUTES_WITHOUT_NAV_SCRIM.has(route))) return null;
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: insets.bottom, backgroundColor: colors.background }}
+    />
+  );
+}
+
 function RootLayoutContent() {
   const { colors, statusBarStyle } = useAppTheme();
   const [fontWaitExpired, setFontWaitExpired] = useState(false);
@@ -143,6 +161,7 @@ function RootLayoutContent() {
   }, [fontsLoaded, fontError]);
 
   const ready = fontsLoaded || fontError != null || fontWaitExpired;
+  const instantPop = useInstantPop();
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
@@ -174,8 +193,9 @@ function RootLayoutContent() {
                 fontWeight: 'normal',
                 fontSize: 17,
               },
-              animation: 'fade_from_bottom',
-              animationDuration: 250,
+              // Pages slide in from the right, like the swipe that closes them.
+              animation: instantPop ? 'none' : 'ios_from_right',
+              animationDuration: 300,
               // iOS interactive pop (full-width). Android uses SwipeBackHost.
               gestureEnabled: true,
               fullScreenGestureEnabled: true,
@@ -222,6 +242,7 @@ function RootLayoutContent() {
             <Stack.Screen name="merchant-receipts" options={{ headerShown: false }} />
             <Stack.Screen name="wealth-asset-detail" options={{ headerShown: false }} />
             <Stack.Screen name="loan-detail" options={{ headerShown: false }} />
+            <Stack.Screen name="loans" options={{ headerShown: false }} />
             <Stack.Screen name="stock" options={{ headerShown: false }} />
             <Stack.Screen name="transaction-detail" options={{ headerShown: false }} />
             <Stack.Screen name="wealth-asset-transactions" options={{ headerShown: false }} />
@@ -267,6 +288,7 @@ function RootLayoutContent() {
           </Stack>
           </SwipeBackHost>
           <StatusBarScrim />
+          <NavigationBarScrim />
           <ToastHost />
         </View>
       </View>

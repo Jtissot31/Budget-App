@@ -14,11 +14,10 @@
 - **Merchant logos:** a large lookup table (`lib/merchantLogoDatabase.ts`) that also matches whole words in bank-style labels like "TIM HORTONS #1234 …".
 
 ## Done Nov 1, 2026 (uncommitted, needs on-device testing)
-- **Account detail:** Enveloppes, À venir and Historique are now cards with the same row. Enveloppes has a "Mis de côté / Libre" summary with a bar; À venir shows relative dates and sorts by real next occurrence; Historique has one card per month (`components/wallet/AccountHistoryList.tsx`), with the date under the amount and one net total per month.
+- **Account detail:** Enveloppes and Historique are cards with the same row. À venir is a two-up carousel of tiles inside the margins, like the Accueil payments (the owner wanted it to look different from Enveloppes); a tile opens `/payment-detail`, and editing happens from there. The card has no chip; cash and savings accounts get a plain summary instead of a card. Enveloppes is a plain list of envelopes (the owner had the "Mis de côté / Libre" summary removed); À venir shows relative dates and sorts by real next occurrence; Historique has one card per month (`components/wallet/AccountHistoryList.tsx`), with the date under the amount and one net total per month.
 - **Envelope creation** (`EnvelopeSheet.tsx`) is name + emoji only, starting at 0 $. Money goes in through « Virer », and editing still shows the amount. The owner rejected preset chips, big-emoji heroes and quick-amount pills as childish. The keyboard opens by itself and the sheet is tall so the form stays above it (real Android keyboard untested).
 - **Envelope detail page** (`app/envelope-detail.tsx`): tapping an envelope on the account page opens it. Comptes no longer shows envelopes or expand chevrons; they are created from the account page. Amount, share of balance, round shortcuts Ajouter / Retirer / Transférer, linked goal; the owner asked for shortcuts instead of a Mouvements list. Modifier (name + emoji only) and Supprimer are in the … menu. New table `account_envelope_moves`, written by `moveEnvelopeMoney()` but not shown anywhere for now.
 - **Account detail hero:** `components/wallet/AccountBankCard.tsx` draws the account as a bank card, dark graphite with a tint of the bank from `lib/institutionBrandColor.ts`, balance on it. The owner rejected a saturated version with a gold chip and a big disc as ugly. The summary card under it drops its own amount (`hideHero`) and keeps Entrées / Sorties, or the credit details, and is hidden when empty. The owner had the balance chart removed from this page.
-- **Loans:** `components/loans/LoanFormSheet.tsx` is the first way to create a loan (Comptes → Prêts → Ajouter). It creates no recurring payment yet, so a new loan is not in the Agenda.
 - **Loans:** `components/loans/LoanFormSheet.tsx` is the first way to create a loan (Comptes → Prêts → Ajouter). It creates no recurring payment yet, so a new loan is not in the Agenda.
 - **Agenda:** calendar is the default view; next payment merged into the summary card; the « + » is `SpeedDialFab` in the tab bar, shared with Activité.
 - **Options menu:** `OverflowMenuButton` sits at the bottom of the screen and runs its action after closing, because Android dropped dialogs and focus requested during the close. **Category sheet:** the limit moved to its own row under the summary.
@@ -28,7 +27,53 @@
 - **Envelope transfers:** `EnvelopeTransferSheet` follows the Virement form (big amount, numpad, chips) and names the account instead of « Non attribué ».
 - **Loan cards:** headline is what is left to pay, in full (not « 208,8K »), then « à payer sur X ».
 - **New category form:** name (with icon) and monthly limit only. Quick amounts, pace preview and the periodic limit were removed at the owner's request; `upsertCategoryBudget` still accepts a weekly limit.
-- **Activité summary:** `SpendIncomeRatioCard` (income vs expenses this month as a two-colour bar, opens the analysis) replaces `SpendAndSaveCard`, which is now unused.
+- **Analyse des dépenses (`app/transactions-insights.tsx`):** order is period tabs and navigator, chart card, Catégories (top 5, then "Tout voir"), Marchands, links to Abonnements and Budget. `CumulativeSpendStepChart` draws the period as a smooth vivid curve over a dashed prior period; the budget line was removed.
+- **Page transitions:** `PageTransition` is now a static shell. It used to swap trees on focus/blur, remounting 36 screens on every open and back, and faded content in on top of the native slide. Tab shift is 180 ms.
+- **Add expense, articles:** « Détailler les articles » opens the inline article form directly (name focused); closing it with no article folds back to the link.
+- **Nine budget categories:** `lib/budgetCategories.ts` v6 (`migrateToNineCategories`) replaces every expense category with Logement, Épicerie, Transport / essence, Restaurants / cafés, Factures, Santé, Loisirs, Shopping, Épargne. Transactions, recurring payments and limits move to the closest one (explicit id map, then name hints, else Shopping); other category rows are deleted. Release builds carry old limits over (summed). Not run on a device yet. The legacy `BUDGET_PRESETS` taxonomy in `constants/categoryOptions.ts` is still re-upserted at boot but no picker shows it.
+- **Budget tab:** one category per line (`BudgetCategoryTile layout="row"`); the 2-column grid is gone at the owner's request.
+- **Article entry (add expense):** one line « Article | 0,00 $ », category chips (optional, inferred), Annuler / Ajouter. Keyboard: name → Suivant → price → OK adds and refocuses the name. The auto-scroll never pushes the name above the top.
+- **Wallet:** `NetWorthOverview` card (trend pill green/amber, sparkline, assets/debts split bar); goals are one `GoalWideCard` per line with a progress bar; « Ajouter ou connecter un compte » is the last row of the accounts card (header Ajouter removed); account rows use `ListRow large`; overview amounts 23, wide-card amounts 19.
+- **Agenda:** Calendrier first in the toggle.
+- **Filter panel v2:** title row (« Filtres » + Réinitialiser), sections scroll, choices are a draft until the full-width « Voir N transactions » confirms (count follows the draft; tapping outside discards). Période has « Dates… » with Du / Au `DatePickerField`s (`period: custom`, `from`/`to` in `TxFilters`).
+- **Smart defaults:** merchant rules win over the last-used category (Starbucks → Restaurants / cafés); hydro / phone map to « Factures » (`categoryInference` names). New budget category: « Utiliser X $ » from the 3-month average (`lib/budgetLimitSuggestion.ts`). Goal form: « Utiliser X $ » fills the contribution that reaches the date.
+- **Visa in chips:** bigger box, drawn in the chip label colour (black on the white selected chip in dark mode, inverse in light) via `PickerLeadingTile logoTint`.
+- **Transaction rows:** subtle inset hairline divider between rows of a day (a plain View; the old border sat in a Pressable style function, which Android drops).
+- **Light theme softened:** canvas #F4F4F7 (gradient #F6→#F0), cards white with 0.06 border, chips #F2F2F5, text #1C1C21 / #48484F / muted #8A8A93.
+- **UX psychology pass (owner shared a uxpeak video; only its description could be read):** smart defaults (a known merchant brings back its last category and account in add-expense); « Ton plan » setup card on Accueil (`components/dashboard/SetupProgressCard.tsx`, never 0 %: « Budget-OX installé » counts, shows the next 2 steps, hides when all done, so the owner with full data never sees it); subscriptions show the yearly cost per row and a « money you could keep » line (loss aversion framed positively, contrast monthly/yearly). Value-before-signup already holds (no account wall; bank connect is optional).
+- **Filter panel** is opaque (#1C1C20 dark) and offset by the Android status bar so it opens under the button.
+- **Activité filters:** filter button (options icon, count badge) between search and documents opens `TransactionFilterSheet`, a compact floating panel anchored under the button (not a bottom sheet; the owner wanted it over the page and smaller). Choices apply live. Type (Tout / Dépenses / Revenus / Virements; person transfers count as Virements), then « who » by type (Marchand / Employeur ou payeur / Contact), Période, Catégorie (expenses only). Logic in `lib/transactionFilters.ts` (pure, tested). The Tout/Dépenses/Revenus tabs share the same type state.
+- **Copilote widget:** neutral tile and pill backgrounds (no translucent colour fills); colour only on icons, dot and status text. **Accueil next payment** countdown pill matches the Copilote status pill (dot + label, amber within a day).
+- **Budget summary:** stats centred (`centerStats`).
+- **SummaryCard `walletType`:** type only (caps eyebrow label, 23 amount, money-face stat values, 12 stat labels), layout unchanged. Used by the Budget and Agenda summary cards; the owner rejected redesigning those cards, only the type had to match the Comptes card. Agenda header month arrows show in every view.
+- **Copilote widget:** back to the committed layout (tiles), refined only: round wells, 14 tip titles, tone hairline on tiles. A list-row redesign was rejected.
+- **Analyse des transactions** (`app/transactions-insights.tsx`, renamed): period toggle + month selector, then `SpendIncomeRatioCard` for the period (week/month/year), « En bref » (transaction count, spent per day, change vs prior period, biggest expense), « Évolution des dépenses » chart, Catégories, Marchands, links.
+- **Name chips** in the add form show the full name, no icon; « Nouvel employeur » / « Nouveau contact » pills sit on one line.
+- **ListRow** title and subtitle are plain Text wrapping to 2 lines (no FitText shrink) app-wide, so long rows keep the same type size as their neighbours.
+- **Add income / transfer form:** saved employers/contacts show as chips (same as merchant chips); « Ajouter l’employeur » / « Ajouter le contact » are kit PillButtons; reason suggestions (income and transfer) use `ChipSelectField` like Catégorie; a new income starts on the last reason used, else « Salaire ».
+- **Activité card** (`SpendIncomeRatioCard`): « Solde du mois » eyebrow + signed net (23), « X % gardé » pill (green, amber « % de trop »), the tick meter kept (owner liked it), dotted Revenus / Dépenses.
+- **Budget:** the overspend amount is red like its ring. **Agenda** summary says « Restant à payer ce mois-ci » (or « en <mois> »).
+- **Loans hub** `app/loans.tsx` (Wallet loans total card opens it): total, monthly payments, loan finished first (months at current payment), loans smallest first + Ajouter, Remboursés.
+- **Goals hub** `app/savings-goals.tsx` (rewritten; was a mock page, `lib/savingsGoalsMock.ts` is now unused): total, saved per month, goal reached first, goals by progress + Ajouter, Atteints. Wallet goals total card opens it.
+- **Bill paid by an expense:** `lib/recurringPaymentMatch.ts` matches an expense to a recurring bill from 10 days before its due date to 5 days after (was 0 before), same merchant and amount ±15 %; the account is no longer checked. `findRecurringBillPaidBy` makes the add-expense toast say « Facture payée »; the Agenda shows it « Payé ». Test: `lib/recurringPaymentMatch.test.ts`.
+- **Scroll position:** a tab left for another tab is reset to the top while hidden (`useScrollToTopOnTabSwitch` in `hooks/useRefreshOnFocus.ts`, no animation); coming back from a detail page keeps the place. Used on Accueil, Activité, Budget, Agenda, Comptes.
+- **Wallet « Ajouter »:** Prêts and Objectifs end with an `AddWideCard` (same card as the goal/loan cards, + instead of the ring); the header pills are gone (Objectifs keeps Modifier). Loan cards now mirror goal cards: green « % payé », amount + « à payer sur », progress bar, « Déjà X payé ».
+- **Add-account sheet** is 84 % tall so Espèces shows with a margin.
+- **Budget tile colours:** ring and % share one colour: green, amber from 90 %, red (`colors.danger`) once over. Red is Budget tab only; Accueil/Copilote keep amber (`BUDGET_OVER`).
+- **Type scale (Accueil + Wallet):** page hero 28 (top SummaryCard only), card heroes 23, tile and wide-card amounts 19, card titles 15, tile names 14, Copilote tips 14. Accueil greeting uses `PageHeader subtitleLarge` (17 semibold).
+- **Accueil top card:** now `NetWorthOverview` (same card as Comptes « Valeur nette »: eyebrow label, 23 amount, trend pill green/amber, sparkline, dotted figures) with `stats` Revenus / Dépenses / Épargne; opens Comptes. Hubs: the « prochain » trophy rows use a short fixed title, name and timing below, amount left on the right.
+- **Wallet order:** goals by progress (closest to done first, not started after, reached last); loans by balance left, smallest first.
+- **Budget order** (`sortBudgetCategoriesByPriority`): to watch (over, or 90–99 %) → under way → not used yet → done (at the limit, not over). « Nouvelle catégorie » is a plain category-row card without the ring.
+- **Wallet account rows:** small grey type above (« Chèque ··4521 », `ListRow subtitleAbove`), white bank name below at title size, balance aligned with the name (`valueOnTitleLine`), money face from `moneyAmountTypography`; add row says « Ajouter un compte ».
+- **Toast:** full width within the margins, bigger text and icon, opaque lighter surface with a border in the tone colour, 3.2 s on screen.
+- **Motion pass:** shared timings in `components/kit/motion.tsx` (`MOTION`); bars and rings fill together after their card fades in; a Reveal inside a Reveal no longer fades twice; count-up amounts are sized for their final value (`FitText measureText`). Pages push with `ios_from_right` (Android) to match the swipe back; a committed Android swipe-back pops with no second animation (`lib/gestures/swipeBackPop.ts`) and the page below slides back in. All tabs use `shift` (Comptes used to have none). Tab icons bounce and tick on change. Not checked on a phone yet.
+- **Wallet Prêts:** `LoansOverview` total card above the loans (remaining, % paid, paid-off count), shown from two loans, like Objectifs.
+- **Goal and loan names:** long names wrap (up to three lines in tiles, two in wide cards) at full size instead of shrinking (`GoalTile`, `GoalWideCard`, `LoanWideCard`).
+- **Wallet Objectifs:** same design as Accueil (`GoalsOverview` total card, then `GoalTile`s with the icon in its well). Wallet lists every goal and keeps Ajouter / Modifier; Accueil shows the two closest to done.
+- **Date pickers (`MinimalDatePicker`, `MonthRangePicker`):** measured whole-pixel cells and fills on inner Views, because percentages and Pressable style functions broke the grid on Android.
+- **Android navigation buttons:** `NavigationBarScrim` in `app/_layout.tsx` paints the bar opaque on stack pages. New transparent-modal routes must be added to `ROUTES_WITHOUT_NAV_SCRIM`.
+- **Unconfirmed:** the clipped Marchands row on the analysis page was never reproduced; `removeClippedSubviews={false}` is a best guess, so ask the owner.
+- **Activité summary:** `SpendIncomeRatioCard` (income vs expenses this month as a tick meter, income from the left and expenses from the right, opens the analysis) replaces `SpendAndSaveCard`, which is now unused.
 - **Expense form:** `ChipSelectField` chips no longer jump to the front (reorder spring + scroll fought each other). Toast has no FitText/spring and waits for the sheet to close. « + Ajouter » on the articles card kept its fill off Android because of a Pressable style function, now on an inner View. The 24 h impulse tip is limited to shopping categories.
 - **Fake charts removed:** goal and loan charts used to draw a made-up ramp without real data (`buildDemoGoalContributionRamp`, deleted). Goal Évolution now only shows with real versements. Budget hero lost its pace bar; Patrimoine row is out of Comptes (route `/patrimoine` remains); tabs have a status bar scrim.
 - **Budget colours:** `lib/budgetTone.ts` is now one vivid amber; the À surveiller section is gone and category tiles show only ring, %, name and what is left (the owner found the screen too wordy).
@@ -39,19 +84,30 @@
 - **Crop:** the font wait cap went from 3 s to 20 s because fonts take longer over a tunnel. Accueil stats are centred; "+0$" / "−0$" lost their sign; "dépassé" was removed from Accueil and Copilote.
 - **Scroll twitch on Android (not confirmed fixed):** reported by the owner, not reproduced. The only change is a guard in `SwipeBackHost` `onFinalize`.
 
-## Open questions for the owner
-- The "Virement" → envelope path in `app/add-transaction.tsx` doesn't check that the amount is ≤ the account's unassigned money. `EnvelopeTransferSheet` does check.
+## Done Nov 17, 2026
+- *Ajouter → Virement* into an envelope now refuses more than the account's free (unassigned) money, like `EnvelopeTransferSheet` (« Montant trop élevé »). Not tried on a phone.
+- Stray empty root `App.tsx` deleted.
 
-## Next up (from `docs/ux-audit-2026-10-21.md`)
-1. **Reconcile the totals** (audit items 1 and 2). Accueil, Budget and Agenda show three different "spent this month" totals, and net worth differs between Accueil and Wallet. Use one source of truth, or label what each number measures. This is the biggest trust issue.
-2. **Muted-text contrast and minimum font size** (items 4 and 5). Raise the muted text token in `constants/theme.ts` to about 4.5:1, and keep text ≥ 11–12 px.
-3. **Activité header overflow at 390 pt** (item 8). Progress-ring colours (item 9) must follow the vivid tones in `budgetTone.ts`.
-4. Audit items to re-check before ticking them off:
-   - #3 Wallet nested buttons: `ProtoWalletHub.tsx` was reworked.
-   - #6 tap targets: `PillButton` now has `hitSlop`.
-   - #7 FAB overlap: auto-hide is done.
-   - #10 tab naming: now "COMPTES".
-5. **Type debt:** about 165 `tsc` errors, mostly RN 0.88 ref typings (`useRef<TextInput>` → `focus`/`blur`/`measureLayout` missing). Fix them file by file when you touch a file.
+## Next up
+The Oct 21 UX audit is done (see its « Fix status » table). What is left:
+1. **Commit the ~70 uncommitted files** once the owner has tried them on the phone (everything since Nov 1).
+2. **Owner feedback pending:** `NetWorthOverview hero` v2 on Accueil / Portefeuille; Budget categories as one grouped card (not done); the clipped Marchands row on the analysis page.
+3. **Loans:** a new loan creates no recurring payment, so it is missing from the Agenda.
+4. **Type debt:** about 154 `tsc` errors, mostly RN 0.88 ref typings (`measureLayout`/`focus` missing). Fix them file by file when you touch a file.
 
-## Housekeeping
-- An empty `App.tsx` at the repo root is an accident. It isn't committed; delete it.
+### Filters v3, bulb tip, rows without category (2026-11-03)
+- `TransactionFilterSheet`: type segmented toggle; grouped drill-in rows (Période / Marchand·Employeur·Contact / Catégorie) with counts + check; Montant card = amount histogram (`amountHistogram`) + Min/Max (`minAmount`/`maxAmount` in `TxFilters`); footer « Effacer (N) » + « Voir N ». Not yet verified on device.
+- `TransactionInsightCard`: folded into `InsightBulbButton` (beside the title on transaction detail, alone in the budget category sheet).
+- `ProtoTransactionRow`: subtitle = payment method (« Visa · 9104 ») instead of category (owner's call); transfers keep their route.
+- Chip / PillButton labels: `includeFontPadding: false` so Android centres them.
+- `IncomeMonthCard` replaces the « Solde du mois » widget on the Revenus tab: income this month, % vs last month (green up / amber down), last 6 months as bars (current green, dashed average), Moyenne / mois + Meilleur mois.
+
+### Budget suggestions + UI audit pass (2026-11-03)
+- `BudgetSuggestions` (Budget tab): the nine categories not yet added, amount = 3-month average (`suggestMonthlyLimit(..., categoryId)`) or a starter amount; pill adds one, « Tout ajouter » adds all (`addStarterBudgetCategories`, fixed ids), row opens the prefilled form.
+- EAS: `expo-updates` installed, channels in `eas.json`, `.easignore` drops `/android` `/ios`; preview APK build started (caf9859a…). Push JS with `npx eas-cli update --channel preview`.
+- Audit fixes (seen in web preview at 390 px): amounts never coloured (Budget tile over-limit, Visa balance); Activité empty CTA = neutral pill; « Carte de crédit »; filter « Transferts » (same word as the + menu); typographic ’ in « Aujourd’hui »; empty detail value « — » instead of « N/A »; form amounts use the attached « $ »; Épicerie (cart) and Shopping (bag) no longer share the basket icon.
+- Audit, owner to decide (not changed): first paint shows other numbers then jumps (Accueil 15 850 → 14 721, « Ton plan » card flashes; Comptes shows 0 $ for ~2 s); Agenda has two month navigators (header + calendar); Comptes page title = first section title; « Ajouter un compte » is a row while « Ajouter un prêt / objectif » are cards; « Espèces · Argent Cash » mixes languages; Settings language chips read « CA FR / CA EN / US US »; Agenda « Prévu −2 167$ » carries a minus.
+- Audit points 1-5 done: Portefeuille waits for its first load (no « 0 $ »), « Ton plan » only after a fresh load (not the boot snapshot); Agenda keeps the header navigator only; wallet page title « Portefeuille » (tab too); « Ajouter un compte » = AddWideCard like prêts/objectifs; « Argent comptant »; Agenda « Prévu » unsigned, « Revenus » uncoloured. Language chips are flag emojis (letters only on Windows web).
+- Page harmony: top summaries are page heroes, no card — `NetWorthOverview hero` (Accueil, Portefeuille; 34 px amount, full-bleed sparkline) and `SummaryCard hero` (Budget, Agenda). Card borders softened (dark 0.055, light 0.04). Copilote tip tiles flat (no border inside the card). Not done: Activité « Solde du mois » (reference page, owner's call) and Budget categories as one grouped card instead of 9 separate cards.
+- Owner rejected the card-less hero (« trop basic »): reverted on Budget / Agenda (`SummaryCard hero` prop kept, unused). Accueil + Portefeuille now use `NetWorthOverview hero` v2, Stocks-widget style: card kept, amount 30 px, stats under it, sparkline edge to edge along the card bottom. Awaiting owner feedback.
+- Expo Go broke after `eas update:configure` (fixed `runtimeVersion: "1.0.0"` is refused by Expo Go): now `{ "policy": "sdkVersion" }` → `exposdk:58.0.0`. EAS reads the repo-root `.easignore`, not apps/mobile's: `apps/mobile/android/` and `ios/` now excluded there (first build failed on the stale local Gradle 8.14). New build 9ab78b35….

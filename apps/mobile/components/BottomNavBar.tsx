@@ -15,12 +15,14 @@ import { uiEvents } from '@/lib/events';
 import { resetFabScroll } from '@/lib/fabScrollVisibility';
 import { tapHaptic } from '@/lib/haptics';
 import { useAppTheme } from '@/lib/themeContext';
+import { usePopOnActive } from '@/components/kit/motion';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export type TabItem = {
@@ -63,7 +65,7 @@ interface BottomNavBarProps {
 export function BottomNavBar({ currentTab, onTabPress }: BottomNavBarProps) {
   const insets = useSafeAreaInsets();
   const { isLight } = useAppTheme();
-  const activeColor = isLight ? '#0A0A0F' : '#FFFFFF';
+  const activeColor = isLight ? '#1C1C21' : '#FFFFFF';
   const inactiveColor = isLight ? '#8E8E9A' : '#71717A';
   const solidFill = Platform.OS !== 'ios';
 
@@ -72,7 +74,7 @@ export function BottomNavBar({ currentTab, onTabPress }: BottomNavBarProps) {
       style={[
         styles.container,
         solidFill && { backgroundColor: isLight ? '#FFFFFF' : '#09090B' },
-        { borderTopColor: isLight ? 'rgba(0, 0, 0, 0.08)' : '#27272A' },
+        { borderTopColor: isLight ? 'rgba(15, 15, 30, 0.06)' : '#27272A' },
         // Breathing room above Android's system nav bar (insets alone put the labels right on it).
         { paddingBottom: Math.max(insets.bottom, 4) + 10 },
       ]}
@@ -94,9 +96,9 @@ export function BottomNavBar({ currentTab, onTabPress }: BottomNavBarProps) {
               accessibilityState={{ selected: isActive }}
               accessibilityLabel={tab.label}
             >
-              <Ionicons
+              <TabIcon
                 name={isActive ? tab.activeIcon : tab.icon}
-                size={28}
+                active={isActive}
                 color={isActive ? activeColor : inactiveColor}
               />
             </TouchableOpacity>
@@ -104,6 +106,16 @@ export function BottomNavBar({ currentTab, onTabPress }: BottomNavBarProps) {
         })}
       </View>
     </View>
+  );
+}
+
+/** The icon of the tab you land on gives a small bounce. */
+function TabIcon({ name, active, color }: { name: TabItem['icon']; active: boolean; color: string }) {
+  const pop = usePopOnActive(active, 1.14, true);
+  return (
+    <Animated.View style={pop}>
+      <Ionicons name={name} size={28} color={color} />
+    </Animated.View>
   );
 }
 
@@ -148,6 +160,7 @@ export function AppBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarP
     if (event.defaultPrevented) return;
     if (state.routes[state.index]?.key === route.key) return;
 
+    tapHaptic();
     navigateToTab(route.key);
   };
 

@@ -1,5 +1,5 @@
 /**
- * Budget Proto transaction row — square arrow well, category subtitle, signed amount.
+ * Budget Proto transaction row — square arrow well, payment method (transfers: their route), signed amount.
  * Merchant logos replace the income glyph / expense arrow when a logo is available.
  */
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
@@ -66,8 +66,11 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
         getTransactionTypeLabel('transfer')
       );
     }
-    // List rows: category only — not "Épicerie · Desjardins · 4521".
-    return transaction.categoryName?.trim() || getTransactionTypeLabel(transaction.type);
+    // Payment method, not the category (owner's call: « Visa · 9104 »); the detail page has the category.
+    return (
+      resolveTransactionPaymentMethodLabel(transaction, { accounts, savingsGoals }) ??
+      getTransactionTypeLabel(transaction.type)
+    );
   }, [accounts, isTransfer, savingsGoals, transaction]);
 
   const localLogoAsset = useMemo(() => {
@@ -114,27 +117,18 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${signed}`}
       onPress={handlePress}
-      style={({ pressed }) => [
-        styles.hit,
-        !isLast && {
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.containerBorder,
-        },
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => [styles.hit, pressed && styles.pressed]}
     >
       {/* Layout lives on a plain View. Pressable on Android does not reliably
           apply flexDirection, which stacked the logo above the amount. */}
       <View
-        style={[
-          styles.row,
-          // On this inner View: Android drops borders set in a Pressable style function.
-          dateLabel && !isLast && {
-            borderBottomWidth: StyleSheet.hairlineWidth,
-            borderBottomColor: colors.containerBorder,
-          },
-        ]}
+        style={styles.row}
       >
+      {/* Subtle divider under the text (not under the logo), on a plain View: Android drops
+          borders set in a Pressable style function. */}
+      {!isLast ? (
+        <View pointerEvents="none" style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+      ) : null}
       <View
         collapsable={false}
         style={[
@@ -217,6 +211,13 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
 });
 
 const styles = StyleSheet.create({
+  divider: {
+    position: 'absolute',
+    left: 14 + ICON_WELL + 12,
+    right: 14,
+    bottom: 0,
+    height: StyleSheet.hairlineWidth,
+  },
   hit: {
     alignSelf: 'stretch',
     width: '100%',

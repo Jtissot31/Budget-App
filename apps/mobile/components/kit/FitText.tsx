@@ -42,6 +42,8 @@ type Props = {
   align?: 'left' | 'right' | 'center';
   containerStyle?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
+  /** Text to size against instead of `children` (final value of a count-up), so the size holds still. */
+  measureText?: string;
 };
 
 export function FitText({
@@ -54,6 +56,7 @@ export function FitText({
   align,
   containerStyle,
   accessibilityLabel,
+  measureText,
 }: Props) {
   const screen = useScreenScale();
   const flat = StyleSheet.flatten(style) ?? {};
@@ -103,7 +106,7 @@ export function FitText({
           }}
           accessible={false}
         >
-          {children}
+          {measureText ?? children}
         </Text>
       </View>
       <Text

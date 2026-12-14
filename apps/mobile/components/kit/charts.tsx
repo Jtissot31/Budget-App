@@ -8,14 +8,15 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  Easing,
   useAnimatedProps,
   useSharedValue,
+  withDelay,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { typographyKit } from '@/constants/theme';
 import { useAppTheme } from '@/lib/themeContext';
+import { MOTION } from './motion';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -104,11 +105,12 @@ export function RingGauge({
   const clamped = Math.max(0, Math.min(1, progress));
 
   useEffect(() => {
-    value.value = withTiming(clamped, { duration: 800, easing: Easing.out(Easing.cubic) });
+    value.value = withDelay(MOTION.fillDelay, withTiming(clamped, MOTION.fill));
   }, [clamped, value]);
 
   const animatedProps = useAnimatedProps(() => ({
     strokeDashoffset: circumference * (1 - value.value),
+    strokeOpacity: value.value > 0.004 ? 1 : 0,
   }));
 
   return (

@@ -1,6 +1,6 @@
 /**
- * Wealthsimple-inspired cumulative step-area chart for Analyse dépenses.
- * Compares selected period (blue) vs prior period (white, full curve).
+ * Cumulative spend chart for Analyse dépenses: the selected period as one vivid curve,
+ * the prior period as a quiet dashed line behind it.
  * Scrub horizontally to read cumulative spend at a bucket (day / month).
  */
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -28,15 +28,15 @@ import {
 import { formatDisplayMoney } from '@/lib/formatDisplayMoney';
 import { useAppTheme } from '@/lib/themeContext';
 
-const CHART_H = 128;
+const CHART_H = 132;
 const LINE_W = 2.5;
-const PRIOR_LINE_W = 2;
-const CORNER_R = 5;
-const PAD_X = 8;
-const PAD_TOP = 6;
-const PAD_BOTTOM = 4;
-/** Matches Accueil Dépenses sparkline end marker, slightly larger on the hero chart. */
-const ENDPOINT_R = 3.5;
+const PRIOR_LINE_W = 1.5;
+const PAD_X = 5;
+const PAD_TOP = 8;
+const PAD_BOTTOM = 3;
+const ENDPOINT_R = 4;
+/** Under this many buckets the area would read as a stray block, so only the line shows. */
+const MIN_BUCKETS_FOR_AREA = 3;
 
 type Props = {
   /** Selected-period cumulative totals. */
@@ -47,11 +47,9 @@ type Props = {
   periodTotal: number;
   /** Index of “today” / last active bucket — default scrub + progress endpoint. */
   activeIndex: number;
-  /** Optional budget ceiling for thin comparison line (month view). */
-  budgetLimit?: number;
   /** Week / month / year copy for French labels. */
   granularity?: SpendTrendGranularity;
-  /** Scrub hint for a series index (e.g. « Lun 12 », « Jour 3 », « Mars »). */
+  /** Label for a series index (e.g. « Lun 12 », « 3 nov. », « Mars »). */
   getScrubLabel?: (index: number) => string;
   /** e.g. « Mois dernier » / « Semaine dernière » / « Année dernière » */
   priorPeriodPhrase?: string;
@@ -75,139 +73,39 @@ function isHorizontalScrubGesture(dx: number, dy: number): boolean {
   return ax >= SCRUB_ACTIVATION_DX && ax > ay;
 }
 
-type Pt = { x: number; y: number };
-
 /**
- * Axis-aligned step vertices for cumulative spend:
- * hold until an expense day → vertical rise → hold again through today.
- * Always ends with an explicit point at `endIndex` so the line plateaus
- * horizontally after the last spend (never stops mid-riser).
+ * Smooth path through the buckets. Each segment's control points sit at its middle, with
+ * flat tangents, so a cumulative curve never overshoots or dips.
  */
-function buildProgressStepVertices(
+function buildSmoothPaths(
   values: number[],
   endIndex: number,
   toX: (i: number) => number,
   toY: (v: number) => number,
-): Pt[] {
-  if (values.length === 0) return [];
-  const end = clamp(endIndex, 0, values.length - 1);
-  const pts: Pt[] = [{ x: toX(0), y: toY(values[0] ?? 0) }];
-  let yVal = values[0] ?? 0;
-
-  for (let i = 1; i <= end; i += 1) {
-    const next = values[i] ?? yVal;
-    if (Math.abs(next - yVal) >= 0.01) {
-      // Horizontal to this day at the previous total, then vertical step.
-      pts.push({ x: toX(i), y: toY(yVal) });
-      pts.push({ x: toX(i), y: toY(next) });
-      yVal = next;
-    }
-  }
-
-  const endPt = { x: toX(end), y: toY(values[end] ?? yVal) };
-  const last = pts[pts.length - 1]!;
-  if (Math.abs(last.x - endPt.x) > 0.5 || Math.abs(last.y - endPt.y) > 0.5) {
-    pts.push(endPt);
-  }
-  return pts;
-}
-
-/**
- * Rounded path through axis-aligned step vertices (Wealthsimple-style soft corners).
- */
-function buildRoundedStepPaths(points: Pt[], cornerR: number, bottomY: number): {
-  line: string;
-  area: string;
-} {
-  if (points.length === 0) return { line: '', area: '' };
-  if (points.length === 1) {
-    const p = points[0]!;
-    const line = `M ${p.x} ${p.y}`;
-    return {
-      line,
-      area: `${line} L ${p.x} ${bottomY} L ${p.x} ${bottomY} Z`,
-    };
-  }
-
-  const parts: string[] = [`M ${points[0]!.x.toFixed(2)} ${points[0]!.y.toFixed(2)}`];
-
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const a = points[i]!;
-    const b = points[i + 1]!;
-    const dy = b.y - a.y;
-    const dx = b.x - a.x;
-    if (Math.abs(dy) < 0.5 || Math.abs(dx) < 0.5) {
-      // Pure horizontal or vertical segment
-      parts.push(`L ${b.x.toFixed(2)} ${b.y.toFixed(2)}`);
-      continue;
-    }
-
-    const r = Math.min(cornerR, Math.abs(dx) / 2, Math.abs(dy) / 2);
-    const hx = b.x - Math.sign(dx) * r;
-    const vy = a.y + Math.sign(dy) * r;
-
-    parts.push(`L ${hx.toFixed(2)} ${a.y.toFixed(2)}`);
-    parts.push(`Q ${b.x.toFixed(2)} ${a.y.toFixed(2)} ${b.x.toFixed(2)} ${vy.toFixed(2)}`);
-    parts.push(`L ${b.x.toFixed(2)} ${b.y.toFixed(2)}`);
-  }
-
-  const line = parts.join(' ');
-  const last = points[points.length - 1]!;
-  const first = points[0]!;
-  const area = `${line} L ${last.x.toFixed(2)} ${bottomY.toFixed(2)} L ${first.x.toFixed(2)} ${bottomY.toFixed(2)} Z`;
-  return { line, area };
-}
-
-/** Dense day points for prior-month (full completed) curve. */
-function buildDenseDayPoints(
-  values: number[],
-  toX: (i: number) => number,
-  toY: (v: number) => number,
-): Pt[] {
-  return values.map((v, i) => ({ x: toX(i), y: toY(v) }));
-}
-
-function buildDenseRoundedStepPaths(
-  points: Pt[],
-  cornerR: number,
   bottomY: number,
 ): { line: string; area: string } {
-  if (points.length === 0) return { line: '', area: '' };
-  if (points.length === 1) {
-    const p = points[0]!;
-    const line = `M ${p.x} ${p.y}`;
-    return {
-      line,
-      area: `${line} L ${p.x} ${bottomY} L ${p.x} ${bottomY} Z`,
-    };
-  }
-
-  const parts: string[] = [`M ${points[0]!.x.toFixed(2)} ${points[0]!.y.toFixed(2)}`];
-
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const a = points[i]!;
-    const b = points[i + 1]!;
-    const dy = b.y - a.y;
-    const dx = b.x - a.x;
-    if (Math.abs(dy) < 0.5) {
-      parts.push(`L ${b.x.toFixed(2)} ${a.y.toFixed(2)}`);
-      continue;
+  if (values.length === 0) return { line: '', area: '' };
+  const end = clamp(endIndex, 0, values.length - 1);
+  const parts = [`M ${toX(0).toFixed(2)} ${toY(values[0] ?? 0).toFixed(2)}`];
+  for (let i = 1; i <= end; i += 1) {
+    const x0 = toX(i - 1);
+    const y0 = toY(values[i - 1] ?? 0);
+    const x1 = toX(i);
+    const y1 = toY(values[i] ?? 0);
+    if (Math.abs(y1 - y0) < 0.5) {
+      parts.push(`L ${x1.toFixed(2)} ${y1.toFixed(2)}`);
+    } else {
+      const mid = (x0 + x1) / 2;
+      parts.push(
+        `C ${mid.toFixed(2)} ${y0.toFixed(2)} ${mid.toFixed(2)} ${y1.toFixed(2)} ${x1.toFixed(2)} ${y1.toFixed(2)}`,
+      );
     }
-
-    const r = Math.min(cornerR, Math.abs(dx) / 2, Math.abs(dy) / 2);
-    const hx = b.x - r;
-    const vy = a.y + Math.sign(dy) * r;
-
-    parts.push(`L ${hx.toFixed(2)} ${a.y.toFixed(2)}`);
-    parts.push(`Q ${b.x.toFixed(2)} ${a.y.toFixed(2)} ${b.x.toFixed(2)} ${vy.toFixed(2)}`);
-    parts.push(`L ${b.x.toFixed(2)} ${b.y.toFixed(2)}`);
   }
-
   const line = parts.join(' ');
-  const last = points[points.length - 1]!;
-  const first = points[0]!;
-  const area = `${line} L ${last.x.toFixed(2)} ${bottomY.toFixed(2)} L ${first.x.toFixed(2)} ${bottomY.toFixed(2)} Z`;
-  return { line, area };
+  return {
+    line,
+    area: `${line} L ${toX(end).toFixed(2)} ${bottomY.toFixed(2)} L ${toX(0).toFixed(2)} ${bottomY.toFixed(2)} Z`,
+  };
 }
 
 export function CumulativeSpendStepChart({
@@ -215,7 +113,6 @@ export function CumulativeSpendStepChart({
   comparisonSeries,
   periodTotal,
   activeIndex,
-  budgetLimit = 0,
   granularity = 'month',
   getScrubLabel,
   priorPeriodPhrase = 'Mois dernier',
@@ -299,8 +196,6 @@ export function CumulativeSpendStepChart({
       [progressSeries, series, comparisonSeries],
       [periodTotal],
     );
-    const showBudget =
-      budgetLimit > 0 && Number.isFinite(budgetLimit) && budgetLimit <= yMax * 1.02;
     const innerW = width - PAD_X * 2;
     const innerH = CHART_H - PAD_TOP - PAD_BOTTOM;
     const bottomY = PAD_TOP + innerH;
@@ -310,66 +205,52 @@ export function CumulativeSpendStepChart({
       PAD_X + (xLen === 1 ? innerW / 2 : (i / (xLen - 1)) * innerW);
     const toY = (v: number) => PAD_TOP + innerH - (clamp(v, 0, yMax) / yMax) * innerH;
 
-    const priorPoints = buildDenseDayPoints(
-      comparisonSeries.length > 0 ? comparisonSeries : [0],
-      toX,
-      toY,
-    );
-    const progressPoints = buildProgressStepVertices(progressSeries, progressEnd, toX, toY);
+    const priorValues = comparisonSeries.length > 0 ? comparisonSeries : [0];
+    const prior = buildSmoothPaths(priorValues, priorValues.length - 1, toX, toY, bottomY);
+    const current = buildSmoothPaths(progressSeries, progressEnd, toX, toY, bottomY);
 
-    const priorPaths = buildDenseRoundedStepPaths(priorPoints, CORNER_R, bottomY);
-    const currentPaths = buildRoundedStepPaths(progressPoints, CORNER_R, bottomY);
-
-    const budgetY = showBudget ? toY(budgetLimit) : null;
-    const budgetEndX = toX(progressEnd);
-    const endPt = progressPoints[progressPoints.length - 1] ?? null;
-    const scrubPt =
-      scrubIndex != null
-        ? { x: toX(scrubIndex), y: toY(series[scrubIndex] ?? 0) }
-        : null;
-
+    const markerIndex = scrubIndex ?? progressEnd;
     return {
-      priorLine: priorPaths.line,
-      currentLine: currentPaths.line,
-      currentArea: currentPaths.area,
-      budgetY,
-      budgetEndX,
-      endPt,
-      scrubPt,
-      showBudget,
+      priorLine: prior.line,
+      currentLine: current.line,
+      currentArea: progressEnd >= MIN_BUCKETS_FOR_AREA ? current.area : '',
+      bottomY,
+      marker: { x: toX(markerIndex), y: toY(series[markerIndex] ?? 0) },
     };
-  }, [budgetLimit, comparisonSeries, periodTotal, progressEnd, scrubIndex, series, width]);
+  }, [comparisonSeries, periodTotal, progressEnd, scrubIndex, series, width]);
 
   const currentLineColor = COLORS.chart.blue;
-  const priorLineColor = isLight ? 'rgba(30,30,36,0.55)' : 'rgba(255,255,255,0.88)';
-  const fillTop = isLight ? 'rgba(74,158,255,0.22)' : 'rgba(74,158,255,0.32)';
-  const budgetColor = isLight ? 'rgba(30,30,36,0.28)' : 'rgba(255,255,255,0.28)';
-  const activeScrubLabel =
-    scrubIndex != null
-      ? (getScrubLabel?.(scrubIndex) ?? `Jour ${scrubIndex + 1}`)
-      : null;
+  const priorLineColor = isLight ? 'rgba(30,30,36,0.32)' : 'rgba(255,255,255,0.3)';
+  const fillTop = isLight ? 'rgba(74,158,255,0.2)' : 'rgba(74,158,255,0.24)';
+  const activeScrubLabel = scrubIndex != null ? getScrubLabel?.(scrubIndex) ?? null : null;
+  const lastIndex = Math.max(0, series.length - 1);
 
   return (
     <View style={styles.root} onLayout={onLayout}>
       <View style={styles.header} accessibilityRole="summary">
-        <Text
-          style={[
-            moneyAmountTypography({ tier: 'detailHero' }),
-            styles.primaryAmount,
-            { color: colors.text },
-          ]}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.65}
-        >
-          {formatMoneyFr(displayValue)}
-        </Text>
-        {activeScrubLabel ? (
-          <Text style={[styles.dayHint, { color: colors.textMuted }]}>{activeScrubLabel}</Text>
-        ) : null}
-        <Text style={[styles.compareHint, { color: colors.textMuted }]} numberOfLines={1}>
-          {`${priorPeriodPhrase} · ${formatMoneyFr(comparisonAtDay)}`}
-        </Text>
+        <View style={styles.amountRow}>
+          <Text
+            style={[moneyAmountTypography({ tier: 'detailHero' }), styles.primaryAmount, { color: colors.text }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.65}
+          >
+            {formatMoneyFr(displayValue)}
+          </Text>
+          {activeScrubLabel ? (
+            <Text style={[styles.hint, styles.noShrink, { color: colors.textMuted }]}>{activeScrubLabel}</Text>
+          ) : null}
+        </View>
+        <View style={styles.compareRow}>
+          <View style={styles.dash}>
+            {[0, 1, 2].map((key) => (
+              <View key={key} style={[styles.dashPiece, { backgroundColor: priorLineColor }]} />
+            ))}
+          </View>
+          <Text style={[styles.hint, styles.compareText, { color: colors.textMuted }]} numberOfLines={1}>
+            {`${priorPeriodPhrase} · ${formatMoneyFr(comparisonAtDay)}`}
+          </Text>
+        </View>
       </View>
 
       <View
@@ -383,23 +264,14 @@ export function CumulativeSpendStepChart({
             <Defs>
               <LinearGradient id="cumSpendFill" x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor={fillTop} stopOpacity={1} />
-                <Stop offset="0.85" stopColor={fillTop} stopOpacity={0.05} />
                 <Stop offset="1" stopColor={fillTop} stopOpacity={0} />
               </LinearGradient>
             </Defs>
-            {geometry.currentArea ? (
-              <Path d={geometry.currentArea} fill="url(#cumSpendFill)" />
-            ) : null}
-            {geometry.showBudget && geometry.budgetY != null ? (
-              <Path
-                d={`M ${PAD_X} ${geometry.budgetY.toFixed(2)} L ${geometry.budgetEndX.toFixed(2)} ${geometry.budgetY.toFixed(2)}`}
-                stroke={budgetColor}
-                strokeWidth={1.25}
-                fill="none"
-                strokeLinecap="round"
-                strokeDasharray="4 4"
-              />
-            ) : null}
+            <Path
+              d={`M ${PAD_X} ${geometry.bottomY} L ${width - PAD_X} ${geometry.bottomY}`}
+              stroke={colors.borderSubtle}
+              strokeWidth={1}
+            />
             {geometry.priorLine ? (
               <Path
                 d={geometry.priorLine}
@@ -407,9 +279,10 @@ export function CumulativeSpendStepChart({
                 strokeWidth={PRIOR_LINE_W}
                 fill="none"
                 strokeLinecap="round"
-                strokeLinejoin="round"
+                strokeDasharray="3 5"
               />
             ) : null}
+            {geometry.currentArea ? <Path d={geometry.currentArea} fill="url(#cumSpendFill)" /> : null}
             {geometry.currentLine ? (
               <Path
                 d={geometry.currentLine}
@@ -420,26 +293,19 @@ export function CumulativeSpendStepChart({
                 strokeLinejoin="round"
               />
             ) : null}
-            {scrubIndex != null && geometry.scrubPt ? (
-              <Circle
-                cx={geometry.scrubPt.x}
-                cy={geometry.scrubPt.y}
-                r={4.5}
-                fill={currentLineColor}
-              />
-            ) : geometry.endPt ? (
-              <Circle
-                cx={geometry.endPt.x}
-                cy={geometry.endPt.y}
-                r={ENDPOINT_R}
-                fill={currentLineColor}
-              />
-            ) : null}
+            <Circle cx={geometry.marker.x} cy={geometry.marker.y} r={ENDPOINT_R} fill={currentLineColor} />
           </Svg>
         ) : (
           <View style={{ height: CHART_H }} />
         )}
       </View>
+
+      {getScrubLabel && lastIndex > 0 ? (
+        <View style={styles.axis}>
+          <Text style={[styles.axisLabel, { color: colors.textMuted }]}>{getScrubLabel(0)}</Text>
+          <Text style={[styles.axisLabel, { color: colors.textMuted }]}>{getScrubLabel(lastIndex)}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -447,29 +313,56 @@ export function CumulativeSpendStepChart({
 const styles = StyleSheet.create({
   root: {
     width: '100%',
-    gap: spacing.sm,
+    gap: spacing.md,
   },
   header: {
-    alignItems: 'center',
     gap: 4,
   },
+  amountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
   primaryAmount: {
-    letterSpacing: -1.2,
-    textAlign: 'center',
+    flexShrink: 1,
   },
-  dayHint: {
+  hint: {
     ...typographyKit.caption,
-    marginTop: -2,
+    lineHeight: 17,
   },
-  compareHint: {
-    ...typographyKit.caption,
-    letterSpacing: -0.1,
-    textAlign: 'center',
-    marginTop: -2,
+  noShrink: {
+    flexShrink: 0,
+  },
+  compareRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  compareText: {
+    flexShrink: 1,
+  },
+  dash: {
+    flexDirection: 'row',
+    gap: 3,
+  },
+  dashPiece: {
+    width: 4,
+    height: 2,
+    borderRadius: 1,
   },
   chartHit: {
     width: '100%',
     height: CHART_H,
   },
+  axis: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: -spacing.xs,
+  },
+  axisLabel: {
+    ...typographyKit.caption,
+    fontSize: 12,
+    lineHeight: 16,
+  },
 });
-

@@ -7,6 +7,7 @@ import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal';
 import { BudgetCategoryDetailSheet } from '@/components/budget/BudgetCategoryDetailSheet';
 import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
 import { BudgetCategoryTile } from '@/components/budget/BudgetCategoryTile';
+import { BudgetSuggestions } from '@/components/budget/BudgetSuggestions';
 import { AppIcon } from '@/components/icons/AppIcon';
 import {
   HeaderIconButton,
@@ -23,8 +24,6 @@ import {
 } from '@/components/kit';
 import { PageTransition } from '@/components/PageTransition';
 import {
-  BUDGET_CATEGORY_SUGGESTIONS,
-  type BudgetCategorySuggestion,
 } from '@/constants/categoryOptions';
 import {
   FLOATING_NAV_CONTENT_PADDING,
@@ -36,7 +35,7 @@ import {
   typographyKit,
   jakartaSemiboldText,
 } from '@/constants/theme';
-import { useRefreshOnFocus, useScrollToTopOnFocus } from '@/hooks/useRefreshOnFocus';
+import { useRefreshOnFocus, useScrollToTopOnTabSwitch } from '@/hooks/useRefreshOnFocus';
 import {
   deleteCategory,
   getCategoriesForMonth,
@@ -164,11 +163,11 @@ export default function BudgetScreen() {
 
   useEffect(() => dataEvents.subscribe(refreshDisplayedMonth), [refreshDisplayedMonth]);
 
-  useScrollToTopOnFocus(
-    useCallback(() => {
-      scrollRef.current?.scrollTo({ y: 0, animated: false });
-    }, []),
+  useScrollToTopOnTabSwitch(
+    '/budgets',
+    useCallback(() => scrollRef.current?.scrollTo({ y: 0, animated: false }), []),
   );
+
 
   const totals = useMemo(() => computeBudgetTotals(categories), [categories]);
   const listCategories = useMemo(() => sortBudgetCategoriesByPriority(categories), [categories]);
@@ -208,10 +207,15 @@ export default function BudgetScreen() {
   }, [displayMonth, router, showAddButton]);
 
   const openSuggestionCreate = useCallback(
-    (suggestion: BudgetCategorySuggestion) => {
+    (suggestion: { name: string; icon: string; limit?: number }) => {
       router.push({
         pathname: '/add-budget-category',
-        params: { name: suggestion.name, icon: suggestion.icon, month: monthParam(displayMonth) },
+        params: {
+          name: suggestion.name,
+          icon: suggestion.icon,
+          ...(suggestion.limit != null ? { limit: String(suggestion.limit) } : {}),
+          month: monthParam(displayMonth),
+        },
       });
     },
     [displayMonth, router],
@@ -259,7 +263,13 @@ export default function BudgetScreen() {
     return lastDay - now.getDate() + 1;
   }, [viewingCurrent]);
 
-  const overCount = listCategories.filter((c) => c.usage.isOverBudget).length;
+  const overNames = listCategories.filter((c) => c.usage.isOverBudget).map((c) => c.name);
+  const overCount = overNames.length;
+  // Name what to look at: « Shopping à revoir », « Shopping et Loisirs à revoir », « Shopping, Loisirs +1 à revoir ».
+  const overLabel =
+    overCount <= 2
+      ? `${overNames.join(' et ')} à revoir`
+      : `${overNames.slice(0, 2).join(', ')} +${overCount - 2} à revoir`;
 
   return (
     <PageTransition>
@@ -305,6 +315,8 @@ export default function BudgetScreen() {
             <>
               <Reveal index={0} style={styles.section}>
                 <SummaryCard
+                  walletType
+                  centerStats
                   label={remaining < 0 ? 'Dépassement' : 'Il te reste'}
                   amount={signedMoney(remaining)}
                   amountValue={remaining}
@@ -312,7 +324,7 @@ export default function BudgetScreen() {
                   amountColor={colors.text}
                   badge={
                     overCount > 0
-                      ? { label: overCount === 1 ? '1 catégorie à revoir' : overCount + ' catégories à revoir', color: colors.textSecondary }
+                      ? { label: overLabel, color: colors.textSecondary }
                       : { label: 'Tout est sous contrôle', color: colors.accentGreen }
                   }
                   aside={
@@ -328,7 +340,7 @@ export default function BudgetScreen() {
                       ? { label: 'Par jour', value: formatDisplayMoneyAbsolute(remaining / daysLeft) }
                       : { label: 'Catégories', value: String(listCategories.length) },
                   ]}
-               />
+                />
 
               </Reveal>
 
@@ -336,16 +348,22 @@ export default function BudgetScreen() {
                 <SectionLabel
                   title="Catégories"
                   trailing={
-                    <TextAction
-                      label={managingCategories ? 'Terminé' : 'Modifier'}
-                      onPress={toggleManagingCategories}
-                    />
+                    <View style={styles.sectionActions}>
+                      <TextAction
+                        label={managingCategories ? 'Terminé' : 'Modifier'}
+                        onPress={toggleManagingCategories}
+                      />
+                    </View>
                   }
                 />
-                <View style={styles.tileGrid}>
+                {/* Inset grouped list: every category in one card, hairlines between rows. */}
+                <ListCard>
                   {listCategories.map((category, index) => (
-                    <Reveal key={category.id} index={3 + index} style={styles.tileCell}>
+                    <Reveal key={category.id} index={3 + index}>
                       <BudgetCategoryTile
+                        layout="row"
+                        grouped
+                        isLast={index === listCategories.length - 1 && !(!managingCategories && showAddButton)}
                         category={category}
                         selecting={managingCategories}
                         selected={selectedCategoryIds.includes(category.id)}
@@ -354,23 +372,27 @@ export default function BudgetScreen() {
                     </Reveal>
                   ))}
                   {!managingCategories && showAddButton ? (
-                    <View style={styles.tileCell}>
+                    <View>
                       <PressScale
                         accessibilityRole="button"
                         accessibilityLabel="Créer une catégorie"
                         onPress={openBlankCreate}
-                        scaleTo={0.96}
-                        containerStyle={styles.newTileHit}
-                        style={[styles.newTile, { borderColor: colors.containerBorder }]}
+                        scaleTo={0.98}
+                        style={styles.newRow}
                       >
-                        <View style={[styles.newTileIcon, { backgroundColor: colors.surfaceElevated }]}>
-                          <AppIcon family="ionicons" name="add" size={22} color={colors.text} />
+                        {/* Same card as a category row, without the ring. */}
+                        <View style={styles.newRowLead}>
+                          <View style={[styles.newRowWell, { backgroundColor: colors.surfaceElevated }]}>
+                            <AppIcon family="ionicons" name="add" size={20} color={colors.text} />
+                          </View>
                         </View>
-                        <Text style={[styles.newTileTitle, { color: colors.text }]}>Nouvelle catégorie</Text>
+                        <Text style={[styles.newRowTitle, { color: colors.text }]} numberOfLines={1}>
+                          Nouvelle catégorie
+                        </Text>
                       </PressScale>
                     </View>
                   ) : null}
-                </View>
+                </ListCard>
 
                 {managingCategories ? (
                   <Pressable
@@ -399,31 +421,19 @@ export default function BudgetScreen() {
                   </Pressable>
                 ) : null}
               </Reveal>
+
+              {!managingCategories ? (
+                <Reveal index={2} style={styles.section}>
+                  <BudgetSuggestions existing={categories} onOpen={openSuggestionCreate} />
+                </Reveal>
+              ) : null}
             </>
           ) : (
-            <View style={styles.section}>
-              <SectionLabel title="Commencer avec" actionLabel="Personnalisée" onAction={openBlankCreate} />
-              <ListCard>
-                {BUDGET_CATEGORY_SUGGESTIONS.map((suggestion, index) => (
-                  <ListRow
-                    key={suggestion.id}
-                    leading={
-                      <BudgetCategoryIcon
-                        icon={suggestion.icon}
-                        name={suggestion.name}
-                        id={suggestion.id}
-                        wellSize={40}
-                        glyphSize={18}
-                      />
-                    }
-                    title={suggestion.name}
-                    subtitle="Définir un montant mensuel"
-                    trailing={<AppIcon family="ionicons" name="add-circle-outline" size={22} color={colors.textMuted} />}
-                    isLast={index === BUDGET_CATEGORY_SUGGESTIONS.length - 1}
-                    onPress={() => openSuggestionCreate(suggestion)}
-                  />
-                ))}
-              </ListCard>
+            <View style={[styles.section, styles.starterSection]}>
+              <BudgetSuggestions existing={categories} title="Commencer avec" onOpen={openSuggestionCreate} />
+              <View style={styles.customRow}>
+                <PillButton label="Catégorie personnalisée" icon="add" onPress={openBlankCreate} />
+              </View>
             </View>
           )}
         </ScrollView>
@@ -461,24 +471,21 @@ function TextAction({ label, onPress }: { label: string; onPress: () => void }) 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   section: { marginBottom: SECTION_GAP + spacing.sm },
-  tileGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5 },
-  tileCell: { width: '50%', paddingHorizontal: 5, paddingBottom: 10 },
-  newTileHit: { flexGrow: 1 },
-  // Same dashed tile as « Nouvel objectif » in Copilote.
-  newTile: {
-    flexGrow: 1,
-    minHeight: 136,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    padding: 14,
+  starterSection: { gap: spacing.md },
+  customRow: { flexDirection: 'row' },
+  // Last row of the categories card; matches BudgetCategoryTile layout="row": 48 px lead, 12/14 padding.
+  newRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
+    gap: 14,
+    minHeight: 72,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
   },
-  newTileIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  newTileTitle: { ...jakartaSemiboldText, fontSize: 14, lineHeight: 18, textAlign: 'center' },
-  sectionActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  newRowLead: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  newRowWell: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  newRowTitle: { ...jakartaSemiboldText, fontSize: 15, lineHeight: 20, flexShrink: 1 },
+  sectionActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   textAction: { fontSize: 11 },
   ringValue: { ...typographyKit.metaSemibold, fontSize: 15 },
   ringCaption: { ...typographyKit.metaMedium, fontSize: 9 },

@@ -93,7 +93,7 @@ export type AccountLineTileProps = AccountPatrimoineTileProps;
 /** Even padding for logos inside the white app-icon tile. */
 const TILE_LOGO_INSET_RATIO = 0.82;
 /** Wide card wordmarks on their white plate — larger, still clear of the rounded edge. */
-const TILE_CARD_NETWORK_LOGO_INSET_RATIO = 0.94;
+const TILE_CARD_NETWORK_LOGO_INSET_RATIO = 1;
 
 function kindIcon(kind: AccountKind): string {
   if (kind === 'credit') return 'card-outline';
@@ -624,6 +624,7 @@ export function AccountDetailSummaryCard({
   // Calm palette: green under the healthy 30 % mark, amber above — never alarm red.
   const tone = utilization == null || utilization < CREDIT_HEALTHY_PCT ? colors.accentGreen : '#F59E0B';
   const owed = isCredit ? Math.abs(Math.min(0, account.balance)) : 0;
+  const overLimit = creditLimit != null ? owed - creditLimit : 0;
   const monthlyInterest =
     isCredit && typeof account.interestRate === 'number' && account.interestRate > 0 && owed > 0
       ? (owed * account.interestRate) / 100 / 12
@@ -650,8 +651,16 @@ export function AccountDetailSummaryCard({
             <View style={[styles.creditMarker, { left: `${CREDIT_HEALTHY_PCT}%`, backgroundColor: colors.text }]} />
           </View>
           <View style={styles.creditLegend}>
-            <Text style={[styles.creditLegendText, { color: colors.text }]}>Utilisé {Math.round(utilization)} %</Text>
-            <Text style={[styles.creditLegendText, { color: colors.textMuted }]}>Idéal sous {CREDIT_HEALTHY_PCT} %</Text>
+            {overLimit > 0 ? (
+              <Text style={[styles.creditLegendText, { color: colors.text }]}>
+                {formatDisplayMoneyAbsolute(overLimit)} au-dessus de la limite
+              </Text>
+            ) : (
+              <>
+                <Text style={[styles.creditLegendText, { color: colors.text }]}>Utilisé {Math.round(utilization)} %</Text>
+                <Text style={[styles.creditLegendText, { color: colors.textMuted }]}>Idéal sous {CREDIT_HEALTHY_PCT} %</Text>
+              </>
+            )}
           </View>
           {monthlyInterest != null ? (
             <View style={[styles.creditInterest, { backgroundColor: colors.surfaceElevated }]}>

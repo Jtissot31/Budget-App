@@ -56,7 +56,7 @@ export function formatFriendlyDateLabel(date: string | Date, locale = 'fr-CA'): 
   }
 
   const today = startOfToday();
-  if (isSameCalendarDay(parsed, today)) return "Aujourd'hui";
+  if (isSameCalendarDay(parsed, today)) return 'Aujourd’hui';
 
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);

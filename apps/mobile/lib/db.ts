@@ -934,7 +934,7 @@ export async function ensureCashAccount(): Promise<void> {
      )
      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
      WHERE NOT EXISTS (SELECT 1 FROM simulated_accounts WHERE kind = 'cash')`,
-    ['argent-cash-seed', 'Argent Cash', 'cash', 0, null, null, null, null, null, null, null, null, 0, null, new Date().toISOString()],
+    ['argent-cash-seed', 'Argent comptant', 'cash', 0, null, null, null, null, null, null, null, null, 0, null, new Date().toISOString()],
   );
 }
 

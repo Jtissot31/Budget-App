@@ -32,7 +32,8 @@ type Props = {
 export function AddAccountSheet({ visible, onClose, onSelectKind, onConnectBank }: Props) {
   const { colors, isLight } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const sheetHeight = useFormSheetHeight(0.72);
+  // Tall enough to show the last type (Espèces) with a margin under it, no scrolling.
+  const sheetHeight = useFormSheetHeight(0.84);
   const fill = colors.containerBackground;
   const well = colors.surfaceElevated;
 

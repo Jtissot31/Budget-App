@@ -91,7 +91,7 @@ export function formatProtoDaySectionLabel(dateKey: string, todayKey: string): s
   if (!date || !today) return dateKey.toUpperCase();
 
   const yesterdayKey = dateKeyFromDate(addDays(today, -1));
-  if (dateKey === todayKey) return "Aujourd'hui";
+  if (dateKey === todayKey) return 'Aujourd’hui';
   if (dateKey === yesterdayKey) return 'Hier';
   const weekday = DAY_NAMES_FR[date.getDay()];
   const day = date.getDate() === 1 ? '1er' : String(date.getDate());
@@ -110,7 +110,7 @@ export function formatRowDayLabel(dateKey: string, todayKey: string): string {
   const date = parseIsoDayKey(dateKey);
   const today = parseIsoDayKey(todayKey);
   if (!date || !today) return dateKey;
-  if (dateKey === todayKey) return "Aujourd'hui";
+  if (dateKey === todayKey) return 'Aujourd’hui';
   if (dateKey === dateKeyFromDate(addDays(today, -1))) return 'Hier';
   return formatShortDay(date);
 }

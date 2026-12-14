@@ -9,12 +9,11 @@
  *
  * Les comptes vivent dans Portefeuille (pas de doublon ici).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  AreaSparkline,
   EmptyRow,
   GoalTile,
   HeaderIconButton,
@@ -25,10 +24,10 @@ import {
   RingGauge,
   SECTION_GAP,
   SectionLabel,
-  SummaryCard,
 } from '@/components/kit';
-import { GoalWideCard, GoalsOverview, NextPayments, SpendingSnapshot } from '@/components/dashboard/HomeUpcoming';
+import { GoalWideCard, GoalsOverview, NetWorthOverview, NextPayments, SpendingSnapshot } from '@/components/dashboard/HomeUpcoming';
 import { CopilotWidget } from '@/components/copilot/CopilotCard';
+import { SetupProgressCard, type SetupStep } from '@/components/dashboard/SetupProgressCard';
 import { PageTransition } from '@/components/PageTransition';
 import {
   createNewGoalForm,
@@ -39,10 +38,11 @@ import {
 import { UserPickedIconWell } from '@/components/UserPickedIconWell';
 import { FLOATING_NAV_CONTENT_PADDING, PAGE_PADDING_HORIZONTAL, spacing, typographyKit } from '@/constants/theme';
 import { useAlertCenter, useAlertCenterSources } from '@/hooks/useAlertCenter';
-import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
+import { useRefreshOnFocus, useScrollToTopOnTabSwitch } from '@/hooks/useRefreshOnFocus';
 import { getCategoriesForMonth, initializeCategories } from '@/lib/budgetCategories';
 import { mapBudgetCategoriesToUi, type BudgetCategoryUiModel } from '@/lib/budgetCategoryModel';
 import { startOfMonth } from '@/lib/budgetMonth';
+import { BUDGET_NEAR } from '@/lib/budgetTone';
 import { buildNetWorthDailySeries } from '@/lib/buildNetWorthTrendSeries';
 import {
   getCategoryBudgets,
@@ -201,6 +201,8 @@ export function ProtoHomeHub() {
   const [refreshing, setRefreshing] = useState(false);
   /** False until real data exists — the wins card waits so it never flashes an empty state. */
   const [hasLoaded, setHasLoaded] = useState(cached != null);
+  /** True after a real load (not the boot snapshot): the setup card waits for it so it never flashes. */
+  const [freshLoaded, setFreshLoaded] = useState(false);
 
   const [goalForm, setGoalForm] = useState<GoalForm | null>(null);
   const [savingGoal, setSavingGoal] = useState(false);
@@ -220,6 +222,7 @@ export function ProtoHomeHub() {
     setRecurringPayments(snapshot.recurringPayments);
     setTrendTransactions(snapshot.trendTransactions);
     setHasLoaded(true);
+    setFreshLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -230,6 +233,11 @@ export function ProtoHomeHub() {
   }, [load]);
 
   useRefreshOnFocus(load, { minIntervalMs: 5_000 });
+  const pageScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTopOnTabSwitch(
+    '/',
+    useCallback(() => pageScrollRef.current?.scrollTo({ y: 0, animated: false }), []),
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -358,6 +366,54 @@ export function ProtoHomeHub() {
     [router],
   );
 
+  const setupSteps = useMemo<SetupStep[]>(
+    () => [
+      { key: 'app', label: 'Budget-OX installé', hint: 'C’est fait', icon: 'checkmark', done: true },
+      {
+        key: 'account',
+        label: 'Ajoute ton compte',
+        hint: 'Chèque, épargne ou carte',
+        icon: 'wallet-outline',
+        done: accounts.length > 0,
+        onPress: () => router.navigate('/accounts'),
+      },
+      {
+        key: 'budget',
+        label: 'Crée ton budget',
+        hint: 'Une limite par catégorie',
+        icon: 'pie-chart-outline',
+        done: budgetCategories.some((category) => category.limit > 0),
+        onPress: () => router.navigate('/budgets'),
+      },
+      {
+        key: 'bill',
+        label: 'Ajoute une facture récurrente',
+        hint: 'Loyer, cellulaire, abonnement…',
+        icon: 'calendar-outline',
+        done: recurringPayments.length > 0,
+        onPress: () => router.navigate('/goals'),
+      },
+      {
+        key: 'goal',
+        label: 'Choisis ton premier objectif',
+        hint: 'Fonds d’urgence, voyage…',
+        icon: 'flag-outline',
+        done: goals.length > 0,
+        onPress: () => openNewGoalForm(),
+      },
+      {
+        key: 'expense',
+        label: 'Note ta première dépense',
+        hint: 'Quelques secondes',
+        icon: 'add',
+        done: trendTransactions.length > 0,
+        onPress: () => router.push({ pathname: '/add-transaction', params: { type: 'expense' } }),
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [accounts.length, budgetCategories, goals.length, recurringPayments.length, router, trendTransactions.length],
+  );
+
   const openNewGoalForm = useCallback(() => {
     setGoalFormFeedback(null);
     setGoalForm(createNewGoalForm());
@@ -387,7 +443,6 @@ export function ProtoHomeHub() {
   }, [closeGoalForm, goalForm, isLight, load]);
 
   // Accueil is encouraging, not alarming: dips are shown in neutral grey, never red.
-  const trendColor = (netWorthPct ?? 0) >= 0 ? colors.accentGreen : colors.textMuted;
   const budgetRatio = budget.limit > 0 ? budget.spent / budget.limit : 0;
   const budgetPct = Math.round(budgetRatio * 100);
   const budgetColor = budgetPct <= 102 ? colors.accentGreen : '#F59E0B';
@@ -402,6 +457,7 @@ export function ProtoHomeHub() {
     <PageTransition>
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
         <ScrollView
+          ref={pageScrollRef}
           style={styles.screen}
           contentContainerStyle={{
             paddingBottom: insets.bottom + FLOATING_NAV_CONTENT_PADDING + spacing.lg,
@@ -416,6 +472,7 @@ export function ProtoHomeHub() {
             topInset={insets.top}
             title="Accueil"
             subtitle={name ? `${greeting}, ${name}` : greeting}
+            subtitleLarge
             trailing={
               <>
                 <View>
@@ -449,28 +506,23 @@ export function ProtoHomeHub() {
           {hasLoaded ? (
             <>
             <Reveal index={0} style={styles.section}>
-              {/* Same card + title type as the Copilote widget below it. */}
-              <SummaryCard
-                labelVariant="title"
-                centerStats
+              {/* Same card, type and hierarchy as the Comptes « Valeur nette » card. */}
+              <NetWorthOverview
                 label="Patrimoine net"
                 amount={signedMoney(totalNetWorth)}
-                amountValue={totalNetWorth}
-                formatAmount={signedMoney}
-                badge={
-                  netWorthPct != null
-                    ? { label: `${formatSignedPct(netWorthPct)} · 30 j`, color: trendColor }
-                    : undefined
-                }
+                trend={netWorthPct != null ? `${formatSignedPct(netWorthPct)} · 30 j` : null}
+                trendUp={(netWorthPct ?? 0) >= 0}
+                series={netWorthSeries}
                 stats={[
                   {
                     label: 'Revenus',
                     value: `${monthlyIncome > 0 ? '+' : ''}${formatDisplayMoneyAbsolute(monthlyIncome)}`,
-                    color: monthlyIncome > 0 ? colors.accentGreen : undefined,
+                    dot: colors.accentGreen,
                   },
                   {
                     label: 'Dépenses',
                     value: `${monthlyExpenses > 0 ? '−' : ''}${formatDisplayMoneyAbsolute(monthlyExpenses)}`,
+                    dot: BUDGET_NEAR,
                   },
                   {
                     label: 'Épargne',
@@ -478,22 +530,20 @@ export function ProtoHomeHub() {
                       savingsRate == null
                         ? '—'
                         : `${savingsRate < 0 ? '−' : ''}${formatNumberDisplay(Math.abs(savingsRate))} %`,
-                    color:
-                      savingsRate == null
-                        ? colors.textMuted
-                        : savingsRate >= 0
-                          ? colors.accentGreen
-                          : colors.danger,
+                    dot: '#3B82F6',
+                    valueColor: savingsRate == null ? colors.textMuted : undefined,
                   },
                 ]}
                 onPress={() => router.navigate('/accounts')}
                 accessibilityLabel="Patrimoine net, ouvrir le portefeuille"
-              >
-                {netWorthSeries.length > 1 ? (
-                  <AreaSparkline data={netWorthSeries} color={trendColor} height={52} />
-                ) : null}
-              </SummaryCard>
+              />
             </Reveal>
+
+            {freshLoaded && setupSteps.some((step) => !step.done) ? (
+              <Reveal index={1} style={styles.section}>
+                <SetupProgressCard steps={setupSteps} />
+              </Reveal>
+            ) : null}
 
             <Reveal index={1} style={styles.section}>
               <CopilotWidget gentle />
@@ -588,19 +638,21 @@ export function ProtoHomeHub() {
                   onPress={() => go({ pathname: '/goal-detail', params: { goalId: homeGoals[0]!.goalId } })}
                 />
               ) : (
-                <View style={styles.goalGrid}>
-                  {homeGoals.map((goal) => (
-                    <View key={goal.goalId} style={styles.goalCell}>
-                      <GoalTile
-                        name={goal.name}
-                        icon={<UserPickedIconWell icon={goal.icon} size={32} />}
-                        saved={goal.currentAmount}
-                        target={goal.targetAmount}
-                        onPress={() => go({ pathname: '/goal-detail', params: { goalId: goal.goalId } })}
-                      />
-                    </View>
+                // Inset grouped list, like Portefeuille.
+                <ListCard>
+                  {homeGoals.map((goal, index) => (
+                    <GoalWideCard
+                      key={goal.goalId}
+                      grouped
+                      isLast={index === homeGoals.length - 1}
+                      name={goal.name}
+                      icon={<UserPickedIconWell icon={goal.icon} size={32} />}
+                      saved={goal.currentAmount}
+                      target={goal.targetAmount}
+                      onPress={() => go({ pathname: '/goal-detail', params: { goalId: goal.goalId } })}
+                    />
                   ))}
-                </View>
+                </ListCard>
               )}
             </Reveal>
             </>

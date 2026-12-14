@@ -4,6 +4,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import type { GhostTokens } from '@/constants/ghostUi';
 import {
   interNumericExtraBoldText,
+  jakartaSemiboldText,
   radius,
   spacing,
   typography,
@@ -30,6 +31,9 @@ type DatePickerFieldProps = {
 const DAY_LABELS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const CALENDAR_WEEKS = 6;
 const CALENDAR_CELLS = CALENDAR_WEEKS * 7;
+const GRID_GAP = 4;
+const MAX_ROW_HEIGHT = 44;
+const YEAR_COLUMNS = 4;
 const NAV_BACKDROP_GUARD_MS = 350;
 const YEAR_RANGE_OFFSET = 50;
 
@@ -121,10 +125,11 @@ export function MinimalDatePicker({ visible, value, allowClear, onCancel, onConf
   const yearScrollRef = useRef<ScrollView>(null);
 
   const yearOptions = useMemo(() => getYearOptions(), []);
-  const calendarBodyHeight = useMemo(
-    () => CALENDAR_WEEKS * 44 + (CALENDAR_WEEKS - 1) * spacing.xs,
-    [],
-  );
+  const [bodyWidth, setBodyWidth] = useState(0);
+  const dayCellWidth = Math.max(0, Math.floor((bodyWidth - 6 * GRID_GAP) / 7));
+  const rowHeight = Math.min(dayCellWidth, MAX_ROW_HEIGHT) || MAX_ROW_HEIGHT;
+  const yearCellWidth = Math.max(0, Math.floor((bodyWidth - (YEAR_COLUMNS - 1) * GRID_GAP) / YEAR_COLUMNS));
+  const calendarBodyHeight = CALENDAR_WEEKS * rowHeight + (CALENDAR_WEEKS - 1) * GRID_GAP;
 
   useEffect(() => {
     if (!visible) return;
@@ -141,9 +146,9 @@ export function MinimalDatePicker({ visible, value, allowClear, onCancel, onConf
     const selectedIndex = yearOptions.indexOf(selectedYear);
     if (selectedIndex < 0) return;
 
-    const row = Math.floor(selectedIndex / 4);
-    const rowHeight = 44 + spacing.xs;
-    const offset = Math.max(0, row * rowHeight - calendarBodyHeight / 2 + rowHeight / 2);
+    const row = Math.floor(selectedIndex / YEAR_COLUMNS);
+    const yearRowHeight = MAX_ROW_HEIGHT + GRID_GAP;
+    const offset = Math.max(0, row * yearRowHeight - calendarBodyHeight / 2 + yearRowHeight / 2);
 
     const frame = requestAnimationFrame(() => {
       yearScrollRef.current?.scrollTo({ y: offset, animated: false });
@@ -209,28 +214,32 @@ export function MinimalDatePicker({ visible, value, allowClear, onCancel, onConf
               <Pressable
                 onPress={goToPreviousMonth}
                 hitSlop={{ top: 14, bottom: 14, right: 12, left: 0 }}
-                style={({ pressed }) => [styles.monthButton, pressed && styles.pressed]}
+                style={({ pressed }) => pressed && styles.pressed}
                 accessibilityRole="button"
                 accessibilityLabel="Mois précédent"
               >
-                <AppIcon family="ionicons" name="chevron-back" size={20} color={ghost.mutedSoft} />
+                <View style={styles.monthButton}>
+                  <AppIcon family="ionicons" name="chevron-back" size={20} color={ghost.mutedSoft} />
+                </View>
               </Pressable>
             ) : (
               <Pressable
                 onPress={closeYearPicker}
                 hitSlop={{ top: 14, bottom: 14, right: 12, left: 0 }}
-                style={({ pressed }) => [styles.monthButton, pressed && styles.pressed]}
+                style={({ pressed }) => pressed && styles.pressed}
                 accessibilityRole="button"
                 accessibilityLabel="Retour au calendrier"
               >
-                <AppIcon family="ionicons" name="chevron-back" size={20} color={ghost.mutedSoft} />
+                <View style={styles.monthButton}>
+                  <AppIcon family="ionicons" name="chevron-back" size={20} color={ghost.mutedSoft} />
+                </View>
               </Pressable>
             )}
             {viewMode === 'month' ? (
               <Pressable
                 onPress={openYearPicker}
                 hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
-                style={({ pressed }) => [styles.monthTitleButton, pressed && styles.pressed]}
+                style={styles.monthTitleButton}
                 accessibilityRole="button"
                 accessibilityLabel={`Choisir l'année, ${visibleYear}`}
               >
@@ -245,87 +254,108 @@ export function MinimalDatePicker({ visible, value, allowClear, onCancel, onConf
               <Pressable
                 onPress={goToNextMonth}
                 hitSlop={{ top: 14, bottom: 14, left: 12, right: 0 }}
-                style={({ pressed }) => [styles.monthButton, pressed && styles.pressed]}
+                style={({ pressed }) => pressed && styles.pressed}
                 accessibilityRole="button"
                 accessibilityLabel="Mois suivant"
               >
-                <AppIcon family="ionicons" name="chevron-forward" size={20} color={ghost.mutedSoft} />
+                <View style={styles.monthButton}>
+                  <AppIcon family="ionicons" name="chevron-forward" size={20} color={ghost.mutedSoft} />
+                </View>
               </Pressable>
             ) : (
               <View style={styles.monthButtonSpacer} />
             )}
           </View>
 
-          {viewMode === 'month' ? (
-            <>
-              <View style={styles.weekRow}>
-                {DAY_LABELS.map((day, index) => (
-                  <Text key={`${day}-${index}`} style={styles.weekLabel}>
-                    {day}
-                  </Text>
-                ))}
-              </View>
+          <View onLayout={(event) => setBodyWidth(Math.floor(event.nativeEvent.layout.width))}>
+            {viewMode === 'month' ? (
+              <>
+                <View style={styles.weekRow}>
+                  {DAY_LABELS.map((day, index) => (
+                    <Text key={`${day}-${index}`} style={[styles.weekLabel, { width: dayCellWidth }]}>
+                      {day}
+                    </Text>
+                  ))}
+                </View>
 
-              <View style={[styles.dayGrid, { minHeight: calendarBodyHeight }]}>
-                {days.map((day, index) => {
-                  if (!day) return <View key={`empty-${index}`} style={styles.dayCell} />;
+                <View style={[styles.dayGrid, { height: calendarBodyHeight }]}>
+                  {Array.from({ length: CALENDAR_WEEKS }, (_, week) => (
+                    <View key={week} style={styles.dayRow}>
+                      {days.slice(week * 7, week * 7 + 7).map((day, index) => {
+                        if (!day) {
+                          return <View key={`empty-${index}`} style={{ width: dayCellWidth, height: rowHeight }} />;
+                        }
 
-                  const iso = formatIsoDate(day);
-                  const selected = iso === selectedIso;
-                  const today = iso === formatIsoDate(startOfToday());
+                        const iso = formatIsoDate(day);
+                        const selected = iso === selectedIso;
+                        const today = iso === formatIsoDate(startOfToday());
+
+                        return (
+                          <Pressable
+                            key={iso}
+                            accessibilityRole="button"
+                            accessibilityLabel={day.toLocaleDateString('fr-CA', { day: 'numeric', month: 'long' })}
+                            accessibilityState={{ selected }}
+                            onPress={() => {
+                              tapHaptic();
+                              setSelectedDate(day);
+                            }}
+                            style={({ pressed }) => pressed && styles.pressed}
+                          >
+                            <View
+                              style={[
+                                styles.dayCell,
+                                { width: dayCellWidth, height: rowHeight },
+                                today && styles.todayCell,
+                                selected && styles.selectedDayCell,
+                              ]}
+                            >
+                              <Text style={[styles.dayText, selected && styles.selectedDayText]}>{day.getDate()}</Text>
+                            </View>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+              </>
+            ) : (
+              <ScrollView
+                ref={yearScrollRef}
+                style={[styles.yearScroll, { height: calendarBodyHeight }]}
+                contentContainerStyle={styles.yearGrid}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+              >
+                {yearOptions.map((year) => {
+                  const selected = year === visibleYear;
+                  const current = year === startOfToday().getFullYear();
 
                   return (
                     <Pressable
-                      key={iso}
-                      onPress={() => {
-                        tapHaptic();
-                        setSelectedDate(day);
-                      }}
-                      style={({ pressed }) => [
-                        styles.dayCell,
-                        today && styles.todayCell,
-                        selected && styles.selectedDayCell,
-                        pressed && styles.pressed,
-                      ]}
+                      key={year}
+                      onPress={() => selectYear(year)}
+                      style={({ pressed }) => pressed && styles.pressed}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Année ${year}`}
+                      accessibilityState={{ selected }}
                     >
-                      <Text style={[styles.dayText, selected && styles.selectedDayText]}>{day.getDate()}</Text>
+                      <View
+                        style={[
+                          styles.yearCell,
+                          { width: yearCellWidth },
+                          current && styles.todayCell,
+                          selected && styles.selectedDayCell,
+                        ]}
+                      >
+                        <Text style={[styles.yearText, selected && styles.selectedDayText]}>{year}</Text>
+                      </View>
                     </Pressable>
                   );
                 })}
-              </View>
-            </>
-          ) : (
-            <ScrollView
-              ref={yearScrollRef}
-              style={[styles.yearScroll, { height: calendarBodyHeight }]}
-              contentContainerStyle={styles.yearGrid}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
-              {yearOptions.map((year) => {
-                const selected = year === visibleYear;
-                const current = year === startOfToday().getFullYear();
-
-                return (
-                  <Pressable
-                    key={year}
-                    onPress={() => selectYear(year)}
-                    style={({ pressed }) => [
-                      styles.yearCell,
-                      current && styles.todayCell,
-                      selected && styles.selectedDayCell,
-                      pressed && styles.pressed,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Année ${year}`}
-                    accessibilityState={{ selected }}
-                  >
-                    <Text style={[styles.yearText, selected && styles.selectedDayText]}>{year}</Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          )}
+              </ScrollView>
+            )}
+          </View>
 
           <View style={styles.actions}>
             {allowClear ? (
@@ -334,25 +364,31 @@ export function MinimalDatePicker({ visible, value, allowClear, onCancel, onConf
                   tapHaptic();
                   onConfirm('');
                 }}
-                style={({ pressed }) => [styles.ghostAction, pressed && styles.pressed]}
+                style={({ pressed }) => pressed && styles.pressed}
               >
-                <Text style={styles.ghostActionText}>Effacer</Text>
+                <View style={styles.ghostAction}>
+                  <Text style={styles.ghostActionText} numberOfLines={1}>Effacer</Text>
+                </View>
               </Pressable>
             ) : (
               <View style={styles.actionSpacer} />
             )}
             <View style={styles.rightActions}>
-              <Pressable onPress={onCancel} style={({ pressed }) => [styles.ghostAction, pressed && styles.pressed]}>
-                <Text style={styles.ghostActionText}>Annuler</Text>
+              <Pressable onPress={onCancel} style={({ pressed }) => pressed && styles.pressed}>
+                <View style={styles.ghostAction}>
+                  <Text style={styles.ghostActionText} numberOfLines={1}>Annuler</Text>
+                </View>
               </Pressable>
               <Pressable
                 onPress={() => {
                   tapHaptic();
                   onConfirm(formatIsoDate(selectedDate));
                 }}
-                style={({ pressed }) => [styles.doneAction, pressed && styles.pressed]}
+                style={({ pressed }) => pressed && styles.pressed}
               >
-                <Text style={styles.doneActionText}>Terminer</Text>
+                <View style={styles.doneAction}>
+                  <Text style={styles.doneActionText} numberOfLines={1}>Terminer</Text>
+                </View>
               </Pressable>
             </View>
           </View>
@@ -436,7 +472,6 @@ function getYearOptions() {
 
 function createStyles(colors: AppColors, ghost: GhostTokens, isLight: boolean) {
   const controlFill = isLight ? colors.modalAction : 'rgba(255,255,255,0.06)';
-  const todayFill = isLight ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.04)';
   return StyleSheet.create({
     field: { flex: 1, gap: spacing.sm },
     label: {
@@ -526,27 +561,30 @@ function createStyles(colors: AppColors, ghost: GhostTokens, isLight: boolean) {
       paddingHorizontal: spacing.sm,
     },
     monthTitle: {
+      ...jakartaSemiboldText,
       color: ghost.text,
-      fontSize: typography.dashboardGreeting,
-      fontWeight: '800',
+      fontSize: 16,
+      lineHeight: 22,
       textAlign: 'center',
-      letterSpacing: -0.2,
     },
     weekRow: {
       flexDirection: 'row',
-      gap: spacing.xs,
+      justifyContent: 'space-between',
+      marginBottom: GRID_GAP,
     },
     weekLabel: {
-      flex: 1,
+      ...jakartaMediumText,
       color: ghost.muted,
-      fontSize: typography.micro,
-      fontWeight: '800',
+      fontSize: 12,
+      lineHeight: 18,
       textAlign: 'center',
     },
     dayGrid: {
+      gap: GRID_GAP,
+    },
+    dayRow: {
       flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.xs,
+      justifyContent: 'space-between',
     },
     yearScroll: {
       borderRadius: radius.md,
@@ -554,12 +592,11 @@ function createStyles(colors: AppColors, ghost: GhostTokens, isLight: boolean) {
     yearGrid: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: spacing.xs,
-      paddingBottom: spacing.xs,
+      gap: GRID_GAP,
+      paddingBottom: GRID_GAP,
     },
     yearCell: {
-      width: `${(100 - 3 * 1.25) / 4}%`,
-      minHeight: 44,
+      height: MAX_ROW_HEIGHT,
       borderRadius: radius.md,
       alignItems: 'center',
       justifyContent: 'center',
@@ -567,14 +604,13 @@ function createStyles(colors: AppColors, ghost: GhostTokens, isLight: boolean) {
       borderColor: 'transparent',
     },
     yearText: {
+      ...jakartaSemiboldText,
       color: ghost.text,
-      ...interNumericExtraBoldText,
-      fontSize: typography.caption,
+      fontSize: 14,
+      lineHeight: 20,
       fontVariant: ['tabular-nums'],
     },
     dayCell: {
-      width: `${(100 - 6 * 1.25) / 7}%`,
-      aspectRatio: 1,
       borderRadius: radius.md,
       alignItems: 'center',
       justifyContent: 'center',
@@ -582,17 +618,18 @@ function createStyles(colors: AppColors, ghost: GhostTokens, isLight: boolean) {
       borderColor: 'transparent',
     },
     todayCell: {
-      borderColor: ghost.hairline,
-      backgroundColor: todayFill,
+      borderColor: ghost.mutedSoft,
+      borderWidth: 1,
     },
     selectedDayCell: {
       borderColor: ghost.text,
       backgroundColor: ghost.text,
     },
     dayText: {
+      ...jakartaSemiboldText,
       color: ghost.text,
-      ...interNumericExtraBoldText,
-      fontSize: typography.caption,
+      fontSize: 14,
+      lineHeight: 20,
       fontVariant: ['tabular-nums'],
     },
     selectedDayText: { color: ghost.void },
@@ -610,29 +647,31 @@ function createStyles(colors: AppColors, ghost: GhostTokens, isLight: boolean) {
     },
     ghostAction: {
       minHeight: 42,
-      borderRadius: radius.md,
+      borderRadius: radius.pill,
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: spacing.md,
       backgroundColor: controlFill,
     },
     ghostActionText: {
+      ...jakartaSemiboldText,
       color: ghost.mutedSoft,
-      fontSize: typography.caption,
-      fontWeight: '800',
+      fontSize: 14,
+      lineHeight: 20,
     },
     doneAction: {
       minHeight: 42,
-      borderRadius: radius.md,
+      borderRadius: radius.pill,
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: spacing.md,
       backgroundColor: ghost.text,
     },
     doneActionText: {
+      ...jakartaSemiboldText,
       color: ghost.void,
-      fontSize: typography.caption,
-      fontWeight: '900',
+      fontSize: 14,
+      lineHeight: 20,
     },
   });
 }

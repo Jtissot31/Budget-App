@@ -76,11 +76,13 @@ type PageHeaderProps = {
   topInset: number;
   /** Small muted line under the title (e.g. « Octobre 2026 »). */
   subtitle?: string;
+  /** Bigger subtitle, for a greeting rather than a date. */
+  subtitleLarge?: boolean;
   trailing?: ReactNode;
 };
 
 /** Same metrics as `TransactionsViewHeader`. Parent owns horizontal padding. */
-export function PageHeader({ title, topInset, subtitle, trailing }: PageHeaderProps) {
+export function PageHeader({ title, topInset, subtitle, subtitleLarge = false, trailing }: PageHeaderProps) {
   const { colors } = useAppTheme();
   return (
     <View style={{ paddingTop: topInset + SCREEN_TOP_GUTTER }}>
@@ -97,9 +99,9 @@ export function PageHeader({ title, topInset, subtitle, trailing }: PageHeaderPr
           </FitText>
           {subtitle ? (
             <FitText
-              style={[styles.pageSubtitle, { color: colors.textMuted }]}
-              fontSize={13}
-              lineHeight={17}
+              style={[styles.pageSubtitle, subtitleLarge && jakartaSemiboldText, { color: subtitleLarge ? colors.textSecondary : colors.textMuted }]}
+              fontSize={subtitleLarge ? 17 : 13}
+              lineHeight={subtitleLarge ? 22 : 17}
               minScale={0.85}
             >
               {subtitle}
@@ -186,6 +188,12 @@ type ListRowProps = {
   isLast?: boolean;
   onPress?: () => void;
   accessibilityLabel?: string;
+  /** Slightly larger title and subtitle (Wallet accounts, to match the cards around them). */
+  large?: boolean;
+  /** Value on the title line instead of centred on the row. */
+  valueOnTitleLine?: boolean;
+  /** Small muted subtitle above the title instead of below (Wallet: « Chèque ··4521 » over « Desjardins »). */
+  subtitleAbove?: boolean;
 };
 
 export function ListRow({
@@ -205,45 +213,62 @@ export function ListRow({
   isLast = false,
   onPress,
   accessibilityLabel,
+  large = false,
+  valueOnTitleLine = false,
+  subtitleAbove = false,
 }: ListRowProps) {
   const { colors } = useAppTheme();
+
+  // Plain Text, wrapped to two lines: a shrinking FitText made long rows read smaller than their neighbours.
+  const subtitleText = subtitle ? (
+    <Text
+      style={[
+        styles.rowSubtitle,
+        subtitleAbove && styles.rowSubtitleAbove,
+        jakartaMediumText,
+        { color: subtitleColor ?? colors.textMuted, fontSize: large ? 13 : 12.5, lineHeight: large ? 17 : 16 },
+      ]}
+      numberOfLines={2}
+    >
+      {subtitle}
+    </Text>
+  ) : null;
 
   const body = (
     <>
       <View style={styles.row}>
         {leading ? <View style={styles.leading}>{leading}</View> : null}
         <View style={styles.copy}>
-          <FitText
-            style={[styles.rowTitle, jakartaSemiboldText, { color: colors.text }]}
-            fontSize={15}
-            lineHeight={20}
-            minScale={0.82}
+          {subtitle && subtitleAbove ? subtitleText : null}
+          <Text
+            style={[
+              styles.rowTitle,
+              jakartaSemiboldText,
+              { color: colors.text, fontSize: large ? 16 : 15, lineHeight: large ? 21 : 20 },
+            ]}
+            numberOfLines={2}
           >
             {title}
-          </FitText>
-          {subtitle ? (
-            <FitText
-              style={[styles.rowSubtitle, jakartaMediumText, { color: subtitleColor ?? colors.textMuted }]}
-              fontSize={12.5}
-              lineHeight={16}
-              minScale={0.72}
-            >
-              {subtitle}
-            </FitText>
-          ) : null}
+          </Text>
+          {subtitle && !subtitleAbove ? subtitleText : null}
         </View>
         {trailing ?? (
           value != null || valueSub != null ? (
-            <View style={styles.valueCol}>
+            <View style={[styles.valueCol, valueOnTitleLine && (subtitleAbove ? styles.valueColBottom : styles.valueColTop)]}>
               {value != null ? (
                 <FitText
                   align="right"
                   minScale={0.8}
                   style={[
-                    compactValue
-                      ? [jakartaSemiboldText, { fontSize: 15, lineHeight: 20 }]
-                      : transactionRowAmountTypography({ fontSize: 16.5, lineHeight: 22 }),
-                    { color: valueColor ?? colors.text, letterSpacing: -0.3 },
+                    large
+                      ? // Same money face as the cards around (Wallet).
+                        [moneyAmountTypography({ tier: 'row', fontSize: 17, lineHeight: 22 }), { color: valueColor ?? colors.text }]
+                      : [
+                          compactValue
+                            ? [jakartaSemiboldText, { fontSize: 15, lineHeight: 20 }]
+                            : transactionRowAmountTypography({ fontSize: 16.5, lineHeight: 22 }),
+                          { color: valueColor ?? colors.text, letterSpacing: -0.3 },
+                        ],
                   ]}
                 >
                   {value}
@@ -337,7 +362,7 @@ export function EmptyRow({ label, actionLabel, onAction }: { label: string; acti
 
 /* ───────────────────────── SummaryCard ───────────────────────── */
 
-export type SummaryStat = { label: string; value: string; color?: string };
+export type SummaryStat = { label: string; value: string; color?: string; dot?: string };
 
 type SummaryCardProps = {
   label: string;
@@ -368,6 +393,10 @@ type SummaryCardProps = {
   centerStats?: boolean;
   /** Drop the label + amount line when the page already shows that number above the card. */
   hideHero?: boolean;
+  /** Type only, same as the Comptes « Valeur nette » card: caps eyebrow, 23 amount, money-face figures. */
+  walletType?: boolean;
+  /** Page hero (top of a tab): no card, 34 px amount — same as the Accueil / Portefeuille hero. */
+  hero?: boolean;
 };
 
 function SummaryAmount({
@@ -375,22 +404,32 @@ function SummaryAmount({
   amountValue,
   formatAmount,
   color,
+  walletType = false,
+  hero = false,
 }: {
   amount: string;
   amountValue?: number;
   formatAmount?: (value: number) => string;
   color: string;
+  walletType?: boolean;
+  hero?: boolean;
 }) {
   const animated = useCountUp(amountValue ?? 0);
   const text = amountValue != null && formatAmount ? formatAmount(animated) : amount;
+  const size = hero ? 34 : walletType ? 23 : 28;
   return (
     <FitText
-      style={[moneyAmountTypography({ tier: 'stat', fontSize: 28 }), { color, letterSpacing: -0.8 }]}
-      fontSize={28}
-      lineHeight={34}
+      style={[
+        moneyAmountTypography({ tier: 'stat', fontSize: size }),
+        { color },
+        !walletType && !hero && { letterSpacing: -0.8 },
+      ]}
+      fontSize={size}
+      lineHeight={Math.round(size * 1.24)}
       minScale={0.55}
       responsive
       accessibilityLabel={amount}
+      measureText={amount}
     >
       {text}
     </FitText>
@@ -421,9 +460,11 @@ export function SummaryCard({
   labelVariant = 'caption',
   centerStats = false,
   hideHero = false,
+  walletType = false,
+  hero = false,
 }: SummaryCardProps) {
   const { colors } = useAppTheme();
-  const Shell = bare ? BareShell : ProtoGlassCard;
+  const Shell = bare || hero ? BareShell : ProtoGlassCard;
   const card = (
     <Shell padding={16} style={[styles.summaryCard, style]}>
       {hideHero ? null : (
@@ -432,9 +473,11 @@ export function SummaryCard({
           <View style={styles.summaryLabelRow}>
             <FitText
               style={
-                labelVariant === 'title'
-                  ? [styles.summaryTitle, jakartaSemiboldText, { color: colors.text }]
-                  : [styles.summaryLabel, { color: colors.textMuted }]
+                walletType
+                  ? [styles.summaryEyebrow, { color: colors.textMuted }]
+                  : labelVariant === 'title'
+                    ? [styles.summaryTitle, jakartaSemiboldText, { color: colors.text }]
+                    : [styles.summaryLabel, { color: colors.textMuted }]
               }
             >
               {label}
@@ -450,6 +493,8 @@ export function SummaryCard({
             amountValue={amountValue}
             formatAmount={formatAmount}
             color={amountColor ?? colors.text}
+            walletType={walletType}
+            hero={hero}
           />
           {badge && aside ? (
             <Text style={[styles.summaryBadge, { color: badge.color }]}>
@@ -476,15 +521,28 @@ export function SummaryCard({
                 },
               ]}
             >
-              <FitText align={centerStats ? 'center' : undefined} style={[styles.statLabel, { color: colors.textMuted }]}>
-                {stat.label}
-              </FitText>
+              {stat.dot ? (
+                <View style={[styles.statLabelRow, centerStats && styles.statLabelRowCentered]}>
+                  <View style={[styles.statDot, { backgroundColor: stat.dot }]} />
+                  <Text style={[styles.statLabel, walletType && styles.statLabelWallet, { color: colors.textMuted }]} numberOfLines={1}>
+                    {stat.label}
+                  </Text>
+                </View>
+              ) : (
+                <FitText align={centerStats ? 'center' : undefined} style={[styles.statLabel, walletType && styles.statLabelWallet, { color: colors.textMuted }]}>
+                  {stat.label}
+                </FitText>
+              )}
               <FitText
                 align={centerStats ? 'center' : undefined}
-                style={[
-                  transactionRowAmountTypography({ fontSize: 16, lineHeight: 21 }),
-                  { color: stat.color ?? colors.text, letterSpacing: -0.3 },
-                ]}
+                style={
+                  walletType
+                    ? [moneyAmountTypography({ tier: 'row', fontSize: 16 }), { color: stat.color ?? colors.text }]
+                    : [
+                        transactionRowAmountTypography({ fontSize: 16, lineHeight: 21 }),
+                        { color: stat.color ?? colors.text, letterSpacing: -0.3 },
+                      ]
+                }
                 fontSize={16}
                 lineHeight={21}
                 minScale={0.6}
@@ -565,7 +623,11 @@ const styles = StyleSheet.create({
   copy: { flex: 1, minWidth: 0, justifyContent: 'center', marginRight: ROW_GAP },
   rowTitle: { letterSpacing: -0.2 },
   rowSubtitle: { fontSize: 12.5, lineHeight: 16, marginTop: 2 },
+  rowSubtitleAbove: { marginTop: 0, marginBottom: 2 },
   valueCol: { alignItems: 'flex-end', flexShrink: 1, minWidth: 0, maxWidth: '50%' },
+  // The copy is taller than the logo, so the row top is the title line.
+  valueColTop: { alignSelf: 'flex-start' },
+  valueColBottom: { alignSelf: 'flex-end' },
   chevron: { marginLeft: spacing.xs },
   progress: { marginRight: ROW_PAD_H, marginTop: -4, marginBottom: 12 },
   emptyRow: {
@@ -581,6 +643,7 @@ const styles = StyleSheet.create({
   summaryHero: { flex: 1, minWidth: 0, gap: 4 },
   summaryLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   summaryLabel: { ...typographyKit.metaMedium, fontSize: 12, letterSpacing: -0.1, flexShrink: 1 },
+  summaryEyebrow: { ...typographyKit.eyebrow, fontSize: 11, letterSpacing: 0.6, marginBottom: 2, flexShrink: 1 },
   summaryBadge: { ...typographyKit.metaSemibold, fontSize: 12.5, lineHeight: 16, flexShrink: 0 },
   summaryFooter: { ...typographyKit.metaMedium, fontSize: 11.5, letterSpacing: -0.1 },
   statRow: {
@@ -592,5 +655,9 @@ const styles = StyleSheet.create({
   statCellCentered: { alignItems: 'center' },
   summaryTitle: { fontSize: 15, lineHeight: 20, letterSpacing: -0.2, flexShrink: 1 },
   statLabel: { ...typographyKit.metaMedium, fontSize: 11, lineHeight: 14 },
+  statLabelWallet: { ...jakartaMediumText, fontSize: 12, lineHeight: 16 },
+  statLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
+  statLabelRowCentered: { alignSelf: 'center' },
+  statDot: { width: 6, height: 6, borderRadius: 3 },
   pressed: { opacity: 0.78 },
 });

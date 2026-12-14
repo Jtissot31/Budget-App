@@ -1,4 +1,5 @@
 import { type Dispatch, type SetStateAction, useMemo } from 'react';
+import { PillButton } from '@/components/kit';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { AppIcon } from '@/components/icons/AppIcon';
 import {
@@ -410,6 +411,22 @@ export function SavingsGoalFormModal({
                         {formatSuggestedAmount(suggestedAtFrequency ?? suggestedWeekly)} ${' '}
                         {savingsGoalContributionFrequencyLabel(contributionFrequency).toLowerCase()}
                       </Text>
+                    ) : null}
+                    {/* Smart default: one tap fills the amount that reaches the target date. */}
+                    {suggestedWeekly != null && !(form?.weeklyContribution.trim()) ? (
+                      <View style={styles.suggestionRow}>
+                        <PillButton
+                          label={`Utiliser ${formatSuggestedAmount(suggestedAtFrequency ?? suggestedWeekly)} $`}
+                          icon="sparkles-outline"
+                          onPress={() =>
+                            setForm((cur) =>
+                              cur
+                                ? { ...cur, weeklyContribution: formatSuggestedAmount(suggestedAtFrequency ?? suggestedWeekly) }
+                                : cur,
+                            )
+                          }
+                        />
+                      </View>
                     ) : null}
                     {isWeeklyBelowSuggestion && suggestedWeekly != null ? (
                       <View style={[styles.weeklyWarning, themed.warningCard]}>
@@ -864,6 +881,7 @@ function formatPercent(value: number) {
 }
 
 const styles = StyleSheet.create({
+  suggestionRow: { flexDirection: 'row', marginTop: 8 },
   screen: { flex: 1, backgroundColor: colors.background },
   topBar: {
     flexDirection: 'row',

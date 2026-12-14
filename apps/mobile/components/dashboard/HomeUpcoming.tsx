@@ -4,12 +4,12 @@
  * - SpendingSnapshot : où va l'argent ce mois (top catégories).
  * - GoalsOverview : progression globale de l'épargne au-dessus de la grille d'objectifs.
  */
-import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { PayIcon } from '@/components/agenda/ProtoAgendaScreen';
 import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
 import { AppIcon } from '@/components/icons/AppIcon';
-import { AnimatedBar, FitText, ListCard, PressScale, RingGauge, withAlpha } from '@/components/kit';
+import { AnimatedBar, AreaSparkline, FitText, ListCard, ListRow, PressScale, RingGauge, withAlpha } from '@/components/kit';
 import {
   jakartaMediumText,
   jakartaSemiboldText,
@@ -20,6 +20,7 @@ import {
 import type { BudgetCategoryUiModel } from '@/lib/budgetCategoryModel';
 import { formatDisplayMoneyAbsolute, formatDisplayMoneyAbsoluteExact } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
+import { BUDGET_NEAR } from '@/lib/budgetTone';
 import { useAppTheme } from '@/lib/themeContext';
 import type { AgendaBill } from '@/types';
 
@@ -45,7 +46,7 @@ function daysUntil(dateKey: string, now = new Date()): number {
 }
 
 function countdownLabel(days: number): string {
-  if (days === 0) return "Aujourd'hui";
+  if (days === 0) return 'Aujourd’hui';
   if (days === 1) return 'Demain';
   return `Dans ${days} j`;
 }
@@ -78,137 +79,86 @@ export function NextPayments({
   shortfallFor?: (row: UpcomingRow) => number;
 }) {
   const { colors } = useAppTheme();
-  const [rowWidth, setRowWidth] = useState(0);
   const [next, ...rest] = rows;
-  // A single remaining payment takes the whole row instead of leaving a hole beside it.
-  const halfWidth = rowWidth > 0 ? Math.floor((rowWidth - CARD_GAP) / 2) : CARD_WIDTH;
-  const cardWidth = rest.length === 1 && rowWidth > 0 ? rowWidth : halfWidth;
   if (!next) return null;
   const nextDays = daysUntil(next.dateKey);
   const nextShortfall = shortfallFor?.(next) ?? 0;
-  const accent = colors.text;
-  // Featured payment (and any other due the same day) gets a soft dark fill — no outline.
-  const featuredFill = colors.surfaceElevated;
+  const others = rest.slice(0, CAROUSEL_MAX);
 
+  // Inset grouped list: the next payment leads the card, the following ones are rows under it.
   return (
-    <View>
+    <ListCard>
       <PressScale
         accessibilityRole="button"
         accessibilityLabel={`Prochain paiement : ${next.bill.name}, ${formatDisplayMoneyAbsolute(next.bill.amount)}, ${countdownLabel(nextDays)}`}
+        scaleTo={0.98}
         onPress={() => open(() => onOpen(next))}
+        style={[styles.featured, others.length > 0 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.containerBorder }]}
       >
-        <ListCard padding={16} style={{ backgroundColor: featuredFill, borderColor: featuredFill }}>
-          <View style={styles.hero}>
-            <View style={styles.heroTop}>
-              <PayIcon bill={next.bill} />
-              <View style={styles.heroCopy}>
-                <FitText
-                  style={[styles.heroName, jakartaSemiboldText, { color: colors.text }]}
-                  fontSize={16}
-                  lineHeight={21}
-                  minScale={0.7}
-                >
-                  {next.bill.name}
-                </FitText>
-                <FitText style={[styles.sub, jakartaMediumText, { color: colors.textMuted }]}>
-                  {[weekdayLabel(next.dateKey), next.bill.account].filter(Boolean).join(' · ')}
-                </FitText>
-              </View>
-            </View>
-            <View style={styles.heroBottom}>
+        <View style={styles.hero}>
+          <View style={styles.heroTop}>
+            <PayIcon bill={next.bill} />
+            <View style={styles.heroCopy}>
               <FitText
-                style={[moneyAmountTypography({ tier: 'stat', fontSize: 28 }), styles.heroAmount, { color: colors.text }]}
-                fontSize={28}
-                lineHeight={34}
-                minScale={0.6}
+                style={[styles.heroName, jakartaSemiboldText, { color: colors.text }]}
+                fontSize={15}
+                lineHeight={20}
+                minScale={0.7}
               >
-                {`−${formatDisplayMoneyAbsolute(next.bill.amount)}`}
+                {next.bill.name}
               </FitText>
-              <View style={[styles.countdown, { backgroundColor: colors.background }]}>
-                <AppIcon family="ionicons" name="time-outline" size={14} color={accent} />
-                <Text style={[styles.countdownText, { color: accent }]}>
-                  {countdownLabel(nextDays)}
-                </Text>
-              </View>
+              <FitText style={[styles.sub, jakartaMediumText, { color: colors.textMuted }]}>
+                {[weekdayLabel(next.dateKey), next.bill.account].filter(Boolean).join(' · ')}
+              </FitText>
             </View>
-            {nextShortfall > 0 ? (
-              <View style={[styles.warning, { backgroundColor: withAlpha(AMBER, 0.12) }]}>
-                <AppIcon family="ionicons" name="alert-circle-outline" size={15} color={AMBER} />
-                <Text style={[styles.warningText, { color: AMBER }]} numberOfLines={1}>
-                  {`Solde insuffisant · il manque ${formatDisplayMoneyAbsolute(nextShortfall)}`}
-                </Text>
-              </View>
-            ) : null}
           </View>
-        </ListCard>
+          <View style={styles.heroBottom}>
+            <FitText
+              style={[moneyAmountTypography({ tier: 'stat', fontSize: 23 }), styles.heroAmount, { color: colors.text }]}
+              fontSize={23}
+              lineHeight={29}
+              minScale={0.6}
+            >
+              {`−${formatDisplayMoneyAbsolute(next.bill.amount)}`}
+            </FitText>
+            {/* Same pill as the Copilote status: dot + short label, amber when it is due within a day. */}
+            <View style={[styles.countdown, { backgroundColor: colors.surfaceElevated }]}>
+              <View style={[styles.countdownDot, { backgroundColor: nextDays <= 1 ? AMBER : colors.textMuted }]} />
+              <Text style={[styles.countdownText, { color: nextDays <= 1 ? AMBER : colors.textSecondary }]}>
+                {countdownLabel(nextDays)}
+              </Text>
+            </View>
+          </View>
+          {nextShortfall > 0 ? (
+            <View style={[styles.warning, { backgroundColor: withAlpha(AMBER, 0.12) }]}>
+              <AppIcon family="ionicons" name="alert-circle-outline" size={15} color={AMBER} />
+              <Text style={[styles.warningText, { color: AMBER }]} numberOfLines={1}>
+                {`Solde insuffisant · il manque ${formatDisplayMoneyAbsolute(nextShortfall)}`}
+              </Text>
+            </View>
+          ) : null}
+        </View>
       </PressScale>
-
-      {rest.length > 0 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.carousel}
-          contentContainerStyle={styles.carouselContent}
-          onLayout={(event) => setRowWidth(Math.floor(event.nativeEvent.layout.width))}
-          decelerationRate="fast"
-          snapToInterval={cardWidth + CARD_GAP}
-        >
-          {rest.slice(0, CAROUSEL_MAX).map(({ dateKey, bill }) => {
-            const days = daysUntil(dateKey);
-            const sameDay = dateKey === next.dateKey;
-            // Warn only for what's actually due soon: within 3 days of the featured payment.
-            const nearNext = days - nextDays <= WARN_WINDOW_DAYS;
-            const short = nearNext && (shortfallFor?.({ dateKey, bill }) ?? 0) > 0;
-            return (
-              <PressScale
-                key={`${bill.sourceId ?? bill.name}:${dateKey}`}
-                accessibilityRole="button"
-                accessibilityLabel={`${bill.name}, ${formatDisplayMoneyAbsolute(bill.amount)}, ${countdownLabel(days)}${short ? ', solde insuffisant' : ''}`}
-                scaleTo={0.95}
-                onPress={() => open(() => onOpen({ dateKey, bill }))}
-                style={[
-                  styles.card,
-                  {
-                    width: cardWidth,
-                    backgroundColor: sameDay ? featuredFill : colors.containerBackground,
-                    borderColor: sameDay ? featuredFill : colors.containerBorder,
-                  },
-                ]}
-              >
-                <View style={styles.cardTop}>
-                  <PayIcon bill={bill} />
-                  {/* Shortfall = a small warning glyph by the date, so every card keeps the same height. */}
-                  <View style={styles.cardWhenRow}>
-                    {short ? <AppIcon family="ionicons" name="warning" size={13} color={AMBER} /> : null}
-                    <Text
-                      style={[styles.cardWhen, { color: short ? AMBER : sameDay ? colors.text : colors.textMuted }]}
-                    >
-                      {countdownLabel(days)}
-                    </Text>
-                  </View>
-                </View>
-                <FitText
-                  style={[styles.cardName, jakartaSemiboldText, { color: colors.text }]}
-                  fontSize={13.5}
-                  lineHeight={18}
-                  minScale={0.75}
-                >
-                  {bill.name}
-                </FitText>
-                <FitText
-                  style={[moneyAmountTypography({ tier: 'stat', fontSize: 17 }), { color: colors.text }]}
-                  fontSize={17}
-                  lineHeight={22}
-                  minScale={0.6}
-                >
-                  {`−${formatDisplayMoneyAbsolute(bill.amount)}`}
-                </FitText>
-              </PressScale>
-            );
-          })}
-        </ScrollView>
-      ) : null}
-    </View>
+      {others.map(({ dateKey, bill }, index) => {
+        const days = daysUntil(dateKey);
+        // Warn only for what's actually due soon: within 3 days of the featured payment.
+        const short = days - nextDays <= WARN_WINDOW_DAYS && (shortfallFor?.({ dateKey, bill }) ?? 0) > 0;
+        return (
+          <ListRow
+            key={`${bill.sourceId ?? bill.name}:${dateKey}`}
+            leading={<PayIcon bill={bill} />}
+            title={bill.name}
+            subtitle={short ? `${countdownLabel(days)} · solde insuffisant` : countdownLabel(days)}
+            subtitleColor={short ? AMBER : undefined}
+            value={`−${formatDisplayMoneyAbsolute(bill.amount)}`}
+            compactValue
+            isLast={index === others.length - 1}
+            onPress={() => onOpen({ dateKey, bill })}
+            accessibilityLabel={`${bill.name}, ${formatDisplayMoneyAbsolute(bill.amount)}, ${countdownLabel(days)}${short ? ', solde insuffisant' : ''}`}
+          />
+        );
+      })}
+    </ListCard>
   );
 }
 
@@ -294,14 +244,24 @@ export function GoalWideCard({
   saved,
   target,
   hidden = false,
+  selecting = false,
+  selected = false,
   onPress,
+  grouped = false,
+  isLast = false,
 }: {
+  /** Row inside a shared ListCard (inset grouped list): no own card, hairline under it unless `isLast`. */
+  grouped?: boolean;
+  isLast?: boolean;
   name: string;
   icon: React.ReactNode;
   saved: number;
   target: number;
   /** Wallet « hide balances » mode — amounts masked, ring/percent stay. */
   hidden?: boolean;
+  /** Wallet « Modifier »: a check replaces the percentage. */
+  selecting?: boolean;
+  selected?: boolean;
   onPress: () => void;
 }) {
   const { colors } = useAppTheme();
@@ -314,22 +274,40 @@ export function GoalWideCard({
       accessibilityLabel={`${name}, ${Math.round(progress * 100)} %`}
       scaleTo={0.97}
       onPress={() => open(onPress)}
-      style={[styles.goalWide, { backgroundColor: colors.containerBackground }]}
+      style={[
+        styles.goalWide,
+        grouped
+          ? [styles.groupedRow, selecting && selected && { backgroundColor: colors.surfaceElevated }]
+          : [
+              { backgroundColor: colors.containerBackground },
+              selecting && { borderWidth: StyleSheet.hairlineWidth, borderColor: selected ? colors.text : colors.containerBorder },
+            ],
+      ]}
     >
+      <GroupedDivider show={grouped && !isLast} />
       <RingGauge progress={progress} color={colors.accentGreen} size={54} stroke={4}>
         <View style={[styles.goalIconWell, { backgroundColor: colors.surfaceElevated }]}>{icon}</View>
       </RingGauge>
       <View style={styles.goalWideBody}>
         <View style={styles.catLine}>
-          <FitText style={[styles.goalWideName, jakartaSemiboldText, { color: colors.text }]}>{name}</FitText>
-          <Text style={[styles.goalWidePct, jakartaSemiboldText, { color: colors.accentGreen }]}>
-            {`${Math.round(progress * 100)} %`}
-          </Text>
+          <Text style={[styles.goalWideName, jakartaSemiboldText, { color: colors.text }]} numberOfLines={2}>{name}</Text>
+          {selecting ? (
+            <AppIcon
+              family="ionicons"
+              name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+              size={22}
+              color={selected ? colors.text : colors.textMuted}
+            />
+          ) : (
+            <Text style={[styles.goalWidePct, jakartaSemiboldText, { color: colors.accentGreen }]}>
+              {`${Math.round(progress * 100)} %`}
+            </Text>
+          )}
         </View>
         <FitText
-          style={[moneyAmountTypography({ tier: 'stat', fontSize: 22 }), { color: colors.text }]}
-          fontSize={22}
-          lineHeight={28}
+          style={[moneyAmountTypography({ tier: 'stat', fontSize: 19 }), { color: colors.text }]}
+          fontSize={19}
+          lineHeight={25}
           minScale={0.6}
         >
           {`${show(saved)} `}
@@ -337,10 +315,49 @@ export function GoalWideCard({
             {`sur ${show(target)}`}
           </Text>
         </FitText>
+        <AnimatedBar
+          progress={progress}
+          color={colors.accentGreen}
+          trackColor={colors.borderSubtle}
+          height={6}
+          style={styles.goalWideBar}
+        />
         <Text style={[styles.sub, jakartaMediumText, { color: colors.textMuted }]}>
           {left > 0 ? `Encore ${show(left)}` : 'Objectif atteint'}
         </Text>
       </View>
+    </PressScale>
+  );
+}
+
+/** « Ajouter » as the last card of a list: same card as a goal / loan, a + where the ring goes. */
+export function AddWideCard({
+  label,
+  onPress,
+  grouped = false,
+}: {
+  label: string;
+  onPress: () => void;
+  /** Last row of a shared ListCard (inset grouped list) instead of its own card. */
+  grouped?: boolean;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <PressScale
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      scaleTo={0.98}
+      onPress={() => open(onPress)}
+      style={[styles.goalWide, styles.addWide, grouped ? styles.groupedRow : { backgroundColor: colors.containerBackground }]}
+    >
+      <View style={styles.addWideLead}>
+        <View style={[styles.goalIconWell, { backgroundColor: colors.surfaceElevated }]}>
+          <AppIcon family="ionicons" name="add" size={20} color={colors.text} />
+        </View>
+      </View>
+      <Text style={[styles.goalWideName, jakartaSemiboldText, { color: colors.text }]} numberOfLines={1}>
+        {label}
+      </Text>
     </PressScale>
   );
 }
@@ -353,7 +370,12 @@ export function LoanWideCard({
   remaining,
   hidden = false,
   onPress,
+  grouped = false,
+  isLast = false,
 }: {
+  /** Row inside a shared ListCard (inset grouped list): no own card, hairline under it unless `isLast`. */
+  grouped?: boolean;
+  isLast?: boolean;
   name: string;
   icon: React.ReactNode;
   principal: number;
@@ -372,30 +394,305 @@ export function LoanWideCard({
       accessibilityLabel={`${name}, ${Math.round(progress * 100)} % remboursé`}
       scaleTo={0.97}
       onPress={() => open(onPress)}
-      style={[styles.goalWide, { backgroundColor: colors.containerBackground }]}
+      style={[styles.goalWide, grouped ? styles.groupedRow : { backgroundColor: colors.containerBackground }]}
     >
+      <GroupedDivider show={grouped && !isLast} />
       <RingGauge progress={progress} color={colors.accentGreen} size={54} stroke={4}>
         <View style={[styles.goalIconWell, { backgroundColor: colors.surfaceElevated }]}>{icon}</View>
       </RingGauge>
       <View style={styles.goalWideBody}>
         <View style={styles.catLine}>
-          <FitText style={[styles.goalWideName, jakartaSemiboldText, { color: colors.text }]}>{name}</FitText>
-          <Text style={[styles.goalWidePct, jakartaMediumText, { color: colors.textMuted }]}>
+          <Text style={[styles.goalWideName, jakartaSemiboldText, { color: colors.text }]} numberOfLines={2}>{name}</Text>
+          <Text style={[styles.goalWidePct, jakartaSemiboldText, { color: colors.accentGreen }]}>
             {`${Math.round(progress * 100)} % payé`}
           </Text>
         </View>
+        {/* What matters first: paid out of the total, then what is left, both as real amounts. */}
         <FitText
-          style={[moneyAmountTypography({ tier: 'stat', fontSize: 22 }), { color: colors.text }]}
-          fontSize={22}
-          lineHeight={28}
+          style={[moneyAmountTypography({ tier: 'stat', fontSize: 19 }), { color: colors.text }]}
+          fontSize={19}
+          lineHeight={25}
           minScale={0.6}
         >
-          {show(remaining)}
+          {`${show(Math.max(0, principal - remaining))} `}
+          <Text style={[styles.sub, jakartaMediumText, { color: colors.textMuted }]}>
+            {`payé sur ${show(principal)}`}
+          </Text>
         </FitText>
+        <AnimatedBar
+          progress={progress}
+          color={colors.accentGreen}
+          trackColor={colors.borderSubtle}
+          height={6}
+          style={styles.goalWideBar}
+        />
+        {done ? (
+          <Text style={[styles.loanLeftLabel, jakartaSemiboldText, { color: colors.accentGreen }]}>Remboursé !</Text>
+        ) : (
+          <View style={styles.loanLeftRow}>
+            <Text style={[styles.loanLeftLabel, jakartaMediumText, { color: colors.textMuted }]}>Reste à payer</Text>
+            <Text style={[moneyAmountTypography({ tier: 'row', fontSize: 15 }), styles.loanLeftAmount, { color: colors.text }]} numberOfLines={1}>
+              {show(remaining)}
+            </Text>
+          </View>
+        )}
+      </View>
+    </PressScale>
+  );
+}
+
+/** Hairline under a grouped row, starting under the text (16 pad + 54 ring + 16 gap). */
+function GroupedDivider({ show }: { show: boolean }) {
+  const { colors } = useAppTheme();
+  if (!show) return null;
+  return <View pointerEvents="none" style={[styles.groupedDivider, { backgroundColor: colors.containerBorder }]} />;
+}
+
+export type NetWorthStat = { label: string; value: string; dot: string; valueColor?: string };
+
+/**
+ * Net worth card (Wallet header, Accueil first card): label, amount, 30-day trend pill, sparkline,
+ * then two or three figures with colour dots. Wallet passes assets / debts (and gets the split bar).
+ */
+export function NetWorthOverview({
+  label = 'Valeur nette',
+  amount,
+  trend,
+  trendUp,
+  series,
+  assets,
+  debts,
+  assetsValue = 0,
+  debtsValue = 0,
+  stats,
+  subtitle,
+  pill,
+  chart,
+  hidden = false,
+  onPress,
+  accessibilityLabel,
+  hero = false,
+}: {
+  /** Page hero (Accueil, Portefeuille): bigger amount, stats under it, sparkline edge to edge at the bottom. */
+  hero?: boolean;
+  label?: string;
+  /** Short line under the amount (Budget: « Shopping à revoir »). */
+  subtitle?: { text: string; color?: string };
+  /** Replaces the trend pill. */
+  pill?: { label: string; color: string };
+  /** Replaces the sparkline (Budget: a progress bar). */
+  chart?: ReactNode;
+  /** Already formatted (signed). */
+  amount: string;
+  /** « +3,3 % · 30 j », or null without history. */
+  trend: string | null;
+  trendUp: boolean;
+  series: readonly number[];
+  assets?: string;
+  debts?: string | null;
+  /** Raw totals for the assets / debts bar. */
+  assetsValue?: number;
+  debtsValue?: number;
+  /** Replaces the assets / debts figures (Accueil: Revenus, Dépenses, Épargne). */
+  stats?: NetWorthStat[];
+  /** Mask amounts (Wallet œil). */
+  hidden?: boolean;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+}) {
+  const { colors } = useAppTheme();
+  // Colour on the pill, the line and the bar only: green going up, amber (not red) going down.
+  const tone = trendUp ? colors.accentGreen : BUDGET_NEAR;
+  const totalSides = assetsValue + debtsValue;
+  const assetsShare = totalSides > 0 ? assetsValue / totalSides : 1;
+  const showSplit = !stats && !hidden && debtsValue > 0;
+  const items: NetWorthStat[] =
+    stats ??
+    [
+      { label: 'Actifs', value: assets ?? '', dot: colors.accentGreen },
+      ...(debts ? [{ label: 'Dettes', value: debts, dot: BUDGET_NEAR }] : []),
+    ];
+  const amountSize = hero ? 30 : 23;
+  const head = (
+    <View style={styles.headRow}>
+      <View style={styles.headCopy}>
+        <FitText style={[styles.eyebrow, { color: colors.textMuted }]}>{label}</FitText>
+        <FitText
+          style={[moneyAmountTypography({ tier: 'stat', fontSize: amountSize }), { color: colors.text }]}
+          fontSize={amountSize}
+          lineHeight={Math.round(amountSize * 1.25)}
+          minScale={0.6}
+        >
+          {hidden ? '••••' : amount}
+        </FitText>
+        {subtitle ? (
+          <Text style={[styles.sub, jakartaMediumText, { color: subtitle.color ?? colors.textMuted }]} numberOfLines={2}>
+            {subtitle.text}
+          </Text>
+        ) : null}
+      </View>
+      {pill ? (
+        <View style={styles.headPills}>
+          <View style={[styles.pill, { backgroundColor: withAlpha(pill.color, 0.16) }]}>
+            <Text style={[styles.pillText, { color: pill.color }]}>{pill.label}</Text>
+          </View>
+        </View>
+      ) : trend && !hidden ? (
+        <View style={styles.headPills}>
+          <View style={[styles.pill, { backgroundColor: withAlpha(tone, 0.16) }]}>
+            <AppIcon family="ionicons" name={trendUp ? 'trending-up' : 'trending-down'} size={13} color={tone} />
+            <Text style={[styles.pillText, { color: tone }]}>{trend}</Text>
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+  const split = showSplit ? (
+    <View style={[styles.netWorthSplit, { backgroundColor: colors.borderSubtle }]}>
+      <View style={{ flexGrow: assetsShare, backgroundColor: colors.accentGreen }} />
+      <View style={{ flexGrow: 1 - assetsShare, backgroundColor: BUDGET_NEAR }} />
+    </View>
+  ) : null;
+  const statCells = items.map((item) => (
+    <View key={item.label} style={styles.netWorthStat}>
+      <View style={styles.netWorthLabel}>
+        <View style={[styles.netWorthDot, { backgroundColor: item.dot }]} />
         <Text style={[styles.sub, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
-          {done ? 'Remboursé !' : `à payer sur ${show(principal)}`}
+          {item.label}
         </Text>
       </View>
+      <FitText
+        style={[moneyAmountTypography({ tier: 'row', fontSize: 16 }), { color: item.valueColor ?? colors.text }]}
+        fontSize={16}
+        lineHeight={21}
+        minScale={0.6}
+      >
+        {hidden ? '••••' : item.value}
+      </FitText>
+    </View>
+  ));
+  const sparkline = !chart && !hidden && series.length > 1;
+  // Hero (Accueil, Portefeuille), Stocks-widget style: figures on top, the line runs edge to edge
+  // along the bottom of the card and its fill fades into the card's bottom edge.
+  const body = hero ? (
+    <ListCard padding={0}>
+      <View style={styles.nwHeroTop}>
+        {head}
+        <View style={styles.heroStats}>{statCells}</View>
+        {split}
+      </View>
+      {chart ? <View style={styles.heroCustomChart}>{chart}</View> : null}
+      {sparkline ? (
+        <View style={styles.heroChart}>
+          <AreaSparkline data={series} color={tone} height={72} />
+        </View>
+      ) : (
+        <View style={styles.heroBottomPad} />
+      )}
+    </ListCard>
+  ) : (
+    <ListCard padding={16}>
+      {head}
+      {chart ? (
+        <View style={styles.netWorthChart}>{chart}</View>
+      ) : sparkline ? (
+        <View style={styles.netWorthChart}>
+          <AreaSparkline data={series} color={tone} height={44} />
+        </View>
+      ) : null}
+      {split}
+      <View
+        style={[
+          styles.netWorthStats,
+          showSplit ? null : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSubtle, paddingTop: 12 },
+        ]}
+      >
+        {statCells}
+      </View>
+    </ListCard>
+  );
+  if (!onPress) return body;
+  return (
+    <PressScale
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      scaleTo={0.98}
+      onPress={() => open(onPress)}
+    >
+      {body}
+    </PressScale>
+  );
+}
+
+/** Wallet Prêts: same card as GoalsOverview, led by what is left to pay. */
+export function LoansOverview({
+  remaining,
+  principal,
+  count,
+  paidOff,
+  hidden = false,
+  onPress,
+}: {
+  remaining: number;
+  principal: number;
+  count: number;
+  paidOff: number;
+  /** Mask amounts (Wallet œil). */
+  hidden?: boolean;
+  /** Wallet: opens the loans hub. */
+  onPress?: () => void;
+}) {
+  const { colors } = useAppTheme();
+  const progress = principal > 0 ? Math.min(1, Math.max(0, principal - remaining) / principal) : 0;
+  const card = (
+    <ListCard padding={16}>
+      <View style={styles.headRow}>
+        <View style={styles.headCopy}>
+          <FitText style={[styles.eyebrow, { color: colors.textMuted }]}>
+            Reste à payer au total
+          </FitText>
+          <FitText
+            style={[moneyAmountTypography({ tier: 'stat', fontSize: 23 }), { color: colors.text }]}
+            fontSize={23}
+            lineHeight={29}
+            minScale={0.6}
+          >
+            {hidden ? '••••' : formatDisplayMoneyAbsoluteExact(remaining)}
+          </FitText>
+          <FitText style={[styles.sub, jakartaMediumText, { color: colors.textMuted }]}>
+            {hidden ? 'sur ••••' : `sur ${formatDisplayMoneyAbsoluteExact(principal)}`}
+          </FitText>
+        </View>
+        <View style={styles.headPills}>
+          <View style={[styles.pill, { backgroundColor: withAlpha('#22C55E', 0.16) }]}>
+            <Text style={[styles.pillText, { color: colors.accentGreen }]}>{`${Math.round(progress * 100)} % payé`}</Text>
+          </View>
+          <View style={[styles.pill, { backgroundColor: colors.surfaceElevated }]}>
+            <AppIcon family="ionicons" name="trophy-outline" size={12} color={colors.textSecondary} />
+            <Text style={[styles.pillText, { color: colors.textSecondary }]}>
+              {`${paidOff}/${count}`}
+            </Text>
+          </View>
+        </View>
+      </View>
+      <AnimatedBar
+        progress={progress}
+        color={colors.accentGreen}
+        trackColor={colors.borderSubtle}
+        height={8}
+        style={styles.goalBar}
+      />
+    </ListCard>
+  );
+  if (!onPress) return card;
+  return (
+    <PressScale
+      accessibilityRole="button"
+      accessibilityLabel="Ouvrir les prêts"
+      scaleTo={0.98}
+      onPress={() => open(onPress)}
+    >
+      {card}
     </PressScale>
   );
 }
@@ -405,15 +702,21 @@ export function GoalsOverview({
   target,
   count,
   reached,
+  hidden = false,
+  onPress,
 }: {
   saved: number;
   target: number;
   count: number;
   reached: number;
+  /** Mask amounts (Wallet œil). */
+  hidden?: boolean;
+  /** Wallet: opens the goals hub. */
+  onPress?: () => void;
 }) {
   const { colors } = useAppTheme();
   const progress = target > 0 ? Math.min(1, saved / target) : 0;
-  return (
+  const card = (
     <ListCard padding={16}>
       <View style={styles.headRow}>
         <View style={styles.headCopy}>
@@ -421,15 +724,15 @@ export function GoalsOverview({
             Épargné au total
           </FitText>
           <FitText
-            style={[moneyAmountTypography({ tier: 'stat', fontSize: 26 }), { color: colors.text }]}
-            fontSize={26}
-            lineHeight={32}
+            style={[moneyAmountTypography({ tier: 'stat', fontSize: 23 }), { color: colors.text }]}
+            fontSize={23}
+            lineHeight={29}
             minScale={0.6}
           >
-            {formatDisplayMoneyAbsolute(saved)}
+            {hidden ? '••••' : formatDisplayMoneyAbsolute(saved)}
           </FitText>
           <FitText style={[styles.sub, jakartaMediumText, { color: colors.textMuted }]}>
-            {`sur ${formatDisplayMoneyAbsolute(target)}`}
+            {hidden ? 'sur ••••' : `sur ${formatDisplayMoneyAbsolute(target)}`}
           </FitText>
         </View>
         <View style={styles.headPills}>
@@ -453,14 +756,34 @@ export function GoalsOverview({
       />
     </ListCard>
   );
+  if (!onPress) return card;
+  return (
+    <PressScale
+      accessibilityRole="button"
+      accessibilityLabel="Ouvrir les objectifs"
+      scaleTo={0.98}
+      onPress={() => open(onPress)}
+    >
+      {card}
+    </PressScale>
+  );
 }
 
 const styles = StyleSheet.create({
+  nwHeroTop: { padding: 16, paddingBottom: 0, gap: 14 },
+  heroStats: { flexDirection: 'row', gap: 16 },
+  heroCustomChart: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },
+  // Edge to edge inside the card; the area fill meets the card's rounded bottom.
+  heroChart: { marginTop: 10 },
+  heroBottomPad: { height: 16 },
   goalWide: { flexDirection: 'row', alignItems: 'center', gap: 16, borderRadius: 18, padding: 16 },
+  groupedRow: { borderRadius: 0, backgroundColor: 'transparent' },
+  groupedDivider: { position: 'absolute', left: 86, right: 0, bottom: 0, height: StyleSheet.hairlineWidth },
   goalIconWell: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   goalWideBody: { flex: 1, minWidth: 0, gap: 2 },
-  goalWideName: { fontSize: 15, flexShrink: 1 },
+  goalWideName: { fontSize: 15, lineHeight: 20, flexShrink: 1 },
   goalWidePct: { fontSize: 13, flexShrink: 0 },
+  featured: { padding: 16 },
   hero: { gap: 16 },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   heroCopy: { flexShrink: 1, flexGrow: 1, minWidth: 0 },
@@ -470,13 +793,14 @@ const styles = StyleSheet.create({
   countdown: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    height: 30,
+    gap: 6,
+    height: 28,
     paddingHorizontal: 11,
-    borderRadius: 15,
+    borderRadius: 14,
     flexShrink: 0,
   },
-  countdownText: { ...typographyKit.metaSemibold, fontSize: 12.5 },
+  countdownDot: { width: 6, height: 6, borderRadius: 3 },
+  countdownText: { ...typographyKit.metaSemibold, fontSize: 12.5, lineHeight: 16 },
   warning: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 10, borderRadius: 10 },
   warningText: { ...typographyKit.metaSemibold, fontSize: 12.5, flexShrink: 1 },
   cardWhenRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -523,4 +847,16 @@ const styles = StyleSheet.create({
   catBar: { flexGrow: 1, flexShrink: 1 },
   catPct: { ...typographyKit.metaSemibold, fontSize: 11, minWidth: 38, textAlign: 'right' },
   goalBar: { marginTop: 14 },
+  goalWideBar: { marginTop: 6, marginBottom: 4 },
+  addWide: { paddingVertical: 12 },
+  loanLeftRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
+  loanLeftLabel: { fontSize: 13, lineHeight: 18 },
+  loanLeftAmount: { lineHeight: 20, flexShrink: 1 },
+  addWideLead: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center' },
+  netWorthChart: { marginTop: 12, marginHorizontal: -2 },
+  netWorthStats: { flexDirection: 'row', gap: 16, marginTop: 12 },
+  netWorthSplit: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden', gap: 2, marginTop: 14 },
+  netWorthLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  netWorthDot: { width: 7, height: 7, borderRadius: 3.5 },
+  netWorthStat: { flexGrow: 1, flexBasis: 0, minWidth: 0, gap: 2 },
 });

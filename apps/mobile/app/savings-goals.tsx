@@ -1,133 +1,252 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { AnimatedFill } from '@/components/kit/motion';
-import { AppIcon } from '@/components/icons/AppIcon';
-import MaterialIcons from '@expo/vector-icons/MaterialIcons';
+/**
+ * Objectifs — the hub the Wallet goals card opens: saved overall, what goes in each month,
+ * the next goal to be reached, then every goal (closest to done first) and the ones reached.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AddWideCard, GoalWideCard, GoalsOverview } from '@/components/dashboard/HomeUpcoming';
+import {
+  FixedScreenHeader,
+  fixedHeaderScreenStyle,
+  fixedHeaderScrollStyle,
+} from '@/components/FixedScreenHeader';
+import { IconWell, ListCard, ListRow, Reveal, SECTION_GAP, SectionLabel } from '@/components/kit';
 import { PageTransition } from '@/components/PageTransition';
-import { planFinanceKit } from '@/constants/planFinanceKit';
-import { SCREEN_TOP_GUTTER } from '@/constants/ghostUi';
 import {
-  interExtraBoldText,
-  interMediumText,
-  interSemiboldText,
-  spacing,
-  typography,
-} from '@/constants/theme';
-import {
-  MOCK_SAVINGS_GOALS,
-  savingsGoalListSubtitle,
-  savingsGoalProgressSummary,
-} from '@/lib/savingsGoalsMock';
-import { tapHaptic } from '@/lib/haptics';
+  createNewGoalForm,
+  SavingsGoalFormModal,
+  saveSavingsGoalForm,
+  type GoalForm,
+} from '@/components/SavingsGoalsForm';
+import { UserPickedIconWell } from '@/components/UserPickedIconWell';
+import { PAGE_PADDING_HORIZONTAL, spacing } from '@/constants/theme';
+import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
+import { getCategoryBudgets, getDashboard, getRecurringPayments, getSavingsGoals } from '@/lib/db';
+import { dataEvents } from '@/lib/events';
+import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
+import { isFormSaveSuccess, type FormFeedback } from '@/lib/formFeedback';
+import { resolveSavingsGoalDisplayIcon } from '@/lib/getAutomaticGoalIcon';
 import { useAppTheme } from '@/lib/themeContext';
+import type { CategoryBudget, DashboardSummary, RecurringPayment, SavingsGoal } from '@/types';
+
+const WEEKS_PER_MONTH = 52 / 12;
+
+function progressOf(goal: SavingsGoal): number {
+  return goal.targetAmount > 0 ? goal.currentAmount / goal.targetAmount : 0;
+}
+
+function isReached(goal: SavingsGoal): boolean {
+  return goal.targetAmount > 0 && goal.currentAmount >= goal.targetAmount;
+}
+
+function monthsLabel(months: number): string {
+  if (months <= 1) return 'moins d’un mois';
+  if (months < 12) return `${months} mois`;
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  const yearsText = `${years} an${years > 1 ? 's' : ''}`;
+  return rest > 0 ? `${yearsText} et ${rest} mois` : yearsText;
+}
 
 export default function SavingsGoalsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { colors } = useAppTheme();
+  const { colors, isLight } = useAppTheme();
+  const [goals, setGoals] = useState<SavingsGoal[]>([]);
+  const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
+  const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudget[]>([]);
+  const [recurringPayments, setRecurringPayments] = useState<RecurringPayment[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [form, setForm] = useState<GoalForm | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<FormFeedback | null>(null);
 
-  const onTrackCount = MOCK_SAVINGS_GOALS.filter((goal) => goal.statusTone === 'positive').length;
+  const load = useCallback(async () => {
+    const [nextGoals, nextDashboard, nextBudgets, nextPayments] = await Promise.all([
+      getSavingsGoals(),
+      getDashboard(),
+      getCategoryBudgets(),
+      getRecurringPayments(),
+    ]);
+    setGoals(nextGoals);
+    setDashboard(nextDashboard);
+    setCategoryBudgets(nextBudgets);
+    setRecurringPayments(nextPayments);
+  }, []);
+
+  useEffect(() => {
+    void load();
+    return dataEvents.subscribe(() => void load());
+  }, [load]);
+  useRefreshOnFocus(load);
+
+  const active = useMemo(
+    () => goals.filter((goal) => !isReached(goal)).sort((a, b) => progressOf(b) - progressOf(a)),
+    [goals],
+  );
+  const reached = useMemo(() => goals.filter(isReached), [goals]);
+
+  const totals = useMemo(
+    () => ({
+      saved: goals.reduce((sum, goal) => sum + Math.min(goal.currentAmount, goal.targetAmount), 0),
+      target: goals.reduce((sum, goal) => sum + goal.targetAmount, 0),
+      count: goals.length,
+      reached: reached.length,
+    }),
+    [goals, reached.length],
+  );
+
+  const monthly = useMemo(
+    () => active.reduce((sum, goal) => sum + Math.max(0, goal.weeklyContribution ?? 0) * WEEKS_PER_MONTH, 0),
+    [active],
+  );
+
+  // The next win: the goal reached first at its current pace, else the closest one.
+  const nextWin = useMemo(() => {
+    let best: { goal: SavingsGoal; months: number | null } | null = null;
+    for (const goal of active) {
+      const left = Math.max(0, goal.targetAmount - goal.currentAmount);
+      const perMonth = Math.max(0, goal.weeklyContribution ?? 0) * WEEKS_PER_MONTH;
+      const months = perMonth > 0 ? Math.ceil(left / perMonth) : null;
+      if (!best) {
+        best = { goal, months };
+        continue;
+      }
+      if (months != null && (best.months == null || months < best.months)) best = { goal, months };
+    }
+    return best;
+  }, [active]);
+
+  const openGoal = (goal: SavingsGoal) => router.push({ pathname: '/goal-detail', params: { goalId: goal.id } });
+
+  const openForm = () => {
+    setFeedback(null);
+    setForm(createNewGoalForm());
+  };
+
+  const closeForm = () => {
+    setForm(null);
+    setFeedback(null);
+  };
+
+  const save = async () => {
+    if (!form) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const result = await saveSavingsGoalForm(form, isLight);
+      if (isFormSaveSuccess(result)) {
+        closeForm();
+        await load();
+        return;
+      }
+      setFeedback(result);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const renderGoal = (goal: SavingsGoal) => (
+    <GoalWideCard
+      key={goal.id}
+      name={goal.name}
+      icon={<UserPickedIconWell icon={resolveSavingsGoalDisplayIcon(goal)} size={32} />}
+      saved={goal.currentAmount ?? 0}
+      target={goal.targetAmount ?? 0}
+      onPress={() => openGoal(goal)}
+    />
+  );
+
+  const nextWinLeft = nextWin ? Math.max(0, nextWin.goal.targetAmount - nextWin.goal.currentAmount) : 0;
 
   return (
     <PageTransition>
-      <View style={[styles.screen, { backgroundColor: colors.background }]}>
-        <View style={[styles.header, { paddingTop: insets.top + SCREEN_TOP_GUTTER + spacing.md }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Retour"
-            hitSlop={12}
-            onPress={() => {
-              tapHaptic();
-              router.back();
-            }}
-            style={({ pressed }) => [styles.backHit, pressed && styles.pressed]}
-          >
-            <AppIcon family="material" name="arrow-back" size={22} color={colors.text} />
-          </Pressable>
-          <Text style={[styles.headerTitle, { color: colors.text }, interExtraBoldText]}>
-            Objectifs d'épargne
-          </Text>
-          <View style={styles.headerSpacer} />
-        </View>
-
+      <View style={[fixedHeaderScreenStyle, styles.screen, { backgroundColor: colors.background }]}>
+        <FixedScreenHeader title="Objectifs" onBack={() => router.back()} />
         <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom + spacing.xl, 56) }]}
+          style={fixedHeaderScrollStyle}
           showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom + spacing.xl, 56) }]}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={async () => {
+                setRefreshing(true);
+                await load();
+                setRefreshing(false);
+              }}
+              tintColor={colors.textMuted}
+            />
+          }
         >
-          <Text style={[styles.intro, { color: colors.textMuted }, interMediumText]}>
-            {MOCK_SAVINGS_GOALS.length} objectifs · {onTrackCount} en bonne voie
-          </Text>
+          {goals.length > 0 ? (
+            <Reveal index={0} style={styles.section}>
+              <GoalsOverview {...totals} />
+            </Reveal>
+          ) : null}
 
-          {MOCK_SAVINGS_GOALS.map((goal) => {
-            const progressColor = goal.progressPositive ? colors.accentGreen : colors.danger;
-            const statusColor = goal.statusTone === 'positive' ? colors.accentGreen : colors.warning;
+          {active.length > 0 && (monthly > 0 || nextWin) ? (
+            <Reveal index={1} style={styles.section}>
+              <SectionLabel title="Épargne" />
+              <ListCard>
+                {monthly > 0 ? (
+                  <ListRow
+                    leading={<IconWell icon="calendar-outline" />}
+                    title="Mis de côté par mois"
+                    subtitle={`${active.length} objectif${active.length > 1 ? 's' : ''} en cours`}
+                    value={formatDisplayMoneyAbsolute(monthly)}
+                    isLast={!nextWin}
+                  />
+                ) : null}
+                {nextWin ? (
+                  <ListRow
+                    leading={<IconWell icon="trophy-outline" color={colors.accentGreen} />}
+                    title={nextWin.goal.name}
+                    subtitle={
+                      nextWin.months != null
+                        ? `Prochain atteint · dans environ ${monthsLabel(nextWin.months)}`
+                        : 'Le plus proche d’être atteint'
+                    }
+                    value={formatDisplayMoneyAbsolute(nextWinLeft)}
+                    valueSub="restant"
+                    isLast
+                    onPress={() => openGoal(nextWin.goal)}
+                  />
+                ) : null}
+              </ListCard>
+            </Reveal>
+          ) : null}
 
-            return (
-              <Pressable
-                key={goal.id}
-                accessibilityRole="button"
-                accessibilityLabel={`Ouvrir ${goal.name}`}
-                onPress={() => {
-                  tapHaptic();
-                  // goal-detail charge depuis SQLite — mock ids affichent « Objectif introuvable »
-                  router.push({ pathname: '/goal-detail', params: { goalId: goal.id } });
-                }}
-                style={({ pressed }) => [
-                  styles.goalCard,
-                  {
-                    backgroundColor: colors.containerBackground,
-                    borderColor: colors.containerBorder,
-                  },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <View style={styles.goalHeader}>
-                  <AppIcon family="material-community" name={goal.icon} size={22} color={colors.textSecondary} />
-                  <View style={styles.goalHeaderCopy}>
-                    <Text style={[styles.goalName, { color: colors.text }, interSemiboldText]} numberOfLines={2}>
-                      {goal.name}
-                    </Text>
-                    <View style={styles.goalMetaRow}>
-                      <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-                      <Text style={[styles.goalMeta, { color: statusColor }, interMediumText]}>{goal.status}</Text>
-                      <Text style={[styles.goalMeta, { color: colors.textMuted }, interMediumText]}>
-                        · {goal.category}
-                      </Text>
-                    </View>
-                  </View>
-                  <AppIcon family="material" name="chevron-right" size={20} color={colors.textMuted} />
-                </View>
+          <Reveal index={2} style={styles.section}>
+            <SectionLabel title="En cours" />
+            <View style={styles.list}>
+              {active.map(renderGoal)}
+              <AddWideCard label={goals.length === 0 ? 'Créer un objectif' : 'Ajouter un objectif'} onPress={openForm} />
+            </View>
+          </Reveal>
 
-                <Text style={[styles.goalSummary, { color: colors.textMuted }, interMediumText]} numberOfLines={2}>
-                  {goal.summary}
-                </Text>
-
-                <View style={styles.progressRow}>
-                  <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-                    <AnimatedFill
-                      progress={goal.progress / 100}
-                      style={[
-                        styles.progressFill,
-                        {
-                          backgroundColor: progressColor,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <Text style={[styles.progressPct, { color: colors.text }, interSemiboldText]}>{goal.progress} %</Text>
-                </View>
-
-                <Text style={[styles.progressDetail, { color: colors.textMuted }, interMediumText]}>
-                  {savingsGoalProgressSummary(goal)}
-                </Text>
-                <Text style={[styles.goalSubtitle, { color: colors.textMuted }, interMediumText]}>
-                  {savingsGoalListSubtitle(goal)}
-                </Text>
-              </Pressable>
-            );
-          })}
+          {reached.length > 0 ? (
+            <Reveal index={3} style={styles.section}>
+              <SectionLabel title="Atteints" />
+              <View style={styles.list}>{reached.map(renderGoal)}</View>
+            </Reveal>
+          ) : null}
         </ScrollView>
+
+        <SavingsGoalFormModal
+          form={form}
+          setForm={setForm}
+          goals={goals}
+          dashboard={dashboard}
+          categoryBudgets={categoryBudgets}
+          recurringPayments={recurringPayments}
+          saving={saving}
+          onDismiss={closeForm}
+          onSave={() => void save()}
+          feedback={feedback}
+        />
       </View>
     </PageTransition>
   );
@@ -135,92 +254,7 @@ export default function SavingsGoalsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-    gap: spacing.md,
-  },
-  backHit: { padding: spacing.xs },
-  headerTitle: {
-    flex: 1,
-    fontSize: 20,
-    letterSpacing: -0.3,
-  },
-  headerSpacer: { width: 30 },
-  content: {
-    paddingHorizontal: spacing.lg,
-    gap: spacing.md,
-  },
-  intro: {
-    fontSize: typography.micro,
-    lineHeight: typography.micro + 4,
-  },
-  goalCard: {
-    borderRadius: planFinanceKit.radius.card,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
-  goalHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
-  },
-  goalHeaderCopy: {
-    flex: 1,
-    minWidth: 0,
-    gap: spacing.xs,
-  },
-  goalName: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  goalMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    flexWrap: 'wrap',
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  goalMeta: {
-    fontSize: 11,
-    lineHeight: 15,
-  },
-  goalSummary: {
-    fontSize: typography.micro,
-    lineHeight: typography.micro + 5,
-  },
-  progressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  progressTrack: {
-    flex: 1,
-    height: 4,
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 2,
-  },
-  progressPct: {
-    fontSize: typography.micro,
-    minWidth: 36,
-    textAlign: 'right',
-  },
-  progressDetail: {
-    fontSize: typography.micro,
-  },
-  goalSubtitle: {
-    fontSize: 11,
-  },
-  pressed: { opacity: 0.78 },
+  content: { paddingHorizontal: PAGE_PADDING_HORIZONTAL, paddingTop: spacing.md },
+  section: { marginBottom: SECTION_GAP },
+  list: { gap: spacing.md },
 });

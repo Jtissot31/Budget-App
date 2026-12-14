@@ -76,7 +76,7 @@ import {
   setPaySecondLastDate as persistPaySecondLastDate,
   type PayEstimationFrequency,
 } from '@/lib/payEstimationSettings';
-import { useRefreshOnFocus, useScrollToTopOnFocus } from '@/hooks/useRefreshOnFocus';
+import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
 import { getGeminiApiKeySource, isGeminiApiKeyConfigured } from '@/lib/ai/env';
 import {
   clearUserGeminiApiKey,
@@ -184,11 +184,6 @@ export default function SettingsScreen() {
   }, []);
 
   useRefreshOnFocus(load, { minIntervalMs: 8_000 });
-  useScrollToTopOnFocus(
-    useCallback(() => {
-      scrollRef.current?.scrollTo({ y: 0, animated: false });
-    }, []),
-  );
 
   const handleThemeChange = (next: ThemePreference) => {
     void setMode(next);

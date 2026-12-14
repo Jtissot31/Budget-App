@@ -122,7 +122,9 @@ export function ChipSelectField({
                       label={option.label}
                       iconColor={fg}
                       wellBackground="transparent"
-                      size={CHIP_ICON + 2}
+                      // Card-network wordmarks (Visa) are wide: a bigger box, in the label colour.
+                      size={option.logoAsset != null ? CHIP_ICON + 12 : CHIP_ICON + 2}
+                      logoTint={option.logoAsset != null ? fg : undefined}
                     />
                   ) : null}
                   <Text
@@ -155,6 +157,7 @@ const styles = StyleSheet.create({
     paddingRight: 14,
     borderRadius: CHIP_HEIGHT / 2,
   },
-  chipText: { ...jakartaMediumText, fontSize: 14 },
-  chipTextSelected: { ...jakartaSemiboldText, fontSize: 14 },
+  // Android pads custom fonts above the glyphs: drop it so the label sits on the chip's centre line.
+  chipText: { ...jakartaMediumText, fontSize: 14, lineHeight: 18, includeFontPadding: false, textAlignVertical: 'center' },
+  chipTextSelected: { ...jakartaSemiboldText, fontSize: 14, lineHeight: 18, includeFontPadding: false, textAlignVertical: 'center' },
 });
