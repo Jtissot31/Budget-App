@@ -13,6 +13,7 @@ import type { BudgetCategoryUiModel } from '@/lib/budgetCategoryModel';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
 import { BUDGET_NEAR } from '@/lib/budgetTone';
+import { categoryVividColor } from '@/lib/categoryVividColor';
 import { useAppTheme } from '@/lib/themeContext';
 
 type Props = {
@@ -102,7 +103,7 @@ export const BudgetCategoryTile = memo(function BudgetCategoryTile({
       >
         {/* Bare glyph, no well or frame — larger so it reads on its own. */}
         <View style={styles.rowIcon}>
-          <BudgetCategoryIcon icon={category.icon} name={category.name} id={category.id} tint={colors.text} bare wellSize={36} glyphSize={24} />
+          <BudgetCategoryIcon icon={category.icon} name={category.name} id={category.id} tint={categoryVividColor(category.name, category.id)} bare wellSize={36} glyphSize={24} />
         </View>
         <View style={styles.rowBody}>
           <View style={styles.rowLine}>
