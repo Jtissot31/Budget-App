@@ -266,7 +266,7 @@ export function ListRow({
                 <FitText
                   align="right"
                   minScale={0.8}
-                  style={[styles.rowSubtitle, jakartaMediumText, { color: colors.textMuted }]}
+                  style={[styles.rowSubtitle, jakartaSemiboldText, styles.valueAbove, { color: colors.textSecondary }]}
                 >
                   {valueAbove}
                 </FitText>
@@ -603,6 +603,7 @@ export const SECTION_GAP = spacing.lg;
 
 const styles = StyleSheet.create({
   titleBadge: { flexDirection: 'row', marginTop: 4 },
+  valueAbove: { marginBottom: 4 },
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',

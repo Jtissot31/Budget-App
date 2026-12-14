@@ -69,7 +69,7 @@ function open(action: () => void) {
 
 /* ───────────────────────── Prochain paiement ───────────────────────── */
 
-/** Compact amber tag: warning glyph + missing amount (« ⚠ 65$ »). */
+/** Compact amber tag: warning glyph + « Insuffisant −65$ ». */
 function ShortfallChip({ amount }: { amount: number }) {
   return (
     <View
@@ -77,8 +77,8 @@ function ShortfallChip({ amount }: { amount: number }) {
       accessibilityLabel={`Il manque ${formatDisplayMoneyAbsolute(Math.ceil(amount))}`}
     >
       <AppIcon family="ionicons" name="warning" size={12} color={AMBER} />
-      <Text style={[styles.shortChipText, jakartaSemiboldText, { color: AMBER }]}>
-        {formatDisplayMoneyAbsolute(Math.ceil(amount))}
+      <Text style={[styles.shortChipText, jakartaSemiboldText, { color: AMBER }]} numberOfLines={1}>
+        {`Insuffisant −${formatDisplayMoneyAbsolute(Math.ceil(amount))}`}
       </Text>
     </View>
   );
@@ -134,7 +134,7 @@ export function NextPayments({
             ) : null}
           </View>
           <View style={styles.heroRight}>
-            <Text style={[styles.countdownText, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
+            <Text style={[styles.countdownText, jakartaSemiboldText, styles.countdownLift, { color: colors.textSecondary }]} numberOfLines={1}>
               {countdownLabel(nextDays)}
             </Text>
             <FitText
@@ -800,6 +800,7 @@ const styles = StyleSheet.create({
   hero: { gap: 16 },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   heroRight: { alignItems: 'flex-end', flexShrink: 0, maxWidth: '45%' },
+  countdownLift: { marginBottom: 4 },
   chipRow: { flexDirection: 'row', marginTop: 6 },
   shortChip: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11 },
   shortChipText: { fontSize: 12, lineHeight: 15 },
