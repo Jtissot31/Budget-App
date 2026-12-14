@@ -74,8 +74,14 @@ export function BudgetPieView({ categories, onOpenCategory }: Props) {
     );
   }
 
+  // Any tap in the card that isn't a slice or a legend row resets to the total.
   return (
-    <View style={styles.wrap}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Revenir au total"
+      onPress={() => setSelectedId(null)}
+      style={styles.wrap}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Tout afficher"
@@ -149,7 +155,7 @@ export function BudgetPieView({ categories, onOpenCategory }: Props) {
           );
         })}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
