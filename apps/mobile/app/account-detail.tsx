@@ -32,6 +32,7 @@ import { OnyxContainer } from '@/components/OnyxContainer';
 import { ProtoSectionHeader } from '@/components/proto/ProtoSectionHeader';
 import { AccountBankCard } from '@/components/wallet/AccountBankCard';
 import { AccountDetailSummaryCard } from '@/components/wallet/AccountCardPrototypes';
+import { SettingsPickerSheet, type SettingsPickerOption } from '@/components/SettingsPickerSheet';
 import { AnimatedBar, EmptyRow, IconWell, ListCard, ListRow, PillButton, PressScale, SectionLabel } from '@/components/kit';
 import { IconPickerSheet } from '@/components/IconPickerSheet';
 import { EnvelopeTransferSheet } from '@/components/wallet/EnvelopeTransferSheet';
@@ -255,6 +256,17 @@ export default function AccountDetailScreen() {
   useEffect(() => dataEvents.subscribe(load), [load]);
 
   const account = useMemo(() => accounts.find((item) => item.id === accountId) ?? null, [accountId, accounts]);
+  const [dueDayPickerOpen, setDueDayPickerOpen] = useState(false);
+  /** Statement payment day, set right from the card (no need to open the edit form). */
+  const saveDueDay = useCallback(
+    async (day: number) => {
+      if (!account) return;
+      await insertSimulatedAccount({ ...account, dueDay: day });
+      successHaptic();
+      await load();
+    },
+    [account, load],
+  );
   const loanByRecurringPaymentId = useMemo(() => buildLoanByRecurringPaymentId(loans), [loans]);
   const accountEnvelopes = useMemo(() => envelopesByAccount[accountId] ?? [], [accountId, envelopesByAccount]);
   const [envelopeTransferOpen, setEnvelopeTransferOpen] = useState(false);
@@ -531,6 +543,26 @@ export default function AccountDetailScreen() {
                     );
                   })}
                 </View>
+              ) : null}
+              {account.kind === 'credit' ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    account.dueDay ? `Paiement du relevé le ${account.dueDay} de chaque mois, modifier` : 'Choisir la date de paiement du relevé'
+                  }
+                  onPress={() => {
+                    tapHaptic();
+                    setDueDayPickerOpen(true);
+                  }}
+                >
+                  <View style={[styles.dueRow, { borderTopColor: colors.containerBorder }]}>
+                    <Text style={[styles.dueLabel, jakartaMediumText, { color: colors.textMuted }]}>Paiement du relevé</Text>
+                    <Text style={[styles.dueValue, jakartaSemiboldText, { color: colors.text }]} numberOfLines={1}>
+                      {account.dueDay ? dueDayLabel(account.dueDay) + ' du mois' : 'Choisir'}
+                    </Text>
+                    <AppIcon family="ionicons" name="chevron-forward" size={16} color={colors.textMuted} />
+                  </View>
+                </Pressable>
               ) : null}
             </AccountDetailSummaryCard>
             ) : null}
@@ -1131,6 +1163,17 @@ export default function AccountDetailScreen() {
 
       <EnvelopeSheet draft={envelopeDraft} onClose={() => setEnvelopeDraft(null)} />
 
+      <SettingsPickerSheet
+        visible={dueDayPickerOpen}
+        title="Paiement du relevé"
+        options={DUE_DAY_OPTIONS}
+        selectedId={account?.dueDay ? String(account.dueDay) : ''}
+        onClose={() => setDueDayPickerOpen(false)}
+        onSelect={(id) => {
+          setDueDayPickerOpen(false);
+          void saveDueDay(Number(id));
+        }}
+      />
       <ConfirmDeleteModal
         visible={confirmDeleteVisible}
         title="Supprimer le compte ?"
@@ -1248,6 +1291,16 @@ function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** « Le 1er », « Le 5 ». */
+function dueDayLabel(day: number): string {
+  return day === 1 ? 'Le 1er' : `Le ${day}`;
+}
+
+const DUE_DAY_OPTIONS: SettingsPickerOption<string>[] = Array.from({ length: 31 }, (_, index) => ({
+  id: String(index + 1),
+  label: dueDayLabel(index + 1),
+}));
+
 const styles = StyleSheet.create({
   hero: { gap: spacing.md },
   upcomingRow: { gap: UPCOMING_TILE_GAP },
@@ -1262,6 +1315,16 @@ const styles = StyleSheet.create({
   upcomingWhen: { ...typographyKit.metaSemibold, textAlign: 'right' },
   envelopeActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   flowBars: { gap: 8 },
+  dueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  dueLabel: { fontSize: 14, flexGrow: 1, flexShrink: 1 },
+  dueValue: { fontSize: 14, flexShrink: 0 },
   flowRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   // No fixed width: both labels share the widest one's measured width, so bars stay aligned.
   flowLabel: { ...typographyKit.metaMedium, fontSize: 12, flexShrink: 0 },
