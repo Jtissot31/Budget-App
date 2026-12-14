@@ -1799,7 +1799,7 @@ export async function getPendingTransactions(): Promise<Transaction[]> {
      FROM transactions t
      JOIN categories c ON c.id = t.category_id
      WHERE t.sync_status = 'pending'
-     ORDER BY datetime(t.date) DESC, t.id DESC`,
+     ORDER BY datetime(t.date) DESC, t.rowid DESC`,
   );
 }
 
@@ -1827,7 +1827,7 @@ export async function getTransactionsForWealthAsset(assetId: string): Promise<Tr
        OR instr(COALESCE(t.note, ''), 'patrimoine:' || ?) > 0
        OR instr(COALESCE(t.note, ''), 'horscompte:' || ?) > 0
      )
-     ORDER BY datetime(t.date) DESC, t.id DESC`,
+     ORDER BY datetime(t.date) DESC, t.rowid DESC`,
     [trimmed, trimmed, trimmed, trimmed],
   );
 }
@@ -1865,7 +1865,7 @@ export async function getTransactionsForSavingsGoal(goalId: string): Promise<Tra
      FROM transactions t
      JOIN categories c ON c.id = t.category_id
      WHERE t.type IN ('expense', 'income', 'transfer')
-     ORDER BY datetime(t.date) DESC, t.id DESC`,
+     ORDER BY datetime(t.date) DESC, t.rowid DESC`,
   );
 
   return rows.filter((tx) => {
@@ -1915,7 +1915,7 @@ export async function getTransactionsForBudgetCategory(categoryId: string): Prom
      FROM transactions t
      JOIN categories c ON c.id = t.category_id
      WHERE t.category_id = ? AND t.type = 'expense'
-     ORDER BY datetime(t.date) DESC, t.id DESC`,
+     ORDER BY datetime(t.date) DESC, t.rowid DESC`,
     [trimmed],
   );
 }
@@ -1942,7 +1942,7 @@ export async function getTransactionsForBudgetCategoryInMonth(
      JOIN categories c ON c.id = t.category_id
      WHERE t.category_id = ? AND t.type = 'expense'
        AND t.date >= ? AND t.date < ?
-     ORDER BY datetime(t.date) DESC, t.id DESC`,
+     ORDER BY datetime(t.date) DESC, t.rowid DESC`,
     [trimmed, monthStartIso, monthEndIso],
   );
 }
@@ -1966,7 +1966,7 @@ export async function getTransactions(search?: string): Promise<Transaction[]> {
        FROM transactions t
        JOIN categories c ON c.id = t.category_id
        WHERE t.label LIKE ? OR c.name LIKE ?
-       ORDER BY datetime(t.date) DESC, t.id DESC`,
+       ORDER BY datetime(t.date) DESC, t.rowid DESC`,
       [q, q],
     );
   }
@@ -1978,7 +1978,7 @@ export async function getTransactions(search?: string): Promise<Transaction[]> {
             c.name AS categoryName, c.icon AS categoryIcon, c.color AS categoryColor
      FROM transactions t
      JOIN categories c ON c.id = t.category_id
-     ORDER BY datetime(t.date) DESC, t.id DESC`,
+     ORDER BY datetime(t.date) DESC, t.rowid DESC`,
   );
 }
 
@@ -1993,7 +1993,7 @@ export async function getRecentIncomeTransactions(limit = 12): Promise<Transacti
      FROM transactions t
      JOIN categories c ON c.id = t.category_id
      WHERE t.type = 'income'
-     ORDER BY datetime(t.date) DESC, t.id DESC
+     ORDER BY datetime(t.date) DESC, t.rowid DESC
      LIMIT ?`,
     [limit],
   );
@@ -2151,7 +2151,7 @@ export async function getDashboard(): Promise<DashboardSummary> {
             c.name AS categoryName, c.icon AS categoryIcon, c.color AS categoryColor
      FROM transactions t
      JOIN categories c ON c.id = t.category_id
-     ORDER BY datetime(t.date) DESC, t.id DESC
+     ORDER BY datetime(t.date) DESC, t.rowid DESC
      LIMIT 3`,
   );
 
@@ -2301,7 +2301,7 @@ export async function getTransactionsInDateRange(
      FROM transactions t
      JOIN categories c ON c.id = t.category_id
      WHERE t.date >= ? AND t.date < ?
-     ORDER BY datetime(t.date) DESC, t.id DESC`,
+     ORDER BY datetime(t.date) DESC, t.rowid DESC`,
     [startInclusiveIso, endExclusiveIso],
   );
 }
@@ -2318,7 +2318,7 @@ export async function getTransactionsSince(startInclusiveIso: string): Promise<T
      FROM transactions t
      JOIN categories c ON c.id = t.category_id
      WHERE t.date >= ?
-     ORDER BY datetime(t.date) DESC, t.id DESC`,
+     ORDER BY datetime(t.date) DESC, t.rowid DESC`,
     [startInclusiveIso],
   );
 }

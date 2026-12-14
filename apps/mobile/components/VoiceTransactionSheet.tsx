@@ -45,7 +45,9 @@ import type { Category, SimulatedAccount } from '@/types';
 
 const EXAMPLE = '« 50 $ d’essence chez Petro-Canada »';
 /** One height for every phase — the sheet never jumps. */
-const SHEET_HEIGHT_RATIO = 0.52;
+/** Compact while listening (orb + one line + Terminer); taller only for the recap form. */
+const SHEET_HEIGHT_RATIO = 0.36;
+const SHEET_RESULT_HEIGHT_RATIO = 0.52;
 
 const ERROR_COPY: Record<VoiceCaptureErrorKind, { icon: string; title: string; message: string }> = {
   permission: { icon: 'mic-off-outline', title: 'Micro non autorisé', message: 'Autorise le micro dans les réglages de l’appareil.' },
@@ -407,7 +409,7 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
       hideTitleRow
       glass
       handle={handle}
-      heightRatio={SHEET_HEIGHT_RATIO}
+      heightRatio={finished ? SHEET_RESULT_HEIGHT_RATIO : SHEET_HEIGHT_RATIO}
       scrollable={false}
       sheetStyle={styles.sheet}
       scrollContentContainerStyle={{

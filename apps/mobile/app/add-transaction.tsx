@@ -245,6 +245,8 @@ function toDateInputValue(value: string): string {
 function toTransactionDate(value: string): string {
   const day = value.trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return new Date().toISOString();
+  // Today keeps the real time so the newest entry sorts first; other days stay at noon.
+  if (day === toLocalDateInputValue(new Date().toISOString())) return new Date().toISOString();
   return new Date(`${day}T12:00:00`).toISOString();
 }
 

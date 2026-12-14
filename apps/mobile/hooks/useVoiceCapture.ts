@@ -144,6 +144,8 @@ export function useVoiceCapture(active: boolean): VoiceCapture {
   const lastLoudAtRef = useRef(0);
   /** Bruit ambiant estimé (0..1) — descend vite, remonte très lentement. */
   const noiseFloorRef = useRef(1);
+  /** Niveau de la voix (crête qui redescend lentement) — sert à reconnaître la fin de phrase. */
+  const speechPeakRef = useRef(0);
   const [silenceProgress, setSilenceProgress] = useState(0);
   const [speechDetected, setSpeechDetected] = useState(false);
 
@@ -277,12 +279,22 @@ export function useVoiceCapture(active: boolean): VoiceCapture {
     }
 
     const level = normalizeMetering(recorderState.metering);
-    const floor = noiseFloorRef.current;
-    // Plancher : suit immédiatement les creux, ne monte que très lentement (la voix ne le pollue pas).
-    noiseFloorRef.current = level < floor ? level : floor + (level - floor) * 0.01;
+    // Android renvoie ~-160 dBFS tant que le micro démarre : ces zéros ne sont pas du bruit
+    // ambiant. Les prendre figeait le plancher à 0, et le bruit de la pièce comptait alors
+    // comme de la parole : la capture ne s'arrêtait jamais.
+    if (level > 0.02) {
+      const floor = noiseFloorRef.current;
+      noiseFloorRef.current = level < floor ? level : floor + (level - floor) * 0.04;
+    }
+    speechPeakRef.current = Math.max(level, speechPeakRef.current * 0.99);
 
     const speechThreshold = Math.max(SPEECH_MIN_LEVEL, noiseFloorRef.current + SPEECH_MARGIN);
-    const silenceThreshold = noiseFloorRef.current + SILENCE_MARGIN;
+    // Silence = revenu près du bruit ambiant, OU nettement sous la voix (~-12 dB) : la fin
+    // de phrase se voit même si le plancher est mal estimé.
+    const silenceThreshold = Math.min(
+      speechThreshold - 0.02,
+      Math.max(noiseFloorRef.current + SILENCE_MARGIN, speechPeakRef.current - 0.2),
+    );
     if (level >= speechThreshold) {
       if (!speechSeenRef.current) setSpeechDetected(true);
       speechSeenRef.current = true;
@@ -299,6 +311,7 @@ export function useVoiceCapture(active: boolean): VoiceCapture {
       speechSeenRef.current = false;
       lastLoudAtRef.current = 0;
       noiseFloorRef.current = 1;
+      speechPeakRef.current = 0;
       setSilenceProgress(0);
       setSpeechDetected(false);
       return;
