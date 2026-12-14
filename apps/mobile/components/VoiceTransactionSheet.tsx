@@ -1,5 +1,8 @@
 /**
- * Dictée vocale d'une transaction (onglet Transactions, FAB commande vocale).
+ * Dictée vocale d'une transaction (bouton micro d'Accueil et d'Activité).
+ *
+ * En conversation : s'il manque le montant, le commerce ou le compte, l'app pose la
+ * question (à voix haute et à l'écran), réécoute, et fusionne la réponse.
  *
  * Le micro s'active tout seul à l'ouverture et s'arrête quand tu as fini de parler
  * (détection adaptative dans `useVoiceCapture`). Pendant l'écoute, l'orbe respire avec ta
@@ -8,7 +11,7 @@
  * Rien n'est enregistré sans confirmation : « Ajouter » ouvre le formulaire pré-rempli.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,9 +24,21 @@ import { VoiceOrb } from '@/components/voice/VoiceOrb';
 import { jakartaBoldText, jakartaMediumText, jakartaSemiboldText, moneyAmountTypography, spacing } from '@/constants/theme';
 import { useVoiceCapture, type VoiceCaptureErrorKind } from '@/hooks/useVoiceCapture';
 import { loadBudgetCategoriesForPicker } from '@/lib/budgetCategories';
+import { getSimulatedAccounts, getTransactions } from '@/lib/db';
+import { ensureDbReady } from '@/lib/init';
+import { KNOWN_MERCHANT_NAMES, QUEBEC_DEMO_MERCHANT_NAMES } from '@/lib/merchantLogo';
+import { speakQuestion } from '@/lib/speakQuestion';
+import {
+  accountFromAnswer,
+  mergeVoiceAnswer,
+  nextVoiceQuestion,
+  parseVoiceConversation,
+  type VoiceAccountOverride,
+  type VoiceQuestion,
+  type VoiceQuestionField,
+} from '@/lib/voiceFollowUp';
 import { formatDisplayMoneyAbsoluteExact } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
-import { parseSpokenTransaction } from '@/lib/parseSpokenTransaction';
 import { SHEET_HANDLE_DRAG_ZONE_HEIGHT } from '@/lib/sheet/useDraggableSheetGesture';
 import { useAppTheme } from '@/lib/themeContext';
 import type { Category, SimulatedAccount } from '@/types';
@@ -43,39 +58,131 @@ const ERROR_COPY: Record<VoiceCaptureErrorKind, { icon: string; title: string; m
 type Props = {
   visible: boolean;
   onClose: () => void;
-  accounts: readonly SimulatedAccount[];
-  /** Marchands connus (catalogue + historique) pour la reconnaissance du commerce. */
-  merchantNames: readonly string[];
 };
 
-export function VoiceTransactionSheet({ visible, onClose, accounts, merchantNames }: Props) {
+export function VoiceTransactionSheet({ visible, onClose }: Props) {
   const router = useRouter();
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const { status, errorKind, transcript, level, silenceProgress, speechDetected, stop, retry, editTranscript } =
-    useVoiceCapture(visible);
+  /** Brouillon complet : plus de question, on montre le récapitulatif. */
+  const [finished, setFinished] = useState(false);
+  /** Pendant que l'app parle, le micro est coupé (sinon il s'entendrait). */
+  const [speaking, setSpeaking] = useState(false);
+  const { status, errorKind, transcript, level, silenceProgress, speechDetected, stop, retry } = useVoiceCapture(
+    visible && !finished && !speaking,
+  );
   const [categories, setCategories] = useState<Category[]>([]);
+  const [accounts, setAccounts] = useState<SimulatedAccount[]>([]);
+  const [merchantNames, setMerchantNames] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
+  /** Phrase d'origine + réponses fusionnées. */
+  const [conversation, setConversation] = useState('');
+  const [accountOverride, setAccountOverride] = useState<VoiceAccountOverride | null>(null);
+  const [question, setQuestion] = useState<VoiceQuestion | null>(null);
+  const askedRef = useRef(new Set<VoiceQuestionField>());
+  const handledRef = useRef(false);
 
+  const resetConversation = useCallback(() => {
+    setFinished(false);
+    setSpeaking(false);
+    setConversation('');
+    setAccountOverride(null);
+    setQuestion(null);
+    setEditing(false);
+    askedRef.current = new Set();
+    handledRef.current = false;
+  }, []);
+
+  // Comptes, catégories et commerces connus, chargés à l'ouverture (la feuille vit sous la barre d'onglets).
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
-    void loadBudgetCategoriesForPicker()
-      .then((loaded) => !cancelled && setCategories(loaded))
-      .catch(() => !cancelled && setCategories([]));
+    void (async () => {
+      try {
+        await ensureDbReady();
+        const [loadedCategories, loadedAccounts, transactions] = await Promise.all([
+          loadBudgetCategoriesForPicker().catch(() => [] as Category[]),
+          getSimulatedAccounts(),
+          getTransactions(),
+        ]);
+        if (cancelled) return;
+        const names = new Set<string>([...QUEBEC_DEMO_MERCHANT_NAMES, ...KNOWN_MERCHANT_NAMES]);
+        for (const tx of transactions) {
+          const label = tx.type === 'expense' ? tx.label.trim() : '';
+          if (label) names.add(label);
+        }
+        setCategories(loadedCategories);
+        setAccounts(loadedAccounts);
+        setMerchantNames([...names]);
+      } catch {
+        // Sans données, la dictée marche quand même ; il y aura juste plus de questions.
+      }
+    })();
     return () => {
       cancelled = true;
     };
   }, [visible]);
 
+  const context = useMemo(
+    () => ({ accounts, categories, merchants: merchantNames }),
+    [accounts, categories, merchantNames],
+  );
+
+  // Chaque phrase entendue : on la fusionne, puis on pose la prochaine question ou on montre le brouillon.
   useEffect(() => {
-    if (status !== 'ready') setEditing(false);
-  }, [status]);
+    if (status !== 'ready') {
+      handledRef.current = false;
+      return;
+    }
+    if (handledRef.current) return;
+    handledRef.current = true;
+
+    let text = conversation;
+    let override = accountOverride;
+    if (!question) text = transcript;
+    else if (question.field === 'account') override = accountFromAnswer(transcript, context) ?? override;
+    else text = mergeVoiceAnswer(conversation, question.field, transcript);
+
+    const draft = parseVoiceConversation(text, context, override);
+    const next = nextVoiceQuestion(draft, context, askedRef.current);
+    if (next) {
+      askedRef.current.add(next.field);
+      setSpeaking(true);
+    }
+    setConversation(text);
+    setAccountOverride(override);
+    setQuestion(next);
+    if (!next) setFinished(true);
+  }, [accountOverride, context, conversation, question, status, transcript]);
+
+  // Lire la question, puis rouvrir le micro (le hook redémarre dès que `speaking` repasse à false).
+  useEffect(() => {
+    if (!question || finished) return;
+    const cancel = speakQuestion(question.prompt, () => setSpeaking(false));
+    return () => {
+      cancel();
+      setSpeaking(false);
+    };
+  }, [finished, question]);
 
   const parsed = useMemo(
-    () => parseSpokenTransaction(transcript, { accounts, categories, merchants: merchantNames }),
-    [accounts, categories, merchantNames, transcript],
+    () => parseVoiceConversation(conversation, context, accountOverride),
+    [accountOverride, context, conversation],
   );
+
+  /** « Passer » : question suivante, ou le brouillon s'il n'y en a plus. */
+  const handleSkip = useCallback(() => {
+    tapHaptic();
+    const next = nextVoiceQuestion(parsed, context, askedRef.current);
+    if (next) {
+      askedRef.current.add(next.field);
+      setSpeaking(true);
+      setQuestion(next);
+    } else {
+      setQuestion(null);
+      setFinished(true);
+    }
+  }, [context, parsed]);
   const category = useMemo(
     () => categories.find((c) => c.id === parsed.categoryId) ?? null,
     [categories, parsed.categoryId],
@@ -89,19 +196,23 @@ export function VoiceTransactionSheet({ visible, onClose, accounts, merchantName
     if (parsed.merchant) params.label = parsed.merchant;
     if (parsed.type === 'expense' && parsed.categoryId) params.categoryId = parsed.categoryId;
     if (parsed.accountId) params.accountId = parsed.accountId;
+    resetConversation();
     onClose();
     router.push({ pathname: '/add-transaction', params });
-  }, [onClose, parsed, router]);
+  }, [onClose, parsed, resetConversation, router]);
 
+  /** « Redire » repart de zéro ; « Réessayer » après une erreur réécoute la même question. */
   const handleRetry = useCallback(() => {
     tapHaptic();
-    retry();
-  }, [retry]);
+    if (finished) resetConversation();
+    else retry();
+  }, [finished, resetConversation, retry]);
 
   const handleClose = useCallback(() => {
     tapHaptic();
+    resetConversation();
     onClose();
-  }, [onClose]);
+  }, [onClose, resetConversation]);
 
   const handle = (
     <View style={styles.handleBar}>
@@ -114,21 +225,57 @@ export function VoiceTransactionSheet({ visible, onClose, accounts, merchantName
 
   function renderListening() {
     const thinking = status === 'transcribing';
-    const title = thinking ? 'Je comprends…' : status === 'starting' ? 'Un instant…' : speechDetected ? 'Je t’écoute…' : 'Parle naturellement';
+    const draftLine = question
+      ? [
+          parsed.amount !== null ? formatDisplayMoneyAbsoluteExact(parsed.amount) : null,
+          parsed.merchant,
+          parsed.accountLabel,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : '';
+    const title = thinking
+      ? 'Je comprends…'
+      : question
+        ? question.prompt
+        : status === 'starting'
+          ? 'Un instant…'
+          : speechDetected
+            ? 'Je t’écoute…'
+            : 'Parle naturellement';
     const hint = thinking
       ? 'Analyse de ce que tu viens de dire'
       : silenceProgress > 0
         ? 'Je termine…'
-        : speechDetected
-          ? 'Je m’arrête quand tu as fini'
-          : `Par ex. ${EXAMPLE}`;
+        : question
+          ? question.hint
+          : speechDetected
+            ? 'Je m’arrête quand tu as fini'
+            : `Par ex. ${EXAMPLE}`;
     return (
       <View style={styles.center}>
+        {draftLine ? (
+          <Text style={[styles.draftLine, { color: colors.textMuted }]} numberOfLines={1}>
+            {draftLine}
+          </Text>
+        ) : null}
         <VoiceOrb mode={thinking ? 'thinking' : status === 'listening' ? 'listening' : 'idle'} level={level} silenceProgress={silenceProgress} />
         <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
         <Text style={[styles.hint, { color: colors.textMuted }]} numberOfLines={2}>
           {hint}
         </Text>
+        <View style={styles.pillRow}>
+        {question && !thinking ? (
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel="Passer cette question"
+            onPress={handleSkip}
+            scaleTo={0.95}
+            style={[styles.secondaryPill, { backgroundColor: colors.surfaceElevated }]}
+          >
+            <Text style={[styles.secondaryPillText, { color: colors.text }]}>Passer</Text>
+          </PressScale>
+        ) : null}
         {status === 'listening' ? (
           <PressScale
             accessibilityRole="button"
@@ -144,6 +291,7 @@ export function VoiceTransactionSheet({ visible, onClose, accounts, merchantName
             <Text style={[styles.secondaryPillText, { color: colors.text }]}>Terminer</Text>
           </PressScale>
         ) : null}
+        </View>
       </View>
     );
   }
@@ -167,8 +315,8 @@ export function VoiceTransactionSheet({ visible, onClose, accounts, merchantName
   function renderTranscript() {
     return editing ? (
       <TextInput
-        value={transcript}
-        onChangeText={editTranscript}
+        value={conversation}
+        onChangeText={setConversation}
         autoFocus
         onBlur={() => setEditing(false)}
         style={[styles.quoteInput, { color: colors.text, backgroundColor: colors.surfaceElevated }]}
@@ -177,7 +325,7 @@ export function VoiceTransactionSheet({ visible, onClose, accounts, merchantName
     ) : (
       <Pressable accessibilityRole="button" accessibilityLabel="Modifier la transcription" onPress={() => setEditing(true)} hitSlop={6}>
         <Text style={[styles.quote, { color: colors.textMuted }]} numberOfLines={2}>
-          « {transcript} »  <Text style={{ color: colors.textSecondary }}>Modifier</Text>
+          « {conversation} »  <Text style={{ color: colors.textSecondary }}>Modifier</Text>
         </Text>
       </Pressable>
     );
@@ -257,6 +405,7 @@ export function VoiceTransactionSheet({ visible, onClose, accounts, merchantName
       visible={visible}
       onClose={handleClose}
       hideTitleRow
+      glass
       handle={handle}
       heightRatio={SHEET_HEIGHT_RATIO}
       scrollable={false}
@@ -269,11 +418,7 @@ export function VoiceTransactionSheet({ visible, onClose, accounts, merchantName
       }}
     >
       <View style={styles.body}>
-        {status === 'error' && errorKind
-          ? renderError(errorKind)
-          : status === 'ready'
-            ? renderResult()
-            : renderListening()}
+        {finished ? renderResult() : status === 'error' && errorKind ? renderError(errorKind) : renderListening()}
       </View>
     </BottomSheet>
   );
@@ -314,6 +459,8 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     marginTop: spacing.sm,
   },
+  pillRow: { flexDirection: 'row', gap: spacing.sm },
+  draftLine: { ...jakartaSemiboldText, fontSize: 13, marginBottom: spacing.xs },
   secondaryPillText: { ...jakartaSemiboldText, fontSize: 13.5 },
   stopGlyph: { width: 10, height: 10, borderRadius: 2 },
   errorIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },

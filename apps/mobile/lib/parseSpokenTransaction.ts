@@ -504,6 +504,14 @@ function extractMerchantAfterPreposition(spendWords: string): string | null {
   return null;
 }
 
+/** Réponse courte à « Avec quel compte ? » (ex. « la Visa », « Desjardins chèque »). */
+export function resolveSpokenAccount(
+  answer: string,
+  accounts: readonly SimulatedAccount[],
+): { accountId: string | null; accountLabel: string | null } {
+  return resolveAccount(normalizeWords(answer), accounts);
+}
+
 // ---------------------------------------------------------------------------
 // Entrée publique
 // ---------------------------------------------------------------------------

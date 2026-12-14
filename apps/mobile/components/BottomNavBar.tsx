@@ -1,5 +1,6 @@
 import { GlassFab } from '@/components/GlassFab';
 import { VoiceCommandIcon } from '@/components/icons/VoiceCommandIcon';
+import { VoiceTransactionSheet } from '@/components/VoiceTransactionSheet';
 import { AddTransactionFab } from '@/components/tabbar/AddTransactionFab';
 import { FabAutoHide } from '@/components/tabbar/FabAutoHide';
 import { SpeedDialFab, type SpeedDialAction } from '@/components/tabbar/SpeedDialFab';
@@ -123,7 +124,7 @@ function TabIcon({ name, active, color }: { name: TabItem['icon']; active: boole
  * Custom `Tabs` bar. The row is in normal flow so the navigator slot matches the
  * dock and does not leave an empty band above it. Web and Android use a solid fill;
  * iOS blurs the content behind the same row.
- * Voice dictation stays a separate control, only on Activity, drawn above the row.
+ * Voice dictation: a mic FAB on Home (alone) and on Activity (above « + »); one sheet for both.
  */
 export function AppBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const pathname = usePathname();
@@ -136,12 +137,16 @@ export function AppBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarP
   const currentTab = ROUTE_TO_TAB_KEY[activeRouteName] ?? '';
   const showVoice =
     SHOW_TRANSACTIONS_TAB_FABS && activeRouteName === 'transactions' && !hideTabFabs;
+  const showHomeVoice = activeRouteName === 'index' && !hideTabFabs;
+  const [voiceOpen, setVoiceOpen] = useState(false);
 
   const showAgendaAdd = activeRouteName === 'goals' && !hideTabFabs && !agendaManaging;
 
   useEffect(() => {
     resetFabScroll();
   }, [activeRouteName]);
+
+  useEffect(() => uiEvents.subscribeVoiceTransaction(() => setVoiceOpen(true)), []);
 
   useEffect(() => uiEvents.subscribeAgendaManageFabState((state) => setAgendaManaging(state.managing)), []);
 
@@ -192,6 +197,17 @@ export function AppBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarP
           </GlassFab>
         </FabAutoHide>
       ) : null}
+      {showHomeVoice ? (
+        <FabAutoHide>
+          <GlassFab
+            onPress={onVoicePress}
+            accessibilityLabel="Ajouter une transaction à la voix"
+            style={styles.homeVoiceFab}
+          >
+            <VoiceCommandIcon size={22} color={transactionsFabGlyphColor(colors)} />
+          </GlassFab>
+        </FabAutoHide>
+      ) : null}
       {showAgendaAdd ? (
         <FabAutoHide>
           <SpeedDialFab
@@ -205,6 +221,7 @@ export function AppBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarP
         </FabAutoHide>
       ) : null}
       <BottomNavBar currentTab={currentTab} onTabPress={onTabPress} />
+      <VoiceTransactionSheet visible={voiceOpen} onClose={() => setVoiceOpen(false)} />
     </View>
   );
 }
@@ -254,6 +271,14 @@ const styles = StyleSheet.create({
     right: FAB_RIGHT,
     bottom: '100%',
     marginBottom: FAB_RIGHT_GAP_BOTTOM + TRANSACTIONS_FAB_SIZE + TRANSACTIONS_FAB_STACK_GAP,
+    zIndex: 2,
+  },
+  // Home: alone, so lifted into the thumb's natural arc instead of hugging the tab bar.
+  homeVoiceFab: {
+    position: 'absolute',
+    right: FAB_RIGHT,
+    bottom: '100%',
+    marginBottom: FAB_RIGHT_GAP_BOTTOM + 72,
     zIndex: 2,
   },
   voiceFab: {

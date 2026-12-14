@@ -36,7 +36,6 @@ import {
   TransactionsViewHeader,
   type HistoryTypeFilter,
 } from '@/components/transactions/TransactionsViewHeader';
-import { VoiceTransactionSheet } from '@/components/VoiceTransactionSheet';
 import { TRANSACTIONS_FAB_STACK_HEIGHT } from '@/constants/fabStyles';
 import {
   FLOATING_NAV_CONTENT_PADDING,
@@ -59,8 +58,7 @@ import {
 } from '@/lib/transactionListUtils';
 import { getTransactions, getSimulatedAccounts } from '@/lib/db';
 import { ensureDbReady } from '@/lib/init';
-import { dataEvents, uiEvents } from '@/lib/events';
-import { KNOWN_MERCHANT_NAMES, QUEBEC_DEMO_MERCHANT_NAMES } from '@/lib/merchantLogo';
+import { dataEvents } from '@/lib/events';
 import { tapHaptic } from '@/lib/haptics';
 import { openTransactionDetail } from '@/lib/openTransactionDetail';
 import { UNIFORM_ACTION_BUTTON_MIN_HEIGHT } from '@/lib/uniformGroupStyles';
@@ -132,7 +130,6 @@ export default function TransactionsScreen() {
   }, []);
   const filterCount = activeTxFilterCount(filters);
   const [searchQuery, setSearchQuery] = useState('');
-  const [voiceSheetOpen, setVoiceSheetOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const savingsGoals = useSavingsGoals();
 
@@ -153,7 +150,6 @@ export default function TransactionsScreen() {
     });
   }, [load]);
 
-  useEffect(() => uiEvents.subscribeVoiceTransaction(() => setVoiceSheetOpen(true)), []);
 
   useRefreshOnFocus(load, { minIntervalMs: 5_000 });
   useScrollToTopOnTabSwitch(
@@ -180,17 +176,6 @@ export default function TransactionsScreen() {
     }
     return [...map.entries()].sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0));
   }, [filteredItems]);
-
-  /** Catalogue Québec/Canada + commerces déjà saisis — base de reconnaissance de la dictée. */
-  const knownMerchantNames = useMemo(() => {
-    const names = new Set<string>([...QUEBEC_DEMO_MERCHANT_NAMES, ...KNOWN_MERCHANT_NAMES]);
-    for (const tx of items) {
-      if (tx.type !== 'expense') continue;
-      const label = tx.label.trim();
-      if (label) names.add(label);
-    }
-    return [...names];
-  }, [items]);
 
   const handlePressTransaction = useCallback((transactionId: string) => {
     openTransactionDetail(transactionId);
@@ -375,12 +360,6 @@ export default function TransactionsScreen() {
           anchorY={filterAnchorY}
         />
 
-        <VoiceTransactionSheet
-          visible={voiceSheetOpen}
-          onClose={() => setVoiceSheetOpen(false)}
-          accounts={simulatedAccounts}
-          merchantNames={knownMerchantNames}
-        />
       </View>
     </PageTransition>
   );
