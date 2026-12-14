@@ -493,7 +493,7 @@ export function SummaryCard({
             <FitText
               style={
                 walletType
-                  ? [styles.summaryEyebrow, { color: colors.textMuted }]
+                  ? [styles.summaryEyebrow, { color: colors.text }] // white: the muted caption was too faint
                   : labelVariant === 'title'
                     ? [styles.summaryTitle, jakartaSemiboldText, { color: colors.text }]
                     : [styles.summaryLabel, { color: colors.textMuted }]
