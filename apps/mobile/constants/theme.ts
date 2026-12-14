@@ -148,7 +148,7 @@ export const darkColors = {
   /** Premium boolean toggle — off track */
   toggleTrackOff: 'rgba(255, 255, 255, 0.15)',
   /** Premium boolean toggle — on track (accent green at reduced opacity) */
-  toggleTrackOn: 'rgba(34, 197, 94, 0.32)',
+  toggleTrackOn: '#56685C',
   /** Premium boolean toggle — thumb (light gray / white) */
   toggleThumb: '#F4F4F5',
   /** Premium boolean toggle — track hairline */
@@ -223,7 +223,7 @@ export const lightColors = {
   input: '#F4F4F7',
   accentGreen: '#16A34A',
   toggleTrackOff: '#D4D4DC',
-  toggleTrackOn: 'rgba(34, 197, 94, 0.24)',
+  toggleTrackOn: '#A7B8AC',
   toggleThumb: '#FFFFFF',
   toggleBorder: 'rgba(0, 0, 0, 0.08)',
   codeBg: '#E4E4EA',

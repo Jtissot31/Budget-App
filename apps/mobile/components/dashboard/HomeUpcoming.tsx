@@ -112,7 +112,7 @@ export function NextPayments({
               {/* Warning sits under the name as plain amber text — no banner, no icon. */}
               {nextShortfall > 0 ? (
                 <Text style={[styles.sub, jakartaMediumText, { color: AMBER }]} numberOfLines={1}>
-                  {`Fonds manquants · il manque ${formatDisplayMoneyAbsolute(nextShortfall)}`}
+                  {`Manque ${formatDisplayMoneyAbsolute(Math.ceil(nextShortfall))}`}
                 </Text>
               ) : null}
               <FitText style={[styles.sub, jakartaRegularText, { color: colors.textMuted }]}>
@@ -139,21 +139,22 @@ export function NextPayments({
       {others.map(({ dateKey, bill }, index) => {
         const days = daysUntil(dateKey);
         // Warn only for what's actually due soon: within 3 days of the featured payment.
-        const short = days - nextDays <= WARN_WINDOW_DAYS && (shortfallFor?.({ dateKey, bill }) ?? 0) > 0;
+        const missing = shortfallFor?.({ dateKey, bill }) ?? 0;
+        const short = days - nextDays <= WARN_WINDOW_DAYS && missing > 0;
         return (
           <ListRow
             key={`${bill.sourceId ?? bill.name}:${dateKey}`}
             leading={<PayIcon bill={bill} />}
             title={bill.name}
             // Warning under the name only when money is short; the countdown sits above the amount.
-            subtitle={short ? 'Fonds manquants' : undefined}
+            subtitle={short ? `Manque ${formatDisplayMoneyAbsolute(Math.ceil(missing))}` : undefined}
             subtitleColor={short ? AMBER : undefined}
             valueAbove={countdownLabel(days)}
             value={`−${formatDisplayMoneyAbsolute(bill.amount)}`}
             compactValue
             isLast={index === others.length - 1}
             onPress={() => onOpen({ dateKey, bill })}
-            accessibilityLabel={`${bill.name}, ${formatDisplayMoneyAbsolute(bill.amount)}, ${countdownLabel(days)}${short ? ', fonds manquants' : ''}`}
+            accessibilityLabel={`${bill.name}, ${formatDisplayMoneyAbsolute(bill.amount)}, ${countdownLabel(days)}${short ? `, il manque ${formatDisplayMoneyAbsolute(Math.ceil(missing))}` : ''}`}
           />
         );
       })}
