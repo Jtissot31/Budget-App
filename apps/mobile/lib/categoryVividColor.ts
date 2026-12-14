@@ -1,34 +1,33 @@
 /**
  * Vivid, distinct glyph colour per budget category (Budget list, « Où va ton argent »).
  * Common categories get a colour that means something; the rest get a stable one from
- * their name. Red is left out: it means « over budget » on these screens.
+ * their name. One cool family (no red, orange or yellow): red means « over budget » here.
  *
  * Test : npx --yes tsx --tsconfig tsconfig.json lib/categoryVividColor.test.ts
  */
 
+/** One analogous family — green → teal → blue → indigo — so slices sit together instead of clashing. */
 const PALETTE = [
-  '#0A84FF', // blue
   '#30D158', // green
-  '#FF9F0A', // orange
-  '#BF5AF2', // purple
-  '#FFD60A', // yellow
-  '#64D2FF', // cyan
-  '#FF375F', // pink
-  '#5E5CE6', // indigo
+  '#34C7A0', // mint
   '#40C8E0', // teal
-  '#AC8E68', // tan
+  '#64D2FF', // cyan
+  '#4FA3FF', // sky
+  '#0A84FF', // blue
+  '#5E5CE6', // indigo
+  '#7D7AFF', // periwinkle
 ] as const;
 
 const KEYWORDS: { pattern: RegExp; color: string }[] = [
-  { pattern: /transport|essence|auto|voiture|gas/, color: '#0A84FF' },
   { pattern: /epicerie|courses|marche/, color: '#30D158' },
-  { pattern: /restaurant|cafe|resto/, color: '#FF9F0A' },
-  { pattern: /loisir|divertissement|sortie/, color: '#BF5AF2' },
-  { pattern: /facture|abonnement|telephone|internet/, color: '#FFD60A' },
-  { pattern: /sante|pharmacie|medic/, color: '#FF375F' },
+  { pattern: /restaurant|cafe|resto/, color: '#34C7A0' },
   { pattern: /logement|loyer|hypotheque|maison/, color: '#40C8E0' },
-  { pattern: /shopping|vetement|magasin/, color: '#5E5CE6' },
   { pattern: /epargne|placement|investissement/, color: '#64D2FF' },
+  { pattern: /facture|abonnement|telephone|internet/, color: '#4FA3FF' },
+  { pattern: /transport|essence|auto|voiture|gas/, color: '#0A84FF' },
+  { pattern: /loisir|divertissement|sortie/, color: '#5E5CE6' },
+  { pattern: /sante|pharmacie|medic/, color: '#7D7AFF' },
+  { pattern: /shopping|vetement|magasin/, color: '#34C7A0' },
 ];
 
 function fold(text: string): string {
