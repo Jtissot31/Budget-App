@@ -8,6 +8,7 @@ import { BudgetCategoryDetailSheet } from '@/components/budget/BudgetCategoryDet
 import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
 import { BudgetCategoryTile } from '@/components/budget/BudgetCategoryTile';
 import { LoansSection } from '@/components/loans/LoansSection';
+import { BudgetPieView } from '@/components/budget/BudgetPieView';
 import { BudgetSuggestions } from '@/components/budget/BudgetSuggestions';
 import { AppIcon } from '@/components/icons/AppIcon';
 import {
@@ -90,6 +91,8 @@ export default function BudgetScreen() {
   const { colors, isLight } = useAppTheme();
   const scrollRef = useRef<ScrollView>(null);
 
+  /** Catégories as a donut (« Tarte ») instead of the list. */
+  const [pieView, setPieView] = useState(false);
   const [cached] = useState(() => readScreenCache<BudgetCategoryUiModel[]>(BUDGET_CACHE_KEY));
   const [categories, setCategories] = useState<BudgetCategoryUiModel[]>(cached ?? []);
   /** False until the first month finishes loading — avoids flashing the empty state. */
@@ -338,14 +341,29 @@ export default function BudgetScreen() {
                   title="Catégories"
                   trailing={
                     <View style={styles.sectionActions}>
-                      <TextAction
-                        label={managingCategories ? 'Terminé' : 'Modifier'}
-                        onPress={toggleManagingCategories}
-                      />
+                      {!managingCategories ? (
+                        <PillButton
+                          label={pieView ? 'Liste' : 'Tarte'}
+                          icon={pieView ? 'list' : 'pie-chart'}
+                          accessibilityLabel={pieView ? 'Afficher en liste' : 'Afficher en tarte'}
+                          onPress={() => setPieView((value) => !value)}
+                        />
+                      ) : null}
+                      {!pieView || managingCategories ? (
+                        <TextAction
+                          label={managingCategories ? 'Terminé' : 'Modifier'}
+                          onPress={toggleManagingCategories}
+                        />
+                      ) : null}
                     </View>
                   }
                 />
-                {/* Same card as « Où va ton argent »: rows stacked with air, no hairlines. */}
+                {pieView && !managingCategories ? (
+                  <ListCard>
+                    <BudgetPieView categories={listCategories} onOpenCategory={onCategoryRowPress} />
+                  </ListCard>
+                ) : (
+                /* Same card as « Où va ton argent »: rows stacked with air, no hairlines. */
                 <ListCard style={styles.categoryCard}>
                   {listCategories.map((category, index) => (
                     <Reveal key={category.id} index={3 + index}>
@@ -382,6 +400,7 @@ export default function BudgetScreen() {
                     </View>
                   ) : null}
                 </ListCard>
+                )}
 
                 {managingCategories ? (
                   <Pressable
