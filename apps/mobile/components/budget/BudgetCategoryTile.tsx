@@ -48,10 +48,9 @@ export const BudgetCategoryTile = memo(function BudgetCategoryTile({
   // Budget tab only: red once over the limit (Accueil and Copilote keep amber), amber from 90 %, green otherwise.
   const ringColor = over ? colors.danger : nearLimit ? BUDGET_NEAR : colors.accentGreen;
   const pct = Math.round(ratio * 100);
-  // No minus sign: « −130 $ » read as a balance. The caption says which way it goes.
-  const leftLabel = formatDisplayMoneyAbsolute(Math.abs(over ? left : Math.max(0, left)));
-  // Read top to bottom as one phrase: « Dépassé de » 130 $, « Reste » 40 $.
-  const leftCaption = over ? 'Dépassé de' : 'Reste';
+  // One number: what's left, or the overrun in red with a minus. Whole dollars — the meta line has the detail.
+  const leftAmount = formatDisplayMoneyAbsolute(Math.round(Math.abs(over ? left : Math.max(0, left))));
+  const leftLabel = over ? `−${leftAmount}` : leftAmount;
   const ring = (
     <RingGauge progress={ratio} color={ringColor} size={layout === 'row' ? 48 : 54} stroke={4}>
       {/* Round tinted well — same shape as the savings-goal tile. */}
@@ -108,15 +107,14 @@ export const BudgetCategoryTile = memo(function BudgetCategoryTile({
             {category.name}
           </Text>
           <Text style={[styles.rowMeta, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
-            {`${formatDisplayMoneyAbsolute(category.spent)} sur ${formatDisplayMoneyAbsolute(category.limit)}`}
+            {`${formatDisplayMoneyAbsolute(Math.round(category.spent))} sur ${formatDisplayMoneyAbsolute(Math.round(category.limit))}`}
           </Text>
         </View>
         {selecting ? (
           selectMark
         ) : (
           <View style={styles.rowTrailing}>
-            <Text style={[styles.pct, jakartaSemiboldText, { color: ringColor }]} numberOfLines={1}>{leftCaption}</Text>
-            <Text style={[moneyAmountTypography({ tier: 'stat', fontSize: 18 }), styles.rowAmount, { color: colors.text }]} numberOfLines={1}>
+            <Text style={[moneyAmountTypography({ tier: 'stat', fontSize: 18 }), styles.rowAmount, { color: over ? colors.danger : colors.text }]} numberOfLines={1}>
               {leftLabel}
             </Text>
           </View>

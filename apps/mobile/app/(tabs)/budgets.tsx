@@ -263,13 +263,6 @@ export default function BudgetScreen() {
     return lastDay - now.getDate() + 1;
   }, [viewingCurrent]);
 
-  const overNames = listCategories.filter((c) => c.usage.isOverBudget).map((c) => c.name);
-  const overCount = overNames.length;
-  // Name what to look at: « Shopping à revoir », « Shopping et Loisirs à revoir », « Shopping, Loisirs +1 à revoir ».
-  const overLabel =
-    overCount <= 2
-      ? `${overNames.join(' et ')} à revoir`
-      : `${overNames.slice(0, 2).join(', ')} +${overCount - 2} à revoir`;
 
   return (
     <PageTransition>
@@ -318,15 +311,10 @@ export default function BudgetScreen() {
                   walletType
                   centerStats
                   label={remaining < 0 ? 'Dépassement' : 'Il te reste'}
-                  amount={signedMoney(remaining)}
-                  amountValue={remaining}
+                  amount={signedMoney(Math.round(remaining))}
+                  amountValue={Math.round(remaining)}
                   formatAmount={signedMoney}
                   amountColor={colors.text}
-                  badge={
-                    overCount > 0
-                      ? { label: overLabel, color: colors.textSecondary }
-                      : { label: 'Tout est sous contrôle', color: colors.accentGreen }
-                  }
                   aside={
                     <RingGauge progress={usedRatio} color={summaryRingColor} size={92} stroke={8}>
                       <Text style={[styles.ringValue, { color: colors.text }]}>{usedPct}%</Text>
@@ -334,10 +322,10 @@ export default function BudgetScreen() {
                     </RingGauge>
                   }
                   stats={[
-                    { label: 'Dépensé', value: formatDisplayMoneyAbsolute(totals.totalSpent) },
-                    { label: 'Prévu', value: formatDisplayMoneyAbsolute(totals.totalAllocated) },
+                    { label: 'Dépensé', value: formatDisplayMoneyAbsolute(Math.round(totals.totalSpent)) },
+                    { label: 'Prévu', value: formatDisplayMoneyAbsolute(Math.round(totals.totalAllocated)) },
                     viewingCurrent && remaining > 0 && daysLeft > 0
-                      ? { label: 'Par jour', value: formatDisplayMoneyAbsolute(remaining / daysLeft) }
+                      ? { label: 'Par jour', value: formatDisplayMoneyAbsolute(Math.round(remaining / daysLeft)) }
                       : { label: 'Catégories', value: String(listCategories.length) },
                   ]}
                 />
