@@ -603,33 +603,6 @@ export function ProtoWalletHub() {
           </Reveal>
 
           <Reveal index={2} style={styles.section}>
-              <SectionLabel title="Prêts" />
-              {loanTotals.count > 1 ? (
-                <View style={styles.goalSummary}>
-                  <LoansOverview {...loanTotals} hidden={hideBalances} onPress={() => router.push('/loans')} />
-                </View>
-              ) : null}
-              {
-                <ListCard>
-                  {sortedLoans.map((loan) => (
-                    <View key={loan.id}>
-                      <LoanWideCard
-                        grouped
-                        name={formatLoanObligationName(loan)}
-                        icon={<UserPickedIconWell icon={resolveLoanIcon(loan)} size={34} iconSize={17} noBackground wellGlyphWhite />}
-                        principal={loan.principal}
-                        remaining={loan.balanceRemaining}
-                        hidden={hideBalances}
-                        onPress={() => router.push({ pathname: '/loan-detail', params: { loanId: loan.id } })}
-                      />
-                    </View>
-                  ))}
-                  <AddWideCard grouped label={loans.length === 0 ? 'Créer un prêt' : 'Ajouter un prêt'} onPress={() => setLoanFormOpen(true)} />
-                </ListCard>
-              }
-            </Reveal>
-
-          <Reveal index={3} style={styles.section}>
             <SectionLabel
               title="Objectifs"
               trailing={
@@ -683,6 +656,33 @@ export function ProtoWalletHub() {
               />
             ) : null}
           </Reveal>
+
+          <Reveal index={3} style={styles.section}>
+              <SectionLabel title="Prêts" />
+              {loanTotals.count > 1 ? (
+                <View style={styles.goalSummary}>
+                  <LoansOverview {...loanTotals} hidden={hideBalances} onPress={() => router.push('/loans')} />
+                </View>
+              ) : null}
+              {
+                <ListCard>
+                  {sortedLoans.map((loan) => (
+                    <View key={loan.id}>
+                      <LoanWideCard
+                        grouped
+                        name={formatLoanObligationName(loan)}
+                        icon={<UserPickedIconWell icon={resolveLoanIcon(loan)} size={34} iconSize={17} noBackground wellGlyphWhite />}
+                        principal={loan.principal}
+                        remaining={loan.balanceRemaining}
+                        hidden={hideBalances}
+                        onPress={() => router.push({ pathname: '/loan-detail', params: { loanId: loan.id } })}
+                      />
+                    </View>
+                  ))}
+                  <AddWideCard grouped label={loans.length === 0 ? 'Créer un prêt' : 'Ajouter un prêt'} onPress={() => setLoanFormOpen(true)} />
+                </ListCard>
+              }
+            </Reveal>
           </>
           ) : null}
 
