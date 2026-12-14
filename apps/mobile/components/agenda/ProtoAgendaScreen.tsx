@@ -43,7 +43,7 @@ import { useRefreshOnFocus, useScrollToTopOnTabSwitch } from '@/hooks/useRefresh
 import { ensureDbReady } from '@/lib/init';
 import { deleteRecurringPayment, getRecurringPayments, getSimulatedAccounts, getTransactions } from '@/lib/db';
 import { computePaymentShortfalls, shortfallKey } from '@/lib/paymentShortfalls';
-import { countdownLabel, daysUntil, ShortfallChip } from '@/components/dashboard/HomeUpcoming';
+import { CountdownTag, daysUntil, ShortfallChip } from '@/components/dashboard/HomeUpcoming';
 import { dataEvents, uiEvents } from '@/lib/events';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { daysUntilPayment } from '@/lib/paymentStatusBadge';
@@ -497,7 +497,7 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
         // Same layout as Accueil: countdown above the amount, shortfall chip under the name.
         subtitle={paid ? `Payé · ${formatListShortDate(dateKey)}` : undefined}
         titleBadge={missing > 0 ? <ShortfallChip amount={missing} /> : undefined}
-        valueAbove={paid ? undefined : countdownLabel(daysUntil(dateKey, new Date(`${todayKey}T12:00:00`)))}
+        valueAbove={paid ? undefined : <CountdownTag days={daysUntil(dateKey, new Date(`${todayKey}T12:00:00`))} dateKey={dateKey} />}
         compactValue
         value={`${isIncome ? '+' : '−'}${formatDisplayMoneyAbsolute(Math.abs(bill.amount))}`}
         valueColor={paid ? colors.textMuted : isIncome ? colors.accentGreen : colors.text}

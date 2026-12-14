@@ -179,7 +179,8 @@ type ListRowProps = {
   /** Quieter value (15 px semibold) for balance lists where the amount shouldn't dominate. */
   compactValue?: boolean;
   /** Right column, small muted line above the value (e.g. « Dans 2 j »). */
-  valueAbove?: string;
+  /** Small line above the value; a node (e.g. a countdown tag) renders as is. */
+  valueAbove?: ReactNode;
   /** Right column, small muted second line. */
   valueSub?: string;
   valueSubColor?: string;
@@ -262,7 +263,9 @@ export function ListRow({
         {trailing ?? (
           value != null || valueSub != null || valueAbove != null ? (
             <View style={[styles.valueCol, valueOnTitleLine && (subtitleAbove ? styles.valueColBottom : styles.valueColTop)]}>
-              {valueAbove ? (
+              {valueAbove != null && typeof valueAbove !== 'string' ? (
+                <View style={styles.valueAboveNode}>{valueAbove}</View>
+              ) : valueAbove ? (
                 <FitText
                   align="right"
                   minScale={0.8}
@@ -604,6 +607,7 @@ export const SECTION_GAP = spacing.lg;
 const styles = StyleSheet.create({
   titleBadge: { flexDirection: 'row', marginTop: 4 },
   valueAbove: { marginBottom: 4 },
+  valueAboveNode: { alignSelf: 'flex-end', marginBottom: 6 },
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -13,6 +13,7 @@ import { AnimatedBar, AreaSparkline, FitText, ListCard, ListRow, PressScale, Rin
 import {
   jakartaMediumText,
   jakartaRegularText,
+  jakartaExtraBoldText,
   jakartaSemiboldText,
   moneyAmountTypography,
   PAGE_PADDING_HORIZONTAL,
@@ -47,10 +48,31 @@ export function daysUntil(dateKey: string, now = new Date()): number {
   return Math.max(0, Math.round((due.getTime() - today.getTime()) / 86_400_000));
 }
 
-export function countdownLabel(days: number): string {
+/** « Aujourd'hui », « Demain », the weekday within the week (« Jeudi »), then « Dans N j ». */
+export function countdownLabel(days: number, dateKey?: string): string {
   if (days === 0) return 'Aujourd’hui';
   if (days === 1) return 'Demain';
+  if (dateKey && days > 1 && days < 7) {
+    const day = new Date(`${dateKey}T12:00:00`).toLocaleDateString('fr-CA', { weekday: 'long' });
+    return day.charAt(0).toUpperCase() + day.slice(1);
+  }
   return `Dans ${days} j`;
+}
+
+/**
+ * When a payment is due, as a solid tag above its amount — read first, before the amount.
+ * Today / tomorrow invert (white tag) so the urgent ones jump out; later ones sit on grey.
+ */
+export function CountdownTag({ days, dateKey }: { days: number; dateKey?: string }) {
+  const { colors } = useAppTheme();
+  const urgent = days <= 1;
+  return (
+    <View style={[styles.countdownTag, { backgroundColor: urgent ? colors.text : colors.surfaceElevated }]}>
+      <Text style={[styles.countdownTagText, { color: urgent ? colors.background : colors.text }]} numberOfLines={1}>
+        {countdownLabel(days, dateKey)}
+      </Text>
+    </View>
+  );
 }
 
 function weekdayLabel(dateKey: string): string {
@@ -134,9 +156,9 @@ export function NextPayments({
             ) : null}
           </View>
           <View style={styles.heroRight}>
-            <Text style={[styles.countdownText, jakartaSemiboldText, styles.countdownLift, { color: colors.textSecondary }]} numberOfLines={1}>
-              {countdownLabel(nextDays)}
-            </Text>
+            <View style={styles.countdownLift}>
+              <CountdownTag days={nextDays} dateKey={next.dateKey} />
+            </View>
             <FitText
               style={[moneyAmountTypography({ tier: 'stat', fontSize: 22 }), { color: colors.text }]}
               fontSize={22}
@@ -161,7 +183,7 @@ export function NextPayments({
             title={bill.name}
             // Shortfall as a small chip under the name; the countdown sits above the amount.
             titleBadge={short ? <ShortfallChip amount={missing} /> : undefined}
-            valueAbove={countdownLabel(days)}
+            valueAbove={<CountdownTag days={days} dateKey={dateKey} />}
             value={`−${formatDisplayMoneyAbsolute(bill.amount)}`}
             compactValue
             isLast={index === others.length - 1}
@@ -801,7 +823,9 @@ const styles = StyleSheet.create({
   hero: { gap: 16 },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   heroRight: { alignItems: 'flex-end', flexShrink: 0, maxWidth: '45%' },
-  countdownLift: { marginBottom: 4 },
+  countdownLift: { marginBottom: 6, alignSelf: 'flex-end' },
+  countdownTag: { height: 24, paddingHorizontal: 10, borderRadius: 12, justifyContent: 'center' },
+  countdownTagText: { ...jakartaExtraBoldText, fontSize: 13, lineHeight: 16 },
   chipRow: { flexDirection: 'row', marginTop: 6 },
   shortChip: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11 },
   shortChipText: { fontSize: 12, lineHeight: 15 },
