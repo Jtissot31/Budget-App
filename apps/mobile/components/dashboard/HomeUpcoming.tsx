@@ -9,7 +9,6 @@ import { StyleSheet, Text, View } from 'react-native';
 import { PayIcon } from '@/components/agenda/ProtoAgendaScreen';
 import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
 import { AppIcon } from '@/components/icons/AppIcon';
-import { categoryVividColor } from '@/lib/categoryVividColor';
 import { AnimatedBar, AreaSparkline, FitText, ListCard, ListRow, PressScale, RingGauge, withAlpha } from '@/components/kit';
 import {
   jakartaMediumText,
@@ -218,7 +217,7 @@ export function SpendingSnapshot({
             <View style={[styles.catRow, i === 0 && { marginTop: 14 }]}>
               {/* Same bare, colour-coded glyph as the Budget list. */}
               <View style={styles.catIcon}>
-                <BudgetCategoryIcon icon={c.icon} name={c.name} id={c.id} tint={categoryVividColor(c.name, c.id)} bare wellSize={36} glyphSize={24} />
+                <BudgetCategoryIcon icon={c.icon} name={c.name} id={c.id} tint={colors.text} bare wellSize={36} glyphSize={24} />
               </View>
               <View style={styles.catBody}>
                 <View style={styles.catLine}>

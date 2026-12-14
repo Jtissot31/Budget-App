@@ -7,7 +7,6 @@ import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal';
 import { BudgetCategoryDetailSheet } from '@/components/budget/BudgetCategoryDetailSheet';
 import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
 import { BudgetCategoryTile } from '@/components/budget/BudgetCategoryTile';
-import { LinearGradient } from 'expo-linear-gradient';
 import { LoansSection } from '@/components/loans/LoansSection';
 import { BudgetPieView } from '@/components/budget/BudgetPieView';
 import { BudgetSuggestions } from '@/components/budget/BudgetSuggestions';
@@ -386,14 +385,10 @@ export default function BudgetScreen() {
                   ))}
                   {peekCategory ? (
                     <View>
-                      {/* The fifth row fades out under a horizontal band, « Voir plus » on top. */}
+                      {/* The fifth row peeks, faded and cut, above « Voir plus ». The card colour is
+                          translucent, so a gradient overlay showed as a lighter band: fade by opacity. */}
                       <View style={styles.peek} pointerEvents="none">
                         <BudgetCategoryTile layout="row" grouped category={peekCategory} onPress={() => undefined} />
-                        <LinearGradient
-                          colors={[withAlphaHex(colors.containerBackground, 0), colors.containerBackground]}
-                          locations={[0, 0.85]}
-                          style={StyleSheet.absoluteFill}
-                        />
                       </View>
                       <Pressable
                         accessibilityRole="button"
@@ -528,19 +523,8 @@ function TextAction({ label, onPress }: { label: string; onPress: () => void }) 
 
 const CATEGORY_PREVIEW_COUNT = 4;
 
-/** #RRGGBB(AA) or rgba() → same colour at `alpha` (gradient start must be the card colour, fully clear). */
-function withAlphaHex(color: string, alpha: number): string {
-  const hex = color.match(/^#([0-9a-f]{6})/i);
-  if (hex) {
-    const n = parseInt(hex[1]!, 16);
-    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-  }
-  const rgba = color.match(/^rgba?\(([^,]+),([^,]+),([^,)]+)/);
-  return rgba ? `rgba(${rgba[1]},${rgba[2]},${rgba[3]}, ${alpha})` : 'transparent';
-}
-
 const styles = StyleSheet.create({
-  peek: { height: 46, overflow: 'hidden' },
+  peek: { height: 40, overflow: 'hidden', opacity: 0.3 },
   moreButton: {
     flexDirection: 'row',
     alignItems: 'center',
