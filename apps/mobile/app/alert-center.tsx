@@ -21,7 +21,6 @@ import { AlertTypePreferencesSheet } from '@/components/AlertTypePreferencesShee
 import { PageTransition } from '@/components/PageTransition';
 import {
   jakartaExtraBoldText,
-  jakartaRegularText,
   jakartaSemiboldText,
   PAGE_PADDING_HORIZONTAL,
   spacing,
@@ -121,9 +120,6 @@ export default function AlertCenterScreen() {
               </Text>
             </View>
             <View style={styles.heroMetaRow}>
-              <Text style={[styles.heroMeta, jakartaRegularText, { color: colors.textMuted }]} numberOfLines={1}>
-                {`${unreadCount} non lu${unreadCount > 1 ? 's' : ''} · ${items.length} message${items.length > 1 ? 's' : ''}`}
-              </Text>
               {unreadCount > 0 ? (
                 <Pressable
                   accessibilityRole="button"
@@ -201,7 +197,7 @@ const styles = StyleSheet.create({
   heroLine: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
   heroNumber: { fontSize: 44, lineHeight: 50 },
   heroLabel: { fontSize: 18, lineHeight: 23, flexShrink: 1 },
-  heroMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  heroMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 12 },
   heroMeta: { fontSize: 13, lineHeight: 18, flexShrink: 1 },
   heroAction: { fontSize: 13, lineHeight: 18 },
 });

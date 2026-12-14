@@ -1,6 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { AppIcon } from '@/components/icons/AppIcon';
-import { HomeAlertGlyph } from '@/components/alerts/HomeAlertGlyph';
 import { ListCard, PressScale, SectionLabel } from '@/components/kit';
 import { jakartaMediumText, jakartaRegularText, jakartaSemiboldText, spacing, typographyKit } from '@/constants/theme';
 import { useAppTheme } from '@/lib/themeContext';
@@ -55,15 +54,20 @@ function AlertRow({ item, isLast, onPress }: { item: AlertCenterItem; isLast: bo
           !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.containerBorder },
         ]}
       >
-        {/* Bare glyph, no tinted well: only urgent keeps colour, the rest stays grey. */}
+        {/* Solid glyph, no well: urgent keeps its colour, the rest is light grey. */}
         <View style={styles.icon}>
-          <HomeAlertGlyph icon={accent.icon} color={item.severity === 'danger' ? tone : colors.textMuted} size={20} />
+          <AppIcon
+            family="ionicons"
+            name={accent.icon === 'alert-triangle' || item.severity !== 'info' ? 'alert-circle' : 'information-circle'}
+            size={24}
+            color={item.severity === 'danger' ? tone : colors.textSecondary}
+          />
         </View>
         <View style={styles.copy}>
           <View style={styles.titleRow}>
             <Text
               style={[styles.title, item.read ? jakartaMediumText : jakartaSemiboldText, { color: colors.text }]}
-              numberOfLines={2}
+              numberOfLines={1}
             >
               {title}
             </Text>
@@ -74,11 +78,10 @@ function AlertRow({ item, isLast, onPress }: { item: AlertCenterItem; isLast: bo
               ) : null}
             </View>
           </View>
-          <Text style={[styles.body, jakartaRegularText, { color: colors.textMuted }]} numberOfLines={2}>
+          <Text style={[styles.body, jakartaRegularText, { color: colors.textMuted }]} numberOfLines={1}>
             {item.message}
           </Text>
         </View>
-        <AppIcon family="ionicons" name="chevron-forward" size={16} color={colors.textMuted} />
       </View>
     </PressScale>
   );
@@ -107,17 +110,9 @@ export function AlertCenterContent({
   return (
     <View style={styles.list}>
       {groups.map((group) => {
-        const unread = group.items.filter((item) => !item.read).length;
         return (
         <View key={group.group}>
-          <SectionLabel
-            title={ALERT_SEVERITY_GROUP_LABELS[group.group]}
-            trailing={
-              <Text style={[styles.groupCount, jakartaRegularText, { color: colors.textMuted }]} numberOfLines={1}>
-                {unread > 0 ? `${unread} non lu${unread > 1 ? 's' : ''}` : String(group.items.length)}
-              </Text>
-            }
-          />
+          <SectionLabel title={ALERT_SEVERITY_GROUP_LABELS[group.group]} />
           <ListCard>
             {group.items.map((item, index) => (
               <AlertRow
