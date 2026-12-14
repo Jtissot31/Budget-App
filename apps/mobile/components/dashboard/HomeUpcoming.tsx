@@ -69,6 +69,21 @@ function open(action: () => void) {
 
 /* ───────────────────────── Prochain paiement ───────────────────────── */
 
+/** Compact amber tag: warning glyph + missing amount (« ⚠ 65$ »). */
+function ShortfallChip({ amount }: { amount: number }) {
+  return (
+    <View
+      style={[styles.shortChip, { backgroundColor: withAlpha(AMBER, 0.14) }]}
+      accessibilityLabel={`Il manque ${formatDisplayMoneyAbsolute(Math.ceil(amount))}`}
+    >
+      <AppIcon family="ionicons" name="warning" size={12} color={AMBER} />
+      <Text style={[styles.shortChipText, jakartaSemiboldText, { color: AMBER }]}>
+        {formatDisplayMoneyAbsolute(Math.ceil(amount))}
+      </Text>
+    </View>
+  );
+}
+
 export function NextPayments({
   rows,
   onOpen,
@@ -97,42 +112,40 @@ export function NextPayments({
         onPress={() => open(() => onOpen(next))}
         style={[styles.featured, others.length > 0 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.containerBorder }]}
       >
-        <View style={styles.hero}>
-          <View style={styles.heroTop}>
-            <PayIcon bill={next.bill} />
-            <View style={styles.heroCopy}>
-              <FitText
-                style={[styles.heroName, jakartaSemiboldText, { color: colors.text }]}
-                fontSize={15}
-                lineHeight={20}
-                minScale={0.7}
-              >
-                {next.bill.name}
-              </FitText>
-              {/* Warning sits under the name as plain amber text — no banner, no icon. */}
-              {nextShortfall > 0 ? (
-                <Text style={[styles.sub, jakartaMediumText, { color: AMBER }]} numberOfLines={1}>
-                  {`Manque ${formatDisplayMoneyAbsolute(Math.ceil(nextShortfall))}`}
-                </Text>
-              ) : null}
-              <FitText style={[styles.sub, jakartaRegularText, { color: colors.textMuted }]}>
-                {[weekdayLabel(next.dateKey), next.bill.account].filter(Boolean).join(' · ')}
-              </FitText>
-            </View>
-          </View>
-          <View style={styles.heroBottom}>
+        {/* One row like the list below, just larger: name + chip / date · account, countdown over the amount. */}
+        <View style={styles.heroTop}>
+          <PayIcon bill={next.bill} />
+          <View style={styles.heroCopy}>
             <FitText
-              style={[moneyAmountTypography({ tier: 'stat', fontSize: 23 }), styles.heroAmount, { color: colors.text }]}
-              fontSize={23}
-              lineHeight={29}
+              style={[styles.heroName, jakartaSemiboldText, { color: colors.text }]}
+              fontSize={16}
+              lineHeight={21}
+              minScale={0.7}
+            >
+              {next.bill.name}
+            </FitText>
+            <FitText style={[styles.sub, jakartaRegularText, { color: colors.textMuted }]}>
+              {[weekdayLabel(next.dateKey), next.bill.account].filter(Boolean).join(' · ')}
+            </FitText>
+            {nextShortfall > 0 ? (
+              <View style={styles.chipRow}>
+                <ShortfallChip amount={nextShortfall} />
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.heroRight}>
+            <Text style={[styles.countdownText, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
+              {countdownLabel(nextDays)}
+            </Text>
+            <FitText
+              style={[moneyAmountTypography({ tier: 'stat', fontSize: 22 }), { color: colors.text }]}
+              fontSize={22}
+              lineHeight={27}
               minScale={0.6}
+              align="right"
             >
               {`−${formatDisplayMoneyAbsolute(next.bill.amount)}`}
             </FitText>
-            {/* Countdown as plain text next to the amount, no pill or dot. */}
-            <Text style={[styles.countdownText, jakartaSemiboldText, { color: colors.textSecondary }]} numberOfLines={1}>
-              {countdownLabel(nextDays)}
-            </Text>
           </View>
         </View>
       </PressScale>
@@ -146,9 +159,8 @@ export function NextPayments({
             key={`${bill.sourceId ?? bill.name}:${dateKey}`}
             leading={<PayIcon bill={bill} />}
             title={bill.name}
-            // Warning under the name only when money is short; the countdown sits above the amount.
-            subtitle={short ? `Manque ${formatDisplayMoneyAbsolute(Math.ceil(missing))}` : undefined}
-            subtitleColor={short ? AMBER : undefined}
+            // Shortfall as a small chip under the name; the countdown sits above the amount.
+            titleBadge={short ? <ShortfallChip amount={missing} /> : undefined}
             valueAbove={countdownLabel(days)}
             value={`−${formatDisplayMoneyAbsolute(bill.amount)}`}
             compactValue
@@ -787,6 +799,10 @@ const styles = StyleSheet.create({
   featured: { padding: 16 },
   hero: { gap: 16 },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heroRight: { alignItems: 'flex-end', flexShrink: 0, maxWidth: '45%' },
+  chipRow: { flexDirection: 'row', marginTop: 6 },
+  shortChip: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11 },
+  shortChipText: { fontSize: 12, lineHeight: 15 },
   heroCopy: { flexShrink: 1, flexGrow: 1, minWidth: 0 },
   heroName: { letterSpacing: -0.2 },
   heroBottom: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },

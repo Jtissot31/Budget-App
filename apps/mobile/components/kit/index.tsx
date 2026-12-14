@@ -171,6 +171,8 @@ type ListRowProps = {
   /** Override the muted subtitle colour (e.g. amber for « Demain »). */
   subtitleColor?: string;
   leading?: ReactNode;
+  /** Small tag on the title line, right after the name (e.g. a shortfall chip). */
+  titleBadge?: ReactNode;
   /** Right column, primary line (money uses transaction-row amount face). */
   value?: string;
   valueColor?: string;
@@ -203,6 +205,7 @@ export function ListRow({
   subtitle,
   subtitleColor,
   leading,
+  titleBadge,
   value,
   valueColor,
   compactValue = false,
@@ -253,6 +256,7 @@ export function ListRow({
           >
             {title}
           </Text>
+          {titleBadge ? <View style={styles.titleBadge}>{titleBadge}</View> : null}
           {subtitle && !subtitleAbove ? subtitleText : null}
         </View>
         {trailing ?? (
@@ -598,6 +602,7 @@ export function SummaryCard({
 export const SECTION_GAP = spacing.lg;
 
 const styles = StyleSheet.create({
+  titleBadge: { flexDirection: 'row', marginTop: 4 },
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
