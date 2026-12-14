@@ -455,11 +455,13 @@ const styles = StyleSheet.create({
   displayPressableStretch: {
     alignSelf: 'stretch',
   },
+  // Column Pressable: 'flex-end' here pushed the value to the bottom of tall rows
+  // (Limite mensuelle). Centre vertically; the inner row (displayRowRight) right-aligns.
   displayPressableRight: {
     alignSelf: 'stretch',
     flex: 1,
     minWidth: 0,
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
   },
   displayRowRight: {
     alignSelf: 'stretch',

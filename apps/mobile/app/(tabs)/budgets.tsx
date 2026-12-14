@@ -7,6 +7,7 @@ import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal';
 import { BudgetCategoryDetailSheet } from '@/components/budget/BudgetCategoryDetailSheet';
 import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
 import { BudgetCategoryTile } from '@/components/budget/BudgetCategoryTile';
+import { LinearGradient } from 'expo-linear-gradient';
 import { LoansSection } from '@/components/loans/LoansSection';
 import { BudgetPieView } from '@/components/budget/BudgetPieView';
 import { BudgetSuggestions } from '@/components/budget/BudgetSuggestions';
@@ -93,6 +94,7 @@ export default function BudgetScreen() {
 
   /** Catégories as a donut (« Tarte ») instead of the list. */
   const [pieView, setPieView] = useState(false);
+  const [showAllCategories, setShowAllCategories] = useState(false);
   const [cached] = useState(() => readScreenCache<BudgetCategoryUiModel[]>(BUDGET_CACHE_KEY));
   const [categories, setCategories] = useState<BudgetCategoryUiModel[]>(cached ?? []);
   /** False until the first month finishes loading — avoids flashing the empty state. */
@@ -182,6 +184,10 @@ export default function BudgetScreen() {
     router.setParams({ category: undefined });
   }, [categories, categoryParam, router]);
   const showAddButton = canAddBudgetCategory(categories.length);
+  /** Collapsed list: the first four, then a faded peek of the fifth and « Voir plus ». */
+  const collapsed = !managingCategories && !showAllCategories && listCategories.length > CATEGORY_PREVIEW_COUNT;
+  const shownCategories = collapsed ? listCategories.slice(0, CATEGORY_PREVIEW_COUNT) : listCategories;
+  const peekCategory = collapsed ? listCategories[CATEGORY_PREVIEW_COUNT] : undefined;
 
   const toggleManagingCategories = useCallback(() => {
     tapHaptic();
@@ -365,12 +371,12 @@ export default function BudgetScreen() {
                 ) : (
                 /* Same card as « Où va ton argent »: rows stacked with air, no hairlines. */
                 <ListCard style={styles.categoryCard}>
-                  {listCategories.map((category, index) => (
+                  {shownCategories.map((category, index) => (
                     <Reveal key={category.id} index={3 + index}>
                       <BudgetCategoryTile
                         layout="row"
                         grouped
-                        isLast={index === listCategories.length - 1 && !(!managingCategories && showAddButton)}
+                        isLast={index === shownCategories.length - 1 && !(!managingCategories && showAddButton)}
                         category={category}
                         selecting={managingCategories}
                         selected={selectedCategoryIds.includes(category.id)}
@@ -378,7 +384,44 @@ export default function BudgetScreen() {
                       />
                     </Reveal>
                   ))}
-                  {!managingCategories && showAddButton ? (
+                  {peekCategory ? (
+                    <View>
+                      {/* The fifth row fades out under a horizontal band, « Voir plus » on top. */}
+                      <View style={styles.peek} pointerEvents="none">
+                        <BudgetCategoryTile layout="row" grouped category={peekCategory} onPress={() => undefined} />
+                        <LinearGradient
+                          colors={[withAlphaHex(colors.containerBackground, 0), colors.containerBackground]}
+                          locations={[0, 0.85]}
+                          style={StyleSheet.absoluteFill}
+                        />
+                      </View>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Voir les ${listCategories.length} catégories`}
+                        onPress={() => setShowAllCategories(true)}
+                        hitSlop={8}
+                        style={styles.moreButton}
+                      >
+                        <Text style={[styles.moreText, { color: colors.text }]}>
+                          {`Voir plus · ${listCategories.length - CATEGORY_PREVIEW_COUNT}`}
+                        </Text>
+                        <AppIcon family="ionicons" name="chevron-down" size={16} color={colors.text} />
+                      </Pressable>
+                    </View>
+                  ) : null}
+                  {!collapsed && showAllCategories && !managingCategories ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Voir moins de catégories"
+                      onPress={() => setShowAllCategories(false)}
+                      hitSlop={8}
+                      style={styles.moreButton}
+                    >
+                      <Text style={[styles.moreText, { color: colors.textMuted }]}>Voir moins</Text>
+                      <AppIcon family="ionicons" name="chevron-up" size={16} color={colors.textMuted} />
+                    </Pressable>
+                  ) : null}
+                  {!managingCategories && showAddButton && !collapsed ? (
                     <View>
                       <PressScale
                         accessibilityRole="button"
@@ -483,7 +526,30 @@ function TextAction({ label, onPress }: { label: string; onPress: () => void }) 
   return <PillButton label={label} onPress={onPress} />;
 }
 
+const CATEGORY_PREVIEW_COUNT = 4;
+
+/** #RRGGBB(AA) or rgba() → same colour at `alpha` (gradient start must be the card colour, fully clear). */
+function withAlphaHex(color: string, alpha: number): string {
+  const hex = color.match(/^#([0-9a-f]{6})/i);
+  if (hex) {
+    const n = parseInt(hex[1]!, 16);
+    return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+  }
+  const rgba = color.match(/^rgba?\(([^,]+),([^,]+),([^,)]+)/);
+  return rgba ? `rgba(${rgba[1]},${rgba[2]},${rgba[3]}, ${alpha})` : 'transparent';
+}
+
 const styles = StyleSheet.create({
+  peek: { height: 46, overflow: 'hidden' },
+  moreButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingTop: 4,
+    paddingBottom: 12,
+  },
+  moreText: { ...jakartaSemiboldText, fontSize: 14 },
   screen: { flex: 1 },
   section: { marginBottom: SECTION_GAP + spacing.sm },
   starterSection: { gap: spacing.md },
