@@ -789,7 +789,8 @@ export function getFloatingTabBarOverlayInset(
  * plus the bar's 12px minimum bottom padding (web inset is often 0) and a 12px gap.
  * Safe-area inset is added by each screen (`insets.bottom + FLOATING_NAV_CONTENT_PADDING`).
  */
-const FLOATING_NAV_BASE_PADDING = 10 + 4 + 21 + 4 + 14 + 12 + 12;
+// Floating glass island: 8 + 48 tab + 8 padding, 10 above the system bar, plus 24 of air.
+const FLOATING_NAV_BASE_PADDING = 8 + 48 + 8 + 10 + 24;
 
 export const FLOATING_NAV_CONTENT_PADDING = FLOATING_NAV_BASE_PADDING;
 

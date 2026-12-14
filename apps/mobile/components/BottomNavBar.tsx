@@ -16,13 +16,13 @@ import { uiEvents } from '@/lib/events';
 import { resetFabScroll } from '@/lib/fabScrollVisibility';
 import { tapHaptic } from '@/lib/haptics';
 import { useAppTheme } from '@/lib/themeContext';
+import { TabBarDynamicBlur } from '@/components/tabbar/TabBarDynamicBlur';
 import { usePopOnActive } from '@/components/kit/motion';
 import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -68,21 +68,17 @@ export function BottomNavBar({ currentTab, onTabPress }: BottomNavBarProps) {
   const { isLight } = useAppTheme();
   const activeColor = isLight ? '#1C1C21' : '#FFFFFF';
   const inactiveColor = isLight ? '#8E8E9A' : '#71717A';
-  const solidFill = Platform.OS !== 'ios';
 
+  // Floating island: rounded glass pill above the system nav bar; pages scroll under it.
   return (
-    <View
-      style={[
-        styles.container,
-        solidFill && { backgroundColor: isLight ? '#FFFFFF' : '#09090B' },
-        { borderTopColor: isLight ? 'rgba(15, 15, 30, 0.06)' : 'rgba(255, 255, 255, 0.06)' },
-        // Breathing room above Android's system nav bar (insets alone put the labels right on it).
-        { paddingBottom: Math.max(insets.bottom, 4) + 14 },
-      ]}
-    >
-      {Platform.OS === 'ios' ? (
-        <BlurView intensity={80} tint={isLight ? 'light' : 'dark'} style={StyleSheet.absoluteFill} />
-      ) : null}
+    <View style={[styles.island, { marginBottom: Math.max(insets.bottom, 8) + 10 }]}>
+      <View
+        style={[
+          styles.container,
+          { borderColor: isLight ? 'rgba(15, 15, 30, 0.08)' : 'rgba(255, 255, 255, 0.10)' },
+        ]}
+      >
+      <TabBarDynamicBlur isLight={isLight} cornerRadius={ISLAND_RADIUS} style={StyleSheet.absoluteFill} />
 
       <View style={styles.navRow}>
         {TABS.map((tab) => {
@@ -105,6 +101,7 @@ export function BottomNavBar({ currentTab, onTabPress }: BottomNavBarProps) {
             </TouchableOpacity>
           );
         })}
+      </View>
       </View>
     </View>
   );
@@ -233,20 +230,30 @@ const AGENDA_ADD_ACTIONS: SpeedDialAction<RecurringPaymentAddVariant>[] = [
 ];
 
 const FAB_RIGHT = 20;
+const ISLAND_RADIUS = 32;
 /** Smaller glyphs read calmer and leave room around each tab. */
 const TAB_ICON_SIZE = 24;
 const FAB_RIGHT_GAP_BOTTOM = 12;
 
 const styles = StyleSheet.create({
+  // Overlays the page (pages already pad their bottom by FLOATING_NAV_CONTENT_PADDING + inset).
   host: {
-    width: '100%',
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: 'transparent',
   },
+  island: {
+    paddingHorizontal: 20,
+  },
   container: {
+    alignSelf: 'center',
     width: '100%',
-    // Hairline instead of a hard 1 px rule, and more air above the icons.
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 14,
+    maxWidth: 440,
+    borderRadius: ISLAND_RADIUS,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 8,
     overflow: 'hidden',
   },
   navRow: {
@@ -256,7 +263,7 @@ const styles = StyleSheet.create({
     maxWidth: 480,
     alignSelf: 'center',
     width: '100%',
-    paddingHorizontal: 20,
+    paddingHorizontal: 8,
   },
   tabButton: {
     flex: 1,
