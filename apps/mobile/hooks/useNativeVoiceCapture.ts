@@ -33,12 +33,21 @@ function loadRecognition(): RecognitionModule | null {
   return cachedModule;
 }
 
-/** True quand la reconnaissance native est dans le build et qu'un service est installé. */
+/** Seul service qui renvoie du texte de façon fiable (app Google). */
+const RELIABLE_SERVICE = 'com.google.android.googlequicksearchbox';
+
+/**
+ * True seulement si la reconnaissance native est dans le build ET que l'app Google est installée.
+ * Les autres services (Samsung, reconnaissance sur l'appareil, Google TTS) captent le son sans
+ * renvoyer de texte, ou abandonnent avant la parole : on passe alors par la transcription Gemini.
+ */
 export function isNativeSpeechAvailable(): boolean {
   const recognition = loadRecognition();
   if (!recognition) return false;
   try {
-    return recognition.isRecognitionAvailable();
+    if (!recognition.isRecognitionAvailable()) return false;
+    const services = recognition.getSpeechRecognitionServices?.() ?? [];
+    return services.includes(RELIABLE_SERVICE);
   } catch {
     return false;
   }
@@ -54,7 +63,7 @@ const NO_RESULT_WATCHDOG_MS = 6_000;
  * Services de reconnaissance, du plus fiable au moins fiable. Sur Samsung, le service par
  * défaut peut capter le micro sans jamais renvoyer de texte : on préfère celui de Google.
  */
-const PREFERRED_SERVICES = ['com.google.android.googlequicksearchbox', 'com.google.android.tts', 'com.google.android.as'];
+const PREFERRED_SERVICES = [RELIABLE_SERVICE];
 let serviceCandidates: (string | undefined)[] | null = null;
 let serviceIndex = 0;
 
@@ -173,6 +182,8 @@ export function useNativeVoiceCapture(active: boolean, onBroken?: () => void): V
     }
 
     let loggedVolume = false;
+    /** Les fins d'écoute de la session d'avant arrivent parfois après le redémarrage : on les ignore. */
+    let started = false;
     let watchdog: ReturnType<typeof setTimeout> | null = null;
     const clearWatchdog = () => {
       if (watchdog) clearTimeout(watchdog);
@@ -182,6 +193,7 @@ export function useNativeVoiceCapture(active: boolean, onBroken?: () => void): V
       recognition.addListener('start', () => {
         console.log('[Voice] écoute native démarrée');
         if (cancelled) return;
+        started = true;
         setStatus('listening');
       }),
       recognition.addListener('speechstart', () => {
@@ -235,7 +247,7 @@ export function useNativeVoiceCapture(active: boolean, onBroken?: () => void): V
       }),
       recognition.addListener('error', (event) => {
         console.log(`[Voice] erreur native : ${event.error} ${event.message ?? ''}`);
-        if (event.error === 'aborted') return;
+        if (event.error === 'aborted' || !started) return;
         // Silence en fin de phrase après avoir parlé : ce qui a été dit reste valable.
         if ((event.error === 'no-speech' || event.error === 'speech-timeout') && latestTextRef.current.trim()) {
           finish();
@@ -250,6 +262,7 @@ export function useNativeVoiceCapture(active: boolean, onBroken?: () => void): V
         fail(errorKindFor(event.error));
       }),
       recognition.addListener('end', () => {
+        if (!started) return;
         console.log(`[Voice] fin d'écoute, texte : ${latestTextRef.current ? 'oui' : 'aucun'}`);
         // Fin sans texte et sans erreur : on réécoute plutôt que d'afficher une erreur.
         if (!latestTextRef.current.trim() && !cancelled && !settledRef.current) {

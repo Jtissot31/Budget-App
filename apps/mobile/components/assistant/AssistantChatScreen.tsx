@@ -382,6 +382,13 @@ export function AssistantChatScreen() {
     return () => clearTimeout(timer);
   }, [handleUser, retry, status, transcript, voiceOn]);
 
+  // Rien entendu (silence) : on réécoute tout seul tant que la voix est active.
+  useEffect(() => {
+    if (!voiceOn || status !== 'error' || errorKind !== 'no-speech' || speaking || thinking) return;
+    const timer = setTimeout(retry, 300);
+    return () => clearTimeout(timer);
+  }, [errorKind, retry, speaking, status, thinking, voiceOn]);
+
   // Nouveau message : on descend en bas de la discussion.
   useEffect(() => {
     const timer = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);

@@ -286,7 +286,8 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
       if (elapsed < START_GRACE_MS) return;
 
       if (!speechSeenRef.current) {
-        if (elapsed >= NO_SPEECH_TIMEOUT_MS) stop();
+        // Personne n'a parlé : on recommence l'enregistrement sans envoyer de silence à Gemini.
+        if (elapsed >= NO_SPEECH_TIMEOUT_MS) setAttempt((value) => value + 1);
         return;
       }
 
