@@ -27,7 +27,6 @@ import { loadBudgetCategoriesForPicker } from '@/lib/budgetCategories';
 import { getSimulatedAccounts, getTransactions } from '@/lib/db';
 import { ensureDbReady } from '@/lib/init';
 import { KNOWN_MERCHANT_NAMES, QUEBEC_DEMO_MERCHANT_NAMES } from '@/lib/merchantLogo';
-import { speakQuestion } from '@/lib/speakQuestion';
 import {
   accountFromAnswer,
   mergeVoiceAnswer,
@@ -48,6 +47,8 @@ const EXAMPLE = '« 50 $ d’essence chez Petro-Canada »';
 /** Compact while listening (orb + one line + Terminer); taller only for the recap form. */
 const SHEET_HEIGHT_RATIO = 0.36;
 const SHEET_RESULT_HEIGHT_RATIO = 0.52;
+/** Pause silencieuse entre une question affichée et la réouverture du micro. */
+const QUESTION_PAUSE_MS = 450;
 /** Orb + titre + indice + « Terminer » : la feuille d'écoute grandit pour ne jamais passer sous la barre Android. */
 const LISTENING_CONTENT_HEIGHT = 290;
 /** Part of the content made of text, which grows with the Android font scale. */
@@ -87,7 +88,7 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
   );
   /** Brouillon complet : plus de question, on montre le récapitulatif. */
   const [finished, setFinished] = useState(false);
-  /** Pendant que l'app parle, le micro est coupé (sinon il s'entendrait). */
+  /** Courte pause micro coupé entre deux questions (le hook repart à false). */
   const [speaking, setSpeaking] = useState(false);
   const { status, errorKind, transcript, liveTranscript, level, silenceProgress, speechDetected, stop, retry } = useVoiceCapture(
     visible && !finished && !speaking,
@@ -165,7 +166,10 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     else text = mergeVoiceAnswer(conversation, question.field, transcript);
 
     const draft = parseVoiceConversation(text, context, override);
-    const next = nextVoiceQuestion(draft, context, askedRef.current);
+    // Première phrase sans montant ni commerce (« salut ») : pas d'interrogatoire, on montre
+    // directement « Je n'ai pas tout compris » avec Redire / Remplir à la main.
+    const nothingHeard = !question && draft.amount === null && !draft.merchant;
+    const next = nothingHeard ? null : nextVoiceQuestion(draft, context, askedRef.current);
     if (next) {
       askedRef.current.add(next.field);
       setSpeaking(true);
@@ -176,12 +180,13 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     if (!next) setFinished(true);
   }, [accountOverride, context, conversation, question, status, transcript]);
 
-  // Lire la question, puis rouvrir le micro (le hook redémarre dès que `speaking` repasse à false).
+  // Nouvelle question : courte pause (le temps de la lire, pas de voix), puis le micro repart
+  // (le hook redémarre dès que `speaking` repasse à false).
   useEffect(() => {
     if (!question || finished) return;
-    const cancel = speakQuestion(question.prompt, () => setSpeaking(false));
+    const timer = setTimeout(() => setSpeaking(false), QUESTION_PAUSE_MS);
     return () => {
-      cancel();
+      clearTimeout(timer);
       setSpeaking(false);
     };
   }, [finished, question]);
