@@ -137,8 +137,10 @@ export function useNativeVoiceCapture(active: boolean): VoiceCapture {
       return;
     }
 
+    let loggedVolume = false;
     subscriptions.push(
       recognition.addListener('start', () => {
+        console.log('[Voice] écoute native démarrée');
         if (cancelled) return;
         setStatus('listening');
       }),
@@ -146,6 +148,10 @@ export function useNativeVoiceCapture(active: boolean): VoiceCapture {
         if (!cancelled) setSpeechDetected(true);
       }),
       recognition.addListener('volumechange', (event) => {
+        if (!loggedVolume && event.value > 0) {
+          loggedVolume = true;
+          console.log('[Voice] le micro capte du son');
+        }
         if (cancelled || settledRef.current) return;
         setLevel(normalizeVolume(event.value));
         if (event.value > 2) setSpeechDetected(true);
@@ -161,6 +167,7 @@ export function useNativeVoiceCapture(active: boolean): VoiceCapture {
         setLiveTranscript(text);
       }),
       recognition.addListener('error', (event) => {
+        console.log(`[Voice] erreur native : ${event.error} ${event.message ?? ''}`);
         if (event.error === 'aborted') return;
         // Silence en fin de phrase après avoir parlé : ce qui a été dit reste valable.
         if ((event.error === 'no-speech' || event.error === 'speech-timeout') && latestTextRef.current.trim()) {
@@ -169,7 +176,10 @@ export function useNativeVoiceCapture(active: boolean): VoiceCapture {
         }
         fail(errorKindFor(event.error));
       }),
-      recognition.addListener('end', finish),
+      recognition.addListener('end', () => {
+        console.log(`[Voice] fin d'écoute, texte : ${latestTextRef.current ? 'oui' : 'aucun'}`);
+        finish();
+      }),
     );
 
     void (async () => {
@@ -177,6 +187,7 @@ export function useNativeVoiceCapture(active: boolean): VoiceCapture {
         const { granted } = await recognition.requestPermissionsAsync();
         if (cancelled) return;
         if (!granted) {
+          console.log('[Voice] permission micro refusée');
           fail('permission');
           return;
         }
@@ -191,7 +202,8 @@ export function useNativeVoiceCapture(active: boolean): VoiceCapture {
             EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: COMPLETE_SILENCE_MS,
           },
         });
-      } catch {
+      } catch (error) {
+        console.log(`[Voice] démarrage impossible : ${String(error)}`);
         fail('recording');
       }
     })();

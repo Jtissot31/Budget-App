@@ -44,6 +44,7 @@ import { askVoiceAssistant, VoiceAssistantError, type VoiceChatTurn } from '@/li
 import { loadBudgetCategoriesForPicker } from '@/lib/budgetCategories';
 import { getSimulatedAccounts, getTransactions } from '@/lib/db';
 import { formatDisplayMoneyAbsoluteExact } from '@/lib/formatDisplayMoney';
+import { withAlpha } from '@/components/kit';
 import { tapHaptic } from '@/lib/haptics';
 import { ensureDbReady } from '@/lib/init';
 import { KNOWN_MERCHANT_NAMES, QUEBEC_DEMO_MERCHANT_NAMES } from '@/lib/merchantLogo';
@@ -518,7 +519,7 @@ export function AssistantChatScreen() {
         {messages.map((message) =>
           message.role === 'user' ? (
             <View key={message.id} style={styles.userRow}>
-              <View style={[styles.userBubble, { backgroundColor: colors.surfaceElevated }]}>
+              <View style={[styles.userBubble, { backgroundColor: withAlpha(colors.text, 0.13) }]}>
                 {message.imageUri ? <Image source={{ uri: message.imageUri }} style={styles.userImage} /> : null}
                 {message.text ? (
                   <Text style={[styles.userText, { color: colors.text }]}>{message.text}</Text>
@@ -527,7 +528,9 @@ export function AssistantChatScreen() {
             </View>
           ) : (
             <View key={message.id} style={styles.assistantRow}>
-              <Text style={[styles.assistantText, { color: colors.text }]}>{message.text}</Text>
+              <View style={[styles.assistantBubble, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
+                <Text style={[styles.assistantText, { color: colors.text }]}>{message.text}</Text>
+              </View>
               {message.draft ? renderDraft(message.draft) : null}
             </View>
           ),
@@ -541,7 +544,9 @@ export function AssistantChatScreen() {
         ) : null}
         {thinking ? (
           <View style={styles.assistantRow}>
-            <VoiceOrb mode="thinking" level={0} silenceProgress={0} />
+            <View style={[styles.assistantBubble, styles.thinkingBubble, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
+              <VoiceOrb mode="thinking" level={0} silenceProgress={0} />
+            </View>
           </View>
         ) : null}
       </ScrollView>
@@ -637,14 +642,31 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   flex: { flex: 1 },
   header: { paddingHorizontal: PAGE_PADDING_HORIZONTAL },
-  thread: { paddingHorizontal: PAGE_PADDING_HORIZONTAL, paddingTop: spacing.md, paddingBottom: spacing.lg, gap: spacing.lg },
+  thread: { paddingHorizontal: PAGE_PADDING_HORIZONTAL, paddingTop: spacing.md, paddingBottom: spacing.lg, gap: spacing.sm + 2 },
   userRow: { alignItems: 'flex-end' },
-  userBubble: { maxWidth: '82%', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
+  // Bulles : coin « queue » resserré du côté de l'auteur, comme une messagerie, sans couleur.
+  userBubble: {
+    maxWidth: '82%',
+    borderRadius: 22,
+    borderBottomRightRadius: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    gap: 8,
+  },
+  assistantBubble: {
+    maxWidth: '88%',
+    borderRadius: 22,
+    borderBottomLeftRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  thinkingBubble: { paddingVertical: 4, paddingHorizontal: 10 },
   liveBubble: { backgroundColor: 'transparent', borderWidth: StyleSheet.hairlineWidth },
   userText: { ...jakartaMediumText, fontSize: 15.5, lineHeight: 22 },
   userImage: { width: 180, height: 180, borderRadius: 14 },
-  assistantRow: { alignItems: 'flex-start', gap: spacing.md },
-  assistantText: { ...jakartaMediumText, fontSize: 16.5, lineHeight: 24 },
+  assistantRow: { alignItems: 'flex-start', gap: spacing.sm },
+  assistantText: { ...jakartaMediumText, fontSize: 15.5, lineHeight: 22 },
   draftCard: { alignSelf: 'stretch', borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg, gap: spacing.sm },
   draftAmount: { ...moneyAmountTypography, fontSize: 34, lineHeight: 40 },
   draftMerchant: { ...jakartaBoldText, fontSize: 19, lineHeight: 24 },

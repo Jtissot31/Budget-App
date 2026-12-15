@@ -15,7 +15,12 @@ import type { VoiceCapture } from '@/hooks/voiceCaptureTypes';
 export type { VoiceCapture, VoiceCaptureErrorKind, VoiceCaptureStatus } from '@/hooks/voiceCaptureTypes';
 
 export function useVoiceCapture(active: boolean): VoiceCapture {
-  const [native] = useState(isNativeSpeechAvailable);
+  const [native] = useState(() => {
+    const available = isNativeSpeechAvailable();
+    // Diagnostic visible dans Metro : quel moteur écoute.
+    console.log(`[Voice] moteur : ${available ? 'reconnaissance native' : 'enregistrement + Gemini (pas de module natif dans ce build)'}`);
+    return available;
+  });
   const nativeCapture = useNativeVoiceCapture(active && native);
   const geminiCapture = useGeminiVoiceCapture(active && !native);
   return native ? nativeCapture : geminiCapture;

@@ -37,7 +37,8 @@ import {
   type GoalForm,
 } from '@/components/SavingsGoalsForm';
 import { UserPickedIconWell } from '@/components/UserPickedIconWell';
-import { AddWideCard, GoalWideCard, GoalsOverview, NetWorthOverview } from '@/components/dashboard/HomeUpcoming';
+import { AddWideCard, GoalWideCard, GoalsOverview, LoanWideCard, NetWorthOverview } from '@/components/dashboard/HomeUpcoming';
+import { LoanFormSheet } from '@/components/loans/LoanFormSheet';
 import { InstitutionMark } from '@/components/wallet/AccountCardPrototypes';
 import {
   destructiveIconColor,
@@ -74,7 +75,8 @@ import { formatNumberDisplay } from '@/lib/formatNumber';
 import { resolveSavingsGoalDisplayIcon } from '@/lib/getAutomaticGoalIcon';
 import { buildGoalProgressions } from '@/lib/savingsGamification';
 import { successHaptic, tapHaptic } from '@/lib/haptics';
-import { formatWalletLoanGoalRow } from '@/lib/loanPresentation';
+import { resolveLoanIcon } from '@/lib/loanIcons';
+import { formatLoanObligationName } from '@/lib/loanPresentation';
 import { useAppTheme } from '@/lib/themeContext';
 import type {
   AccountKind,
@@ -132,6 +134,15 @@ export function ProtoWalletHub() {
   const [accounts, setAccounts] = useState<SimulatedAccount[]>([]);
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [loans, setLoans] = useState<Loan[]>([]);
+  const [loanFormOpen, setLoanFormOpen] = useState(false);
+  // Prêts en cours, le plus petit solde d'abord (le prochain remboursé en haut).
+  const activeLoans = useMemo(
+    () =>
+      loans
+        .filter((loan) => !(loan.principal > 0 && loan.balanceRemaining <= 0.005))
+        .sort((a, b) => a.balanceRemaining - b.balanceRemaining),
+    [loans],
+  );
   const [trendTx, setTrendTx] = useState<Transaction[]>([]);
   const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
   const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudget[]>([]);
@@ -454,7 +465,7 @@ export function ProtoWalletHub() {
   const renderSortableAccount = useCallback<SortableGridRenderItem<SimulatedAccount>>(
     ({ item, index }) => (
       <Sortable.Touchable onTap={() => toggleIn(setSelectedAccountIds)(item.id)}>
-        {renderAccountRow(item, index === listedAccounts.length - 1, false)}
+        <ListCard>{renderAccountRow(item, true, false)}</ListCard>
       </Sortable.Touchable>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -539,13 +550,13 @@ export function ProtoWalletHub() {
             />
             {managingAccounts ? (
               <>
-                <ListCard>
+                <View>
                   <Sortable.Grid
                     columns={1}
                     data={listedAccounts}
                     keyExtractor={(item) => item.id}
                     renderItem={renderSortableAccount}
-                    rowGap={0}
+                    rowGap={spacing.sm}
                     itemEntering={null}
                     sortEnabled={listedAccounts.length > 1}
                     dragActivationDelay={ACCOUNT_DRAG_ACTIVATION_MS}
@@ -560,7 +571,7 @@ export function ProtoWalletHub() {
                     }}
                     onDragEnd={handleAccountsDragEnd}
                   />
-                </ListCard>
+                </View>
                 <Text style={[styles.hint, { color: colors.textMuted }]}>
                   Touche pour sélectionner · maintiens pour réordonner
                 </Text>
@@ -576,10 +587,13 @@ export function ProtoWalletHub() {
               <>
                 {/* One list: liquid accounts first, credit cards last (the row already says « Crédit ··9104 »). */}
                 {/* Inset grouped list: accounts then « Ajouter », one card. */}
-                <ListCard>
-                  {orderedAccounts.map((account) => renderAccountRow(account, false))}
-                  {addAccountRow}
-                </ListCard>
+                {/* Chaque compte dans son propre conteneur, « Ajouter » aussi. */}
+                <View style={styles.cardStack}>
+                  {orderedAccounts.map((account) => (
+                    <ListCard key={account.id}>{renderAccountRow(account, true)}</ListCard>
+                  ))}
+                  <ListCard>{addAccountRow}</ListCard>
+                </View>
               </>
             )}
           </Reveal>
@@ -639,6 +653,35 @@ export function ProtoWalletHub() {
             ) : null}
           </Reveal>
 
+          <Reveal index={3} style={styles.section}>
+            <SectionLabel
+              title="Prêts et obligations"
+              trailing={
+                loans.length > 0 ? <TextAction label="Tout voir" onPress={() => router.push('/loans')} /> : undefined
+              }
+            />
+            <View style={styles.cardStack}>
+              {activeLoans.map((loan) => (
+                <LoanWideCard
+                  key={loan.id}
+                  name={formatLoanObligationName(loan)}
+                  icon={<UserPickedIconWell icon={resolveLoanIcon(loan)} size={34} iconSize={17} noBackground wellGlyphWhite />}
+                  principal={loan.principal}
+                  remaining={loan.balanceRemaining}
+                  hidden={hideBalances}
+                  onPress={() => router.push({ pathname: '/loan-detail', params: { loanId: loan.id } })}
+                />
+              ))}
+              <AddWideCard
+                label="Ajouter un prêt"
+                onPress={() => {
+                  tapHaptic();
+                  setLoanFormOpen(true);
+                }}
+              />
+            </View>
+          </Reveal>
+
           </>
           ) : null}
 
@@ -669,6 +712,8 @@ export function ProtoWalletHub() {
           onConfirm={() => void handleConfirmDeleteGoals()}
           onCancel={() => setConfirmDeleteGoalsVisible(false)}
         />
+
+        <LoanFormSheet visible={loanFormOpen} accounts={accounts} onClose={() => setLoanFormOpen(false)} />
 
         <AddAccountSheet
           visible={accountTypePickerVisible}
@@ -755,6 +800,7 @@ const styles = StyleSheet.create({
   section: { marginBottom: SECTION_GAP + spacing.sm },
   sectionActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  cardStack: { gap: spacing.sm },
   /** 44×44 target centred on the 28pt chevron (row padding is 14, so 14 − 8 = 6 from the edge). */
   cardGap: { marginBottom: spacing.md },
   subLabel: {

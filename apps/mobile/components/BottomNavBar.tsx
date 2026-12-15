@@ -195,9 +195,10 @@ export function AppBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarP
           <GlassFab
             onPress={onVoicePress}
             accessibilityLabel="Ouvrir l’assistant"
+            glow
             style={styles.voiceFab}
           >
-            <AppIcon family="ionicons" name="sparkles" size={21} color={transactionsFabGlyphColor(colors)} />
+            <AppIcon family="ionicons" name="sparkles" size={22} color="#FFFFFF" />
           </GlassFab>
         </FabAutoHide>
       ) : null}
@@ -206,9 +207,10 @@ export function AppBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarP
           <GlassFab
             onPress={onVoicePress}
             accessibilityLabel="Ouvrir l’assistant"
+            glow
             style={styles.homeVoiceFab}
           >
-            <AppIcon family="ionicons" name="sparkles" size={21} color={transactionsFabGlyphColor(colors)} />
+            <AppIcon family="ionicons" name="sparkles" size={22} color="#FFFFFF" />
           </GlassFab>
         </FabAutoHide>
       ) : null}
