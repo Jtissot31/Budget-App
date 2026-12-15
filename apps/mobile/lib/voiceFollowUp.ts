@@ -16,7 +16,7 @@ import {
   type ParsedSpokenTransaction,
   type SpokenTransactionContext,
 } from './parseSpokenTransaction';
-import type { Transaction } from '@/types';
+import type { AccountKind, Transaction } from '@/types';
 
 export type VoiceQuestionField = 'amount' | 'merchant' | 'account';
 
@@ -84,6 +84,13 @@ function withRememberedCategory(parsed: ParsedSpokenTransaction, memory?: VoiceM
   return { ...parsed, categoryId, missing: parsed.missing.filter((field) => field !== 'category') };
 }
 
+/** « oui », « ouais », « vas-y », « c'est bon »… (un « non » l'emporte). */
+export function isVoiceYes(answer: string): boolean {
+  const text = ` ${fold(answer)} `;
+  if (/ (non|nope|annule|attends|pas) /.test(text)) return false;
+  return / (oui|ouais|ouai|yes|ok|okay|vas y|go|parfait|c est bon|cest bon|ajoute|ajoute la|ajoute le|confirme|exact|correct|d accord|daccord) /.test(text);
+}
+
 /** Montant tel qu'on le dit : « 25 $ », « 12,50 $ ». */
 export function spokenAmount(amount: number): string {
   const abs = Math.abs(amount);
@@ -118,6 +125,13 @@ export function accountFromAnswer(
   return hits.length === 1 ? { accountId: hits[0].id, accountLabel: hits[0].name } : null;
 }
 
+const ACCOUNT_KIND_QUESTION: Record<AccountKind, string> = {
+  credit: 'Quelle carte de crédit',
+  checking: 'Quel compte chèque',
+  savings: 'Quel compte épargne',
+  cash: 'Quel compte comptant',
+};
+
 /** Prochaine question à poser, ou null quand le brouillon est assez complet. */
 export function nextVoiceQuestion(
   parsed: ParsedSpokenTransaction,
@@ -150,6 +164,13 @@ export function nextVoiceQuestion(
       prompt: amount ? `${amount}, noté. C’était où ?` : 'C’était où ?',
       hint: 'Le nom du commerce',
     };
+  }
+  // « la carte de crédit » alors qu'il y en a plusieurs : on demande laquelle, en les nommant.
+  if (!parsed.accountId && parsed.accountChoices.length > 1 && !alreadyAsked.has('account')) {
+    const names = parsed.accountChoices.map((choice) => choice.name);
+    const list = names.length === 2 ? names.join(' ou ') : `${names.slice(0, -1).join(', ')} ou ${names[names.length - 1]}`;
+    const which = parsed.accountKind ? ACCOUNT_KIND_QUESTION[parsed.accountKind] : 'Lequel';
+    return { field: 'account', prompt: `${which} : ${list} ?`, hint: `Par ex. « ${names[0]} »` };
   }
   const accounts = (context.accounts ?? []).filter((account) => !account.hidden);
   if (!parsed.accountId && accounts.length > 1 && !alreadyAsked.has('account')) {

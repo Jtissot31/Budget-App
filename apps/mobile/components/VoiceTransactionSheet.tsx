@@ -30,6 +30,8 @@ import { KNOWN_MERCHANT_NAMES, QUEBEC_DEMO_MERCHANT_NAMES } from '@/lib/merchant
 import {
   accountFromAnswer,
   buildVoiceMemory,
+  isVoiceYes,
+  spokenAmount,
   mergeVoiceAnswer,
   nextVoiceQuestion,
   parseVoiceConversation,
@@ -116,6 +118,9 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
   const chatAbortRef = useRef<AbortController | null>(null);
   const cancelReplySpeechRef = useRef<(() => void) | null>(null);
   const handledRef = useRef(false);
+  /** Brouillon complet lu à voix haute : on attend « oui » pour l'ajouter. */
+  const [confirming, setConfirming] = useState(false);
+  const confirmHandledRef = useRef(false);
   const lastReply = [...chat].reverse().find((turn) => turn.role === 'assistant')?.content ?? '';
   /**
    * Parler par-dessus l'assistant : le micro reste ouvert pendant qu'il lit sa réponse
@@ -124,7 +129,7 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
   const [nativeSpeech] = useState(isNativeSpeechAvailable);
   const bargeIn = nativeSpeech && chatMode && speaking && !thinkingReply;
   const { status, errorKind, transcript, liveTranscript, level, silenceProgress, speechDetected, stop, retry } = useVoiceCapture(
-    visible && !finished && (!speaking || bargeIn),
+    visible && (!finished || confirming) && (!speaking || bargeIn),
   );
 
   const resetConversation = useCallback(() => {
@@ -145,6 +150,7 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     setChatMode(false);
     setThinkingReply(false);
     setChatError(null);
+    setConfirming(false);
   }, []);
 
   /** La personne coupe la voix pour parler tout de suite : voix arrêtée, micro rouvert. */
@@ -229,7 +235,7 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
       handledRef.current = false;
       return;
     }
-    if (handledRef.current) return;
+    if (handledRef.current || confirming) return;
     handledRef.current = true;
 
     // Pas de question en cours : transaction, ou discussion libre avec l'assistant.
@@ -270,7 +276,7 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     setAccountOverride(override);
     setQuestion(next);
     if (!next) setFinished(true);
-  }, [accountOverride, chatMode, context, conversation, lastReply, memory, question, retry, sendChat, status, transcript]);
+  }, [accountOverride, chatMode, confirming, context, conversation, lastReply, memory, question, retry, sendChat, status, transcript]);
 
   // La personne parle par-dessus la réponse (mots qui ne viennent pas de l'écho) : on coupe la voix.
   useEffect(() => {
@@ -325,9 +331,11 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
   );
   const understood = parsed.amount !== null || Boolean(parsed.merchant);
 
-  const handleConfirm = useCallback(() => {
+  /** Ouvre le formulaire prérempli ; `autoSave` l'enregistre tout de suite (« oui » dit à voix haute). */
+  const submitDraft = useCallback((autoSave: boolean) => {
     tapHaptic();
     const params: Record<string, string> = { type: parsed.type };
+    if (autoSave) params.autoSave = '1';
     if (parsed.amount !== null) params.amount = String(parsed.amount);
     if (parsed.merchant) params.label = parsed.merchant;
     if (parsed.type === 'expense' && parsed.categoryId) params.categoryId = parsed.categoryId;
@@ -336,6 +344,43 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     onClose();
     router.push({ pathname: '/add-transaction', params });
   }, [onClose, parsed, resetConversation, router]);
+  const handleConfirm = useCallback(() => submitDraft(false), [submitDraft]);
+
+  // Brouillon complet : on le lit à voix haute et on demande « Je l'ajoute ? ».
+  useEffect(() => {
+    if (!finished || parsed.amount === null || !parsed.merchant) return;
+    const where = parsed.type === 'income' ? `de ${parsed.merchant}` : `chez ${parsed.merchant}`;
+    const details = [
+      `${spokenAmount(parsed.amount)} ${where}`,
+      parsed.type === 'expense' && category ? category.name : null,
+      parsed.accountLabel ? `avec ${parsed.accountLabel}` : null,
+    ].filter(Boolean);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setConfirming(true);
+    setSpeaking(true);
+    const cancel = speakQuestion(`${details.join(', ')}. Je l’ajoute ?`, () => setSpeaking(false));
+    return cancel;
+    // Une seule fois, quand le brouillon devient complet.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finished]);
+
+  // Réponse à « Je l'ajoute ? » : oui → enregistré ; sinon on reste sur le récapitulatif.
+  useEffect(() => {
+    if (!confirming) return;
+    if (status === 'error') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setConfirming(false);
+      return;
+    }
+    if (status !== 'ready') {
+      confirmHandledRef.current = false;
+      return;
+    }
+    if (confirmHandledRef.current) return;
+    confirmHandledRef.current = true;
+    setConfirming(false);
+    if (isVoiceYes(transcript)) submitDraft(true);
+  }, [confirming, status, submitDraft, transcript]);
 
   /** « Redire » repart de zéro ; « Réessayer » après une erreur réécoute la même question. */
   const handleRetry = useCallback(() => {
@@ -632,6 +677,11 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
           ))}
         </Reveal>
         {renderTranscript()}
+        {confirming && status === 'listening' && !speaking ? (
+          <Text style={[styles.hint, styles.left, { color: colors.text }]} numberOfLines={2}>
+            {liveTranscript.trim() || 'Dis « oui » pour l’ajouter'}
+          </Text>
+        ) : null}
         <View style={styles.actions}>
           <RetryButton onPress={handleRetry} />
           <PrimarySaveButton label="Ajouter" onPress={handleConfirm} style={styles.flex} />

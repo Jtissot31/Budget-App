@@ -3,6 +3,7 @@ import type { SimulatedAccount } from '@/types';
 import {
   accountFromAnswer,
   buildVoiceMemory,
+  isVoiceYes,
   spokenAmount,
   mergeVoiceAnswer,
   nextVoiceQuestion,
@@ -70,5 +71,25 @@ const memory = buildVoiceMemory([
 ]);
 parsed = parseVoiceConversation('40$ chez Costco', ctx, null, memory);
 assert.equal(parsed.categoryId, 'epicerie');
+
+// 7. « la carte de crédit » : une seule → prise ; plusieurs → on demande laquelle.
+parsed = parseVoiceConversation('40$ chez Costco avec la carte de crédit', ctx, null);
+assert.equal(parsed.accountId, 'visa');
+const twoCards = [...accounts, { id: 'mc', name: 'Mastercard BMO', kind: 'credit', balance: 0 }] as SimulatedAccount[];
+const ctx2 = { ...ctx, accounts: twoCards };
+parsed = parseVoiceConversation('40$ chez Costco avec la carte de crédit', ctx2, null);
+assert.equal(parsed.accountId, null);
+assert.equal(nextVoiceQuestion(parsed, ctx2, new Set())?.prompt, 'Quelle carte de crédit : Visa Desjardins ou Mastercard BMO ?');
+assert.equal(accountFromAnswer('la Mastercard', ctx2)?.accountId, 'mc');
+parsed = parseVoiceConversation('20$ chez IGA avec mon compte chèque', ctx2, null);
+assert.equal(parsed.accountId, 'chq');
+
+// 8. Confirmation vocale.
+assert.equal(isVoiceYes('oui'), true);
+assert.equal(isVoiceYes('ouais vas-y'), true);
+assert.equal(isVoiceYes('c’est bon'), true);
+assert.equal(isVoiceYes('non attends'), false);
+assert.equal(isVoiceYes('pas tout de suite'), false);
+assert.equal(isVoiceYes('le loyer'), false);
 
 console.log('voiceFollowUp: ok');

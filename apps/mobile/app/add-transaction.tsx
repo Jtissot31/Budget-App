@@ -312,6 +312,8 @@ export default function AddTransactionScreen() {
     scanItems?: string | string[];
     merchant?: string | string[];
     amount?: string | string[];
+    /** « 1 » : enregistrer tout de suite (la personne a dit « oui » à la dictée vocale). */
+    autoSave?: string | string[];
   }>();
   const insets = useSafeAreaInsets();
   const { colors, isLight } = useAppTheme();
@@ -325,6 +327,8 @@ export default function AddTransactionScreen() {
   const routeCategoryId = firstRouteParam(params.categoryId);
   const routeScanItems = firstRouteParam(params.scanItems);
   const routeScanAmount = firstRouteParam(params.amount);
+  const routeAutoSave = firstRouteParam(params.autoSave) === '1';
+  const autoSavedRef = useRef(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [budgetCategoryIds, setBudgetCategoryIds] = useState<Set<string>>(new Set());
   const [savedContacts, setSavedContacts] = useState<Contact[]>([]);
@@ -2137,6 +2141,22 @@ export default function AddTransactionScreen() {
       setSaving(false);
     }
   };
+
+  // Dictée confirmée de vive voix : dès que le formulaire est prérempli, on enregistre avec la
+  // logique normale (soldes, factures payées, toast). Un champ invalide reste affiché à corriger.
+  useEffect(() => {
+    if (!routeAutoSave || editId || autoSavedRef.current) return;
+    if (!amount || !label.trim() || categories.length === 0) return;
+    if (routeCategoryId && categoryId !== routeCategoryId) return;
+    if (routeAccountId && accountId !== routeAccountId) return;
+    const timer = setTimeout(() => {
+      autoSavedRef.current = true;
+      void save();
+    }, 400);
+    return () => clearTimeout(timer);
+    // `save` change à chaque rendu : on ne relance que quand le préremplissage bouge.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountId, amount, categories.length, categoryId, editId, label, routeAccountId, routeAutoSave, routeCategoryId]);
 
   // Android: clamp with measured host + capped keyboard inset — never also use KAV padding.
   const sheetDragHeight = formSheetDragHeight(
