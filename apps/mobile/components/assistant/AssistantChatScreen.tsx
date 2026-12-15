@@ -18,6 +18,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  Share,
   TextInput,
   View,
   useWindowDimensions,
@@ -30,6 +31,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { PressScale } from '@/components/kit/motion';
+import { showToast } from '@/components/kit/Toast';
 import { PrimarySaveButton } from '@/components/PrimarySaveButton';
 import { VoiceOrb } from '@/components/voice/VoiceOrb';
 import {
@@ -117,6 +119,8 @@ export function AssistantChatScreen() {
   const [thinking, setThinking] = useState(false);
   const [focused, setFocused] = useState(true);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  /** Message en cours de lecture via le bouton play (pas la lecture automatique). */
+  const [playingId, setPlayingId] = useState<string | null>(null);
   const { height: windowHeight } = useWindowDimensions();
 
   const flowRef = useRef<TxFlow | null>(null);
@@ -386,11 +390,48 @@ export function AssistantChatScreen() {
 
   const interrupt = useCallback(() => {
     tapHaptic();
+    setPlayingId(null);
     cancelSpeechRef.current?.();
     cancelSpeechRef.current = null;
     stopSpeaking();
     setSpeaking(false);
   }, []);
+
+  const copyMessage = useCallback((text: string) => {
+    tapHaptic();
+    try {
+      // Presse-papiers intégré de React Native (pas de module natif à ajouter au build).
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const clipboard = require('react-native').Clipboard as { setString: (value: string) => void } | undefined;
+      if (!clipboard) throw new Error('clipboard');
+      clipboard.setString(text);
+      showToast({ title: 'Copié', icon: 'copy-outline' });
+    } catch {
+      void Share.share({ message: text });
+    }
+  }, []);
+
+  const togglePlay = useCallback(
+    (message: Message) => {
+      tapHaptic();
+      cancelSpeechRef.current?.();
+      cancelSpeechRef.current = null;
+      stopSpeaking();
+      if (playingId === message.id) {
+        setPlayingId(null);
+        setSpeaking(false);
+        return;
+      }
+      setPlayingId(message.id);
+      setSpeaking(true);
+      cancelSpeechRef.current = speakQuestion(message.text, () => {
+        cancelSpeechRef.current = null;
+        setPlayingId(null);
+        setSpeaking(false);
+      });
+    },
+    [playingId],
+  );
 
   const resetChat = useCallback(() => {
     tapHaptic();
@@ -588,6 +629,33 @@ export function AssistantChatScreen() {
             <View key={message.id} style={styles.assistantRow}>
               {/* L'assistant parle en texte libre ; seuls tes messages sont en bulles. */}
               <Text style={[styles.assistantText, { color: colors.text }]}>{message.text}</Text>
+              {message.id !== 'hello' ? (
+                <View style={styles.messageActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Copier le message"
+                    hitSlop={10}
+                    onPress={() => copyMessage(message.text)}
+                    style={({ pressed }) => [styles.messageAction, pressed && styles.pressed]}
+                  >
+                    <AppIcon family="ionicons" name="copy-outline" size={17} color={colors.textMuted} />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={playingId === message.id ? 'Arrêter la lecture' : 'Écouter le message'}
+                    hitSlop={10}
+                    onPress={() => togglePlay(message)}
+                    style={({ pressed }) => [styles.messageAction, pressed && styles.pressed]}
+                  >
+                    <AppIcon
+                      family="ionicons"
+                      name={playingId === message.id ? 'stop-outline' : 'play-outline'}
+                      size={18}
+                      color={playingId === message.id ? colors.text : colors.textMuted}
+                    />
+                  </Pressable>
+                </View>
+              ) : null}
               {message.draft ? renderDraft(message.draft) : null}
             </View>
           ),
@@ -735,6 +803,9 @@ const styles = StyleSheet.create({
   userText: { ...jakartaMediumText, fontSize: 15.5, lineHeight: 22 },
   userImage: { width: 180, height: 180, borderRadius: 14 },
   assistantRow: { alignItems: 'flex-start', gap: spacing.sm },
+  messageActions: { flexDirection: 'row', gap: spacing.md, marginTop: -2 },
+  messageAction: { paddingVertical: 4, paddingRight: 2 },
+  pressed: { opacity: 0.5 },
   assistantText: { ...jakartaMediumText, fontSize: 16, lineHeight: 24, paddingRight: spacing.lg },
   draftCard: { alignSelf: 'stretch', borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg, gap: spacing.sm },
   draftAmount: { ...moneyAmountTypography, fontSize: 34, lineHeight: 40 },
