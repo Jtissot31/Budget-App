@@ -36,9 +36,11 @@ export function countdownLabel(days: number, dateKey?: string): string {
 export function CountdownTag({ days, dateKey }: { days: number; dateKey?: string }) {
   const { colors } = useAppTheme();
   const urgent = days <= 1;
+  // Hiérarchie sans bloc blanc : aujourd'hui / demain = pilule plus claire + texte blanc ;
+  // plus tard = pilule discrète + texte atténué.
   return (
-    <View style={[styles.countdownTag, { backgroundColor: urgent ? colors.text : colors.surfaceElevated }]}>
-      <Text style={[styles.countdownTagText, { color: urgent ? colors.background : colors.text }]} numberOfLines={1}>
+    <View style={[styles.countdownTag, { backgroundColor: urgent ? withAlpha(colors.text, 0.18) : colors.surfaceElevated }]}>
+      <Text style={[styles.countdownTagText, { color: urgent ? colors.text : colors.textMuted }]} numberOfLines={1}>
         {countdownLabel(days, dateKey)}
       </Text>
     </View>
