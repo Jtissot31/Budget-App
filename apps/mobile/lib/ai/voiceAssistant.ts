@@ -6,7 +6,14 @@
  */
 
 import { buildFreshFynContextDigest } from '@/lib/ai/fynFinancialContext';
-import { GeminiApiError, generateGeminiChat, type GeminiChatImage, type GeminiChatTurn } from '@/lib/ai/geminiClient';
+import {
+  ASSISTANT_TOOL_DECLARATIONS,
+  runAssistantTool,
+  type AssistantNavigation,
+} from '@/lib/ai/assistantTools';
+import { getGeminiApiKey } from '@/lib/ai/env';
+import { GEMINI_MODEL, GeminiApiError, type GeminiChatImage, type GeminiChatTurn } from '@/lib/ai/geminiClient';
+import { isAbortError } from '@/lib/abortError';
 
 export type VoiceChatTurn = GeminiChatTurn;
 
@@ -32,7 +39,11 @@ function systemInstruction(digest: string): string {
     'Quand tu parles des finances, base-toi seulement sur les données ci-dessous, avec des montants arrondis au dollar.',
     'Si une donnée manque, dis-le simplement au lieu d’inventer.',
     'Souviens-toi de ce qui a été dit plus tôt dans la conversation et fais-y référence quand c’est utile.',
-    'Si la personne veut ajouter une dépense ou un revenu, dis-lui de dire le montant et le commerce, par exemple « 25 dollars chez IGA ».',
+    'Tu as accès à toute l’app avec tes outils : lire et modifier les comptes, soldes, catégories de budget, transactions, objectifs, prêts et paiements récurrents, et ouvrir un écran.',
+    'Utilise les outils au lieu de deviner : cherche les ids avec les outils de liste avant de modifier quelque chose.',
+    'Quand tu as fait une action, dis simplement ce que tu as fait, avec le nom et le montant.',
+    'Avant toute suppression, demande une confirmation claire en nommant l’élément ; n’appelle l’outil de suppression qu’après un « oui ».',
+    'Si une demande est ambiguë (quel compte, quelle catégorie), pose une courte question avec les choix possibles.',
     'Ton encourageant, jamais alarmiste. Finis parfois par une courte question pour relancer, mais pas à chaque fois.',
     `Aujourd’hui : ${today}.`,
     digest ? `Données financières (JSON) : ${digest}` : 'Données financières : indisponibles pour le moment.',
@@ -53,17 +64,18 @@ export async function askVoiceAssistant(
   userText: string,
   signal?: AbortSignal,
   image?: GeminiChatImage,
+  navigate?: (to: AssistantNavigation) => void,
 ): Promise<string> {
   const digest = await buildFreshFynContextDigest(userText).catch(() => '');
   try {
-    const reply = await generateGeminiChat({
-      systemInstruction: systemInstruction(digest),
+    const reply = await runAgent({
+      system: systemInstruction(digest),
       history: history.slice(-MAX_HISTORY_TURNS),
       userText: userText || (image ? 'Regarde cette image et dis-moi ce que tu en comprends pour mon budget.' : ''),
       image,
-      temperature: 0.7,
-      maxOutputTokens: 400,
       signal,
+      lastUserText: userText,
+      navigate: navigate ?? (() => {}),
     });
     const spoken = forSpeech(reply);
     if (!spoken) throw new VoiceAssistantError('network', 'Réponse vide');
@@ -76,4 +88,103 @@ export async function askVoiceAssistant(
     }
     throw new VoiceAssistantError('network', error instanceof Error ? error.message : 'Erreur inconnue');
   }
+}
+
+type Part = {
+  text?: string;
+  inlineData?: { mimeType: string; data: string };
+  functionCall?: { name: string; args?: Record<string, unknown> };
+  functionResponse?: { name: string; response: Record<string, unknown> };
+  thoughtSignature?: string;
+};
+type Content = { role: 'user' | 'model'; parts: Part[] };
+
+/** Nombre max d'allers-retours outils par question (lister → modifier → confirmer). */
+const MAX_TOOL_ROUNDS = 6;
+
+/** Boucle d'appels d'outils Gemini : le modèle demande un outil, on l'exécute, on renvoie le résultat. */
+async function runAgent(options: {
+  system: string;
+  history: readonly VoiceChatTurn[];
+  userText: string;
+  image?: GeminiChatImage;
+  signal?: AbortSignal;
+  lastUserText: string;
+  navigate: (to: AssistantNavigation) => void;
+}): Promise<string> {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey) throw new GeminiApiError('Clé API Gemini absente', { userMessage: 'clé API absente' });
+
+  const userParts: Part[] = [];
+  if (options.image) userParts.push({ inlineData: { mimeType: options.image.mediaType, data: options.image.base64 } });
+  userParts.push({ text: options.userText });
+  const contents: Content[] = [
+    ...options.history.map((turn): Content => ({
+      role: turn.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: turn.content }],
+    })),
+    { role: 'user', parts: userParts },
+  ];
+
+  for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
+    const body = {
+      systemInstruction: { parts: [{ text: options.system }] },
+      contents,
+      tools: [{ functionDeclarations: ASSISTANT_TOOL_DECLARATIONS }],
+      generationConfig: { temperature: 0.5, maxOutputTokens: 600 },
+    };
+    let response: Response;
+    try {
+      response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          signal: options.signal,
+        },
+      );
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      throw new GeminiApiError(error instanceof Error ? error.message : 'réseau', { userMessage: 'connexion impossible' });
+    }
+    const payload = (await response.json()) as {
+      candidates?: { content?: { parts?: Part[] } }[];
+      error?: { message?: string };
+    };
+    if (!response.ok) {
+      throw new GeminiApiError(payload.error?.message ?? `Requête Gemini échouée (${response.status})`, {
+        status: response.status,
+      });
+    }
+
+    const parts = payload.candidates?.[0]?.content?.parts ?? [];
+    const calls = parts.filter((part) => part.functionCall);
+    if (calls.length === 0 || round === MAX_TOOL_ROUNDS) {
+      return parts
+        .map((part) => part.text ?? '')
+        .join('')
+        .trim();
+    }
+
+    // On renvoie la réponse du modèle telle quelle (signatures de réflexion comprises).
+    contents.push({ role: 'model', parts });
+    const results: Part[] = [];
+    for (const part of calls) {
+      const call = part.functionCall!;
+      let result: Record<string, unknown>;
+      try {
+        result = await runAssistantTool(call.name, call.args ?? {}, {
+          lastUserText: options.lastUserText,
+          navigate: options.navigate,
+        });
+      } catch (error) {
+        result = { ok: false, erreur: error instanceof Error ? error.message : 'Erreur' };
+      }
+      console.log(`[Assistant] outil ${call.name} → ${result.ok === false ? 'refusé' : 'ok'}`);
+      results.push({ functionResponse: { name: call.name, response: result } });
+    }
+    contents.push({ role: 'user', parts: results });
+  }
+  return '';
 }

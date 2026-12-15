@@ -84,7 +84,8 @@ type TxFlow = {
   field: VoiceQuestionField | null;
 };
 
-const GREETING = 'Salut ! Dis-moi une dépense, comme « 25 dollars chez IGA », ou pose-moi une question sur ton budget.';
+const GREETING =
+  'Salut ! Je peux ajouter une dépense, chercher une transaction, créer une catégorie ou un compte, ou répondre à tes questions sur ton budget.';
 
 let messageSeq = 0;
 const nextId = () => `m${Date.now()}-${(messageSeq += 1)}`;
@@ -284,6 +285,8 @@ export function AssistantChatScreen() {
         text,
         controller.signal,
         image ? { base64: image.base64, mediaType: image.mediaType } : undefined,
+        // L'assistant peut ouvrir un écran (outil open_screen).
+        (to) => router.push(to as never),
       )
         .then((reply) => {
           if (controller.signal.aborted) return;
@@ -303,7 +306,7 @@ export function AssistantChatScreen() {
           );
         });
     },
-    [say],
+    [router, say],
   );
 
   /** Tout ce que la personne envoie, dit ou écrit, passe par ici. */
