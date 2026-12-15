@@ -576,7 +576,6 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
       visible={visible}
       onClose={handleClose}
       hideTitleRow
-      glass
       handle={handle}
       heightRatio={
         finished
