@@ -600,14 +600,14 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
                 >
                   <PayIcon bill={nextItem.bill} />
                   <View style={styles.nextCopy}>
-                    <FitText style={[styles.nextName, { color: colors.text }]}>{nextItem.bill.name}</FitText>
-                    {/* Même étiquette que sur Accueil : « Demain » en pilule blanche, visible d'un coup d'œil. */}
+                    {/* Étiquette au-dessus du nom : « Demain » se lit en premier. */}
                     <View style={styles.nextTag}>
                       <CountdownTag
                         days={daysUntil(nextItem.dateKey, new Date(`${todayKey}T12:00:00`))}
                         dateKey={nextItem.dateKey}
                       />
                     </View>
+                    <FitText style={[styles.nextName, { color: colors.text }]}>{nextItem.bill.name}</FitText>
                   </View>
                   <Text style={[styles.nextAmount, { color: colors.text }]} numberOfLines={1}>
                     {`${(nextItem.bill.kind ?? 'payment') === 'income' ? '+' : '−'}${formatDisplayMoneyAbsolute(Math.abs(nextItem.bill.amount))}`}
@@ -881,7 +881,7 @@ const styles = StyleSheet.create({
   },
   nextCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, gap: 2 },
   nextName: { ...typographyKit.metaSemibold, fontSize: 15, lineHeight: 20 },
-  nextTag: { flexDirection: 'row', marginTop: 6 },
+  nextTag: { flexDirection: 'row', marginBottom: 4 },
   nextMeta: { ...typographyKit.metaMedium, fontSize: 12.5, lineHeight: 16 },
   nextAmount: { ...moneyAmountTypography({ tier: 'row', fontSize: 15 }), flexShrink: 0 },
   dateLabel: {
