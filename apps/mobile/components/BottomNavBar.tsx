@@ -16,7 +16,6 @@ import { uiEvents } from '@/lib/events';
 import { resetFabScroll } from '@/lib/fabScrollVisibility';
 import { tapHaptic } from '@/lib/haptics';
 import { useAppTheme } from '@/lib/themeContext';
-import { TabBarDynamicBlur } from '@/components/tabbar/TabBarDynamicBlur';
 import { usePopOnActive } from '@/components/kit/motion';
 import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
@@ -67,7 +66,8 @@ export function BottomNavBar({ currentTab, onTabPress }: BottomNavBarProps) {
   const insets = useSafeAreaInsets();
   const { isLight } = useAppTheme();
   const activeColor = isLight ? '#1C1C21' : '#FFFFFF';
-  const inactiveColor = isLight ? '#8E8E9A' : '#71717A';
+  // Assez clair pour lire chaque page d'un coup d'œil sur l'îlot (#71717A se perdait).
+  const inactiveColor = isLight ? '#5F5F6B' : '#A1A1AA';
 
   // Floating island: rounded glass pill above the system nav bar; pages scroll under it.
   return (
@@ -78,7 +78,14 @@ export function BottomNavBar({ currentTab, onTabPress }: BottomNavBarProps) {
           { borderColor: isLight ? 'rgba(15, 15, 30, 0.08)' : 'rgba(255, 255, 255, 0.10)' },
         ]}
       >
-      <TabBarDynamicBlur isLight={isLight} cornerRadius={ISLAND_RADIUS} style={StyleSheet.absoluteFill} />
+      {/* Fond presque opaque : le contenu derrière ne brouille plus les icônes. */}
+      <View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          { borderRadius: ISLAND_RADIUS, backgroundColor: isLight ? 'rgba(255, 255, 255, 0.97)' : 'rgba(20, 20, 24, 0.97)' },
+        ]}
+      />
 
       <View style={styles.navRow}>
         {TABS.map((tab) => {
