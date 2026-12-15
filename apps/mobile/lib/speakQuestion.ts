@@ -20,6 +20,39 @@ function loadSpeech(): SpeechModule | null {
   return speech;
 }
 
+/**
+ * Meilleure voix française du téléphone, cherchée une fois : québécoise d'abord, puis
+ * « Enhanced » / réseau (bien plus naturelles que la voix locale par défaut), puis française.
+ */
+let bestVoice: Promise<string | undefined> | undefined;
+
+function voiceScore(voice: { identifier: string; language: string; quality?: string }): number {
+  const language = voice.language.toLowerCase().replace('_', '-');
+  if (!language.startsWith('fr')) return -1;
+  let score = 0;
+  if (language === 'fr-ca') score += 4;
+  if (voice.quality === 'Enhanced') score += 3;
+  if (/network/i.test(voice.identifier)) score += 2;
+  if (/local/i.test(voice.identifier)) score -= 1;
+  return score;
+}
+
+function pickVoice(module: SpeechModule): Promise<string | undefined> {
+  if (!bestVoice) {
+    bestVoice = module
+      .getAvailableVoicesAsync()
+      .then((voices) => {
+        const ranked = voices
+          .map((voice) => ({ voice, score: voiceScore(voice) }))
+          .filter((entry) => entry.score >= 0)
+          .sort((a, b) => b.score - a.score);
+        return ranked[0]?.voice.identifier;
+      })
+      .catch(() => undefined);
+  }
+  return bestVoice;
+}
+
 /** Délai quand il n'y a pas de voix : le temps de lire la question avant que le micro reparte. */
 const SILENT_DELAY_MS = 700;
 
@@ -39,21 +72,23 @@ export function speakQuestion(text: string, onDone: () => void): () => void {
     };
   }
 
-  try {
-    module.speak(text, {
-      language: 'fr-CA',
-      rate: 1.05,
-      onDone: finish,
-      onStopped: finish,
-      onError: finish,
-    });
-  } catch {
-    const timer = setTimeout(finish, SILENT_DELAY_MS);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }
+  void pickVoice(module).then((voice) => {
+    if (cancelled) return;
+    try {
+      // Débit et ton naturels : la voix accélérée sonnait robotique.
+      module.speak(text, {
+        language: 'fr-CA',
+        voice,
+        rate: 0.98,
+        pitch: 1.02,
+        onDone: finish,
+        onStopped: finish,
+        onError: finish,
+      });
+    } catch {
+      setTimeout(finish, SILENT_DELAY_MS);
+    }
+  });
 
   return () => {
     cancelled = true;

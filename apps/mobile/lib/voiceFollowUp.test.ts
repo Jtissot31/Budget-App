@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import type { SimulatedAccount } from '@/types';
 import {
   accountFromAnswer,
+  buildVoiceMemory,
+  spokenAmount,
   mergeVoiceAnswer,
   nextVoiceQuestion,
   parseVoiceConversation,
@@ -51,5 +53,22 @@ assert.equal(nextVoiceQuestion(parsed, ctx, asked), null);
 // 4. Chaque champ n'est demandé qu'une fois ; un seul compte → pas de question compte.
 parsed = parseVoiceConversation('truc', { ...ctx, accounts: [accounts[0]] }, null);
 assert.equal(nextVoiceQuestion(parsed, { ...ctx, accounts: [accounts[0]] }, new Set(['amount', 'merchant'])), null);
+
+// 5. Les questions reprennent ce qui a été dit.
+parsed = parseVoiceConversation('essence chez Petro-Canada', ctx, null);
+assert.equal(nextVoiceQuestion(parsed, ctx, new Set())?.prompt, 'Combien t’as payé chez Petro-Canada ?');
+parsed = parseVoiceConversation('25 dollars', ctx, null);
+assert.equal(nextVoiceQuestion(parsed, ctx, new Set())?.prompt, '25 $, noté. C’était où ?');
+parsed = parseVoiceConversation('40$ chez Costco', ctx, null);
+assert.equal(nextVoiceQuestion(parsed, ctx, new Set())?.prompt, 'Parfait, 40 $ chez Costco. T’as payé avec quel compte ?');
+assert.equal(spokenAmount(12.5), '12,50 $');
+
+// 6. Mémoire : un commerce déjà vu reprend sa dernière catégorie.
+const memory = buildVoiceMemory([
+  { label: 'Costco', type: 'expense', categoryId: 'maison', date: '2026-01-01' },
+  { label: 'Costco', type: 'expense', categoryId: 'epicerie', date: '2026-02-01' },
+]);
+parsed = parseVoiceConversation('40$ chez Costco', ctx, null, memory);
+assert.equal(parsed.categoryId, 'epicerie');
 
 console.log('voiceFollowUp: ok');

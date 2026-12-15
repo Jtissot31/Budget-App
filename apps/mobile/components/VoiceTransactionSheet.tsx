@@ -29,15 +29,18 @@ import { ensureDbReady } from '@/lib/init';
 import { KNOWN_MERCHANT_NAMES, QUEBEC_DEMO_MERCHANT_NAMES } from '@/lib/merchantLogo';
 import {
   accountFromAnswer,
+  buildVoiceMemory,
   mergeVoiceAnswer,
   nextVoiceQuestion,
   parseVoiceConversation,
   type VoiceAccountOverride,
+  type VoiceMemory,
   type VoiceQuestion,
   type VoiceQuestionField,
 } from '@/lib/voiceFollowUp';
 import { formatDisplayMoneyAbsoluteExact } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
+import { speakQuestion } from '@/lib/speakQuestion';
 import { SHEET_HANDLE_DRAG_ZONE_HEIGHT } from '@/lib/sheet/useDraggableSheetGesture';
 import { useAppTheme } from '@/lib/themeContext';
 import type { Category, SimulatedAccount } from '@/types';
@@ -47,8 +50,6 @@ const EXAMPLE = '« 50 $ d’essence chez Petro-Canada »';
 /** Compact while listening (orb + one line + Terminer); taller only for the recap form. */
 const SHEET_HEIGHT_RATIO = 0.36;
 const SHEET_RESULT_HEIGHT_RATIO = 0.52;
-/** Pause silencieuse entre une question affichée et la réouverture du micro. */
-const QUESTION_PAUSE_MS = 450;
 /** Orb + titre + indice + « Terminer » : la feuille d'écoute grandit pour ne jamais passer sous la barre Android. */
 const LISTENING_CONTENT_HEIGHT = 290;
 /** Part of the content made of text, which grows with the Android font scale. */
@@ -88,7 +89,7 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
   );
   /** Brouillon complet : plus de question, on montre le récapitulatif. */
   const [finished, setFinished] = useState(false);
-  /** Courte pause micro coupé entre deux questions (le hook repart à false). */
+  /** Pendant que l'app lit la question, le micro est coupé (sinon il s'entendrait). */
   const [speaking, setSpeaking] = useState(false);
   const { status, errorKind, transcript, liveTranscript, level, silenceProgress, speechDetected, stop, retry } = useVoiceCapture(
     visible && !finished && !speaking,
@@ -96,6 +97,8 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<SimulatedAccount[]>([]);
   const [merchantNames, setMerchantNames] = useState<string[]>([]);
+  /** Habitudes : catégorie de la dernière dépense chez chaque commerce. */
+  const [memory, setMemory] = useState<VoiceMemory>(() => new Map());
   const [editing, setEditing] = useState(false);
   /** Phrase d'origine + réponses fusionnées. */
   const [conversation, setConversation] = useState('');
@@ -136,6 +139,7 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
         setCategories(loadedCategories);
         setAccounts(loadedAccounts);
         setMerchantNames([...names]);
+        setMemory(buildVoiceMemory(transactions));
       } catch {
         // Sans données, la dictée marche quand même ; il y aura juste plus de questions.
       }
@@ -165,7 +169,7 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     else if (question.field === 'account') override = accountFromAnswer(transcript, context) ?? override;
     else text = mergeVoiceAnswer(conversation, question.field, transcript);
 
-    const draft = parseVoiceConversation(text, context, override);
+    const draft = parseVoiceConversation(text, context, override, memory);
     // Première phrase sans montant ni commerce (« salut ») : pas d'interrogatoire, on montre
     // directement « Je n'ai pas tout compris » avec Redire / Remplir à la main.
     const nothingHeard = !question && draft.amount === null && !draft.merchant;
@@ -178,22 +182,21 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     setAccountOverride(override);
     setQuestion(next);
     if (!next) setFinished(true);
-  }, [accountOverride, context, conversation, question, status, transcript]);
+  }, [accountOverride, context, conversation, memory, question, status, transcript]);
 
-  // Nouvelle question : courte pause (le temps de la lire, pas de voix), puis le micro repart
-  // (le hook redémarre dès que `speaking` repasse à false).
+  // Lire la question à voix haute, puis rouvrir le micro (le hook redémarre dès que `speaking` repasse à false).
   useEffect(() => {
     if (!question || finished) return;
-    const timer = setTimeout(() => setSpeaking(false), QUESTION_PAUSE_MS);
+    const cancel = speakQuestion(question.prompt, () => setSpeaking(false));
     return () => {
-      clearTimeout(timer);
+      cancel();
       setSpeaking(false);
     };
   }, [finished, question]);
 
   const parsed = useMemo(
-    () => parseVoiceConversation(conversation, context, accountOverride),
-    [accountOverride, context, conversation],
+    () => parseVoiceConversation(conversation, context, accountOverride, memory),
+    [accountOverride, context, conversation, memory],
   );
 
   /** « Passer » : question suivante, ou le brouillon s'il n'y en a plus. */

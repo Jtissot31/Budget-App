@@ -4,6 +4,8 @@
  *
  * Ordre : montant → commerce → compte (seulement s'il y a plus d'un compte).
  * Chaque champ n'est demandé qu'une fois : « je sais pas » passe au suivant.
+ * Les questions reprennent ce qui a déjà été dit (« Combien t'as payé chez IGA ? »), et la
+ * mémoire des transactions passées remplit la catégorie habituelle d'un commerce.
  *
  * Test : npx --yes tsx --tsconfig tsconfig.json lib/voiceFollowUp.test.ts
  */
@@ -14,6 +16,7 @@ import {
   type ParsedSpokenTransaction,
   type SpokenTransactionContext,
 } from './parseSpokenTransaction';
+import type { Transaction } from '@/types';
 
 export type VoiceQuestionField = 'amount' | 'merchant' | 'account';
 
@@ -41,13 +44,29 @@ export function mergeVoiceAnswer(transcript: string, field: VoiceQuestionField, 
   return `${reply} ${transcript}`.trim();
 }
 
-/** Phrase complète + compte répondu à part → brouillon final. */
+/** Commerce (normalisé) → catégorie de la dernière dépense faite là. */
+export type VoiceMemory = ReadonlyMap<string, string>;
+
+/** Mémoire des habitudes, à partir des transactions passées (la plus récente gagne). */
+export function buildVoiceMemory(
+  transactions: readonly Pick<Transaction, 'label' | 'type' | 'categoryId' | 'date'>[],
+): VoiceMemory {
+  const memory = new Map<string, string>();
+  const expenses = transactions
+    .filter((tx) => tx.type === 'expense' && tx.categoryId && tx.label.trim())
+    .sort((a, b) => a.date.localeCompare(b.date));
+  for (const tx of expenses) memory.set(fold(tx.label), tx.categoryId);
+  return memory;
+}
+
+/** Phrase complète + compte répondu à part (+ habitudes) → brouillon final. */
 export function parseVoiceConversation(
   transcript: string,
   context: SpokenTransactionContext,
   accountOverride: VoiceAccountOverride | null,
+  memory?: VoiceMemory,
 ): ParsedSpokenTransaction {
-  const parsed = parseSpokenTransaction(transcript, context);
+  const parsed = withRememberedCategory(parseSpokenTransaction(transcript, context), memory);
   if (!accountOverride || parsed.accountId) return parsed;
   return {
     ...parsed,
@@ -55,6 +74,21 @@ export function parseVoiceConversation(
     accountLabel: accountOverride.accountLabel,
     missing: parsed.missing.filter((field) => field !== 'account'),
   };
+}
+
+/** Pas de catégorie dite, mais ce commerce en a une habituelle : on la reprend. */
+function withRememberedCategory(parsed: ParsedSpokenTransaction, memory?: VoiceMemory): ParsedSpokenTransaction {
+  if (!memory || parsed.type !== 'expense' || parsed.categoryId || !parsed.merchant) return parsed;
+  const categoryId = memory.get(fold(parsed.merchant));
+  if (!categoryId) return parsed;
+  return { ...parsed, categoryId, missing: parsed.missing.filter((field) => field !== 'category') };
+}
+
+/** Montant tel qu'on le dit : « 25 $ », « 12,50 $ ». */
+export function spokenAmount(amount: number): string {
+  const abs = Math.abs(amount);
+  const text = Number.isInteger(abs) ? String(abs) : abs.toFixed(2).replace('.', ',');
+  return `${text} $`;
 }
 
 function fold(text: string): string {
@@ -90,18 +124,45 @@ export function nextVoiceQuestion(
   context: SpokenTransactionContext,
   alreadyAsked: ReadonlySet<VoiceQuestionField>,
 ): VoiceQuestion | null {
+  const income = parsed.type === 'income';
+  const amount = parsed.amount !== null ? spokenAmount(parsed.amount) : null;
+
   if (parsed.amount === null && !alreadyAsked.has('amount')) {
-    return { field: 'amount', prompt: 'Combien ?', hint: 'Par ex. « 25 dollars »' };
+    const prompt = parsed.merchant
+      ? income
+        ? `Combien t’as reçu de ${parsed.merchant} ?`
+        : `Combien t’as payé chez ${parsed.merchant} ?`
+      : income
+        ? 'Super ! C’était combien ?'
+        : 'OK ! Ça a coûté combien ?';
+    return { field: 'amount', prompt, hint: 'Par ex. « 25 dollars »' };
   }
   if (!parsed.merchant && !alreadyAsked.has('merchant')) {
-    return parsed.type === 'income'
-      ? { field: 'merchant', prompt: 'Ça vient de qui ?', hint: 'Par ex. « mon employeur »' }
-      : { field: 'merchant', prompt: 'C’était où ?', hint: 'Le nom du commerce' };
+    if (income) {
+      return {
+        field: 'merchant',
+        prompt: amount ? `${amount}, noté. Ça vient de qui ?` : 'Ça vient de qui ?',
+        hint: 'Par ex. « mon employeur »',
+      };
+    }
+    return {
+      field: 'merchant',
+      prompt: amount ? `${amount}, noté. C’était où ?` : 'C’était où ?',
+      hint: 'Le nom du commerce',
+    };
   }
   const accounts = (context.accounts ?? []).filter((account) => !account.hidden);
   if (!parsed.accountId && accounts.length > 1 && !alreadyAsked.has('account')) {
     const examples = accounts.slice(0, 2).map((account) => `« ${account.name} »`).join(' ou ');
-    return { field: 'account', prompt: 'Avec quel compte ?', hint: `Par ex. ${examples}` };
+    const summary = [amount, parsed.merchant ? (income ? `de ${parsed.merchant}` : `chez ${parsed.merchant}`) : null]
+      .filter(Boolean)
+      .join(' ');
+    const question = income ? 'Ça rentre dans quel compte ?' : 'T’as payé avec quel compte ?';
+    return {
+      field: 'account',
+      prompt: summary ? `Parfait, ${summary}. ${question}` : question,
+      hint: `Par ex. ${examples}`,
+    };
   }
   return null;
 }
