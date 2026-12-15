@@ -97,7 +97,13 @@ function normalizeVolume(value: number): number {
   return Math.min(1, Math.max(0, value / 8));
 }
 
-export function useNativeVoiceCapture(active: boolean): VoiceCapture {
+/** Un service a capté de la parole sans jamais renvoyer de texte : la reconnaissance native est inutilisable ici. */
+let nativeBroken = false;
+export function isNativeSpeechBroken(): boolean {
+  return nativeBroken;
+}
+
+export function useNativeVoiceCapture(active: boolean, onBroken?: () => void): VoiceCapture {
   const [status, setStatus] = useState<VoiceCaptureStatus>('idle');
   const [errorKind, setErrorKind] = useState<VoiceCaptureErrorKind | null>(null);
   const [transcript, setTranscript] = useState('');
@@ -190,9 +196,17 @@ export function useNativeVoiceCapture(active: boolean): VoiceCapture {
           watchdog = setTimeout(() => {
             if (cancelled || settledRef.current || latestTextRef.current) return;
             const services = recognitionServices(recognition);
-            console.log(`[Voice] aucun texte du service ${services[serviceIndex] ?? 'par défaut'} : on essaie le suivant`);
-            serviceIndex = (serviceIndex + 1) % services.length;
-            setAttempt((value) => value + 1);
+            console.log(`[Voice] aucun texte du service ${services[serviceIndex] ?? 'par défaut'} : passage à la transcription Gemini`);
+            // Sur ce téléphone les services captent le son sans renvoyer de texte (et peuvent figer) :
+            // on arrête la reconnaissance native pour de bon et on passe à l'enregistrement + Gemini.
+            nativeBroken = true;
+            settledRef.current = true;
+            try {
+              recognition.abort();
+            } catch {
+              // Déjà arrêté.
+            }
+            onBroken?.();
           }, NO_RESULT_WATCHDOG_MS);
         }
         if (cancelled || settledRef.current) return;
@@ -266,6 +280,8 @@ export function useNativeVoiceCapture(active: boolean): VoiceCapture {
         // Rien en cours.
       }
     };
+    // onBroken est un rappel stable (setState) ; pas besoin de relancer l'écoute s'il change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, attempt]);
 
   const stop = useCallback(() => {

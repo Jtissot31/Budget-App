@@ -5,6 +5,8 @@
  * ne l'inclut pas, on saute la voix (la question reste affichée) et on enchaîne.
  */
 
+import { speakWithGemini } from '@/lib/ai/geminiSpeech';
+
 type SpeechModule = typeof import('expo-speech');
 
 let speech: SpeechModule | null | undefined;
@@ -56,8 +58,38 @@ function pickVoice(module: SpeechModule): Promise<string | undefined> {
 /** Délai quand il n'y a pas de voix : le temps de lire la question avant que le micro reparte. */
 const SILENT_DELAY_MS = 700;
 
-/** Retourne une fonction qui annule (voix coupée, `onDone` jamais appelé). */
+/** Coupe la voix Gemini en cours (voir `stopSpeaking`). */
+let cancelGemini: (() => void) | null = null;
+
+/**
+ * Voix naturelle Gemini d'abord ; voix du téléphone si Gemini n'est pas disponible.
+ * Retourne une fonction qui annule (voix coupée, `onDone` jamais appelé).
+ */
 export function speakQuestion(text: string, onDone: () => void): () => void {
+  let cancelDevice: (() => void) | null = null;
+  let cancelled = false;
+  const cancel = speakWithGemini(
+    text,
+    () => {
+      cancelGemini = null;
+      onDone();
+    },
+    () => {
+      cancelGemini = null;
+      if (!cancelled) cancelDevice = speakWithDevice(text, onDone);
+    },
+  );
+  cancelGemini = cancel;
+  return () => {
+    cancelled = true;
+    cancel();
+    if (cancelGemini === cancel) cancelGemini = null;
+    cancelDevice?.();
+  };
+}
+
+/** Voix du téléphone (expo-speech). */
+function speakWithDevice(text: string, onDone: () => void): () => void {
   let cancelled = false;
   const finish = () => {
     if (!cancelled) onDone();
@@ -102,6 +134,8 @@ export function speakQuestion(text: string, onDone: () => void): () => void {
 
 /** Coupe net la voix en cours (la personne veut parler par-dessus). */
 export function stopSpeaking(): void {
+  cancelGemini?.();
+  cancelGemini = null;
   try {
     void loadSpeech()?.stop();
   } catch {

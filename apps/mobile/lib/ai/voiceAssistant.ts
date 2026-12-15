@@ -126,12 +126,14 @@ async function runAgent(options: {
     { role: 'user', parts: userParts },
   ];
 
+  // Sans « réflexion » : réponse bien plus rapide. Si le modèle refuse le réglage (400), on le retire.
+  let thinking: Record<string, unknown> | undefined = { thinkingBudget: 0 };
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
     const body = {
       systemInstruction: { parts: [{ text: options.system }] },
       contents,
       tools: [{ functionDeclarations: ASSISTANT_TOOL_DECLARATIONS }],
-      generationConfig: { temperature: 0.5, maxOutputTokens: 600 },
+      generationConfig: { temperature: 0.5, maxOutputTokens: 600, ...(thinking ? { thinkingConfig: thinking } : {}) },
     };
     let response: Response;
     try {
@@ -152,6 +154,11 @@ async function runAgent(options: {
       candidates?: { content?: { parts?: Part[] } }[];
       error?: { message?: string };
     };
+    if (!response.ok && response.status === 400 && thinking) {
+      thinking = undefined;
+      round -= 1;
+      continue;
+    }
     if (!response.ok) {
       throw new GeminiApiError(payload.error?.message ?? `Requête Gemini échouée (${response.status})`, {
         status: response.status,

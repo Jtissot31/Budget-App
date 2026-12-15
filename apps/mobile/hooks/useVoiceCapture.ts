@@ -6,22 +6,23 @@
  * La capture démarre seule quand `active` passe à true et s'arrête seule à la fin de la phrase.
  */
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import { useGeminiVoiceCapture } from '@/hooks/useGeminiVoiceCapture';
-import { isNativeSpeechAvailable, useNativeVoiceCapture } from '@/hooks/useNativeVoiceCapture';
+import { isNativeSpeechAvailable, isNativeSpeechBroken, useNativeVoiceCapture } from '@/hooks/useNativeVoiceCapture';
 import type { VoiceCapture } from '@/hooks/voiceCaptureTypes';
 
 export type { VoiceCapture, VoiceCaptureErrorKind, VoiceCaptureStatus } from '@/hooks/voiceCaptureTypes';
 
 export function useVoiceCapture(active: boolean): VoiceCapture {
-  const [native] = useState(() => {
-    const available = isNativeSpeechAvailable();
+  const [native, setNative] = useState(() => {
+    const available = isNativeSpeechAvailable() && !isNativeSpeechBroken();
     // Diagnostic visible dans Metro : quel moteur écoute.
-    console.log(`[Voice] moteur : ${available ? 'reconnaissance native' : 'enregistrement + Gemini (pas de module natif dans ce build)'}`);
+    console.log(`[Voice] moteur : ${available ? 'reconnaissance native' : 'enregistrement + Gemini'}`);
     return available;
   });
-  const nativeCapture = useNativeVoiceCapture(active && native);
+  const fallBackToGemini = useCallback(() => setNative(false), []);
+  const nativeCapture = useNativeVoiceCapture(active && native, fallBackToGemini);
   const geminiCapture = useGeminiVoiceCapture(active && !native);
   return native ? nativeCapture : geminiCapture;
 }

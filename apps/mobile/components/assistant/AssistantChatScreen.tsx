@@ -20,13 +20,14 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
-import { FixedScreenHeader } from '@/components/FixedScreenHeader';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { PressScale } from '@/components/kit/motion';
 import { PrimarySaveButton } from '@/components/PrimarySaveButton';
@@ -87,6 +88,13 @@ type TxFlow = {
 const GREETING =
   'Salut ! Je peux ajouter une dépense, chercher une transaction, créer une catégorie ou un compte, ou répondre à tes questions sur ton budget.';
 
+/**
+ * Hauteur du clavier, retenue d'une ouverture à l'autre. Android est en mode « pan » : si le champ
+ * est déjà au-dessus du clavier quand il s'ouvre, l'écran ne glisse pas. On réserve donc la place
+ * dès le toucher du champ, puis on corrige avec la vraie hauteur.
+ */
+let rememberedKeyboardHeight = 0;
+
 let messageSeq = 0;
 const nextId = () => `m${Date.now()}-${(messageSeq += 1)}`;
 
@@ -109,6 +117,7 @@ export function AssistantChatScreen() {
   const [thinking, setThinking] = useState(false);
   const [focused, setFocused] = useState(true);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const { height: windowHeight } = useWindowDimensions();
 
   const flowRef = useRef<TxFlow | null>(null);
   /** Brouillon complet en attente de « oui ». */
@@ -138,9 +147,10 @@ export function AssistantChatScreen() {
   );
 
   useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (event) =>
-      setKeyboardHeight(event.endCoordinates.height),
-    );
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (event) => {
+      rememberedKeyboardHeight = event.endCoordinates.height;
+      setKeyboardHeight(event.endCoordinates.height);
+    });
     const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () =>
       setKeyboardHeight(0),
     );
@@ -382,6 +392,20 @@ export function AssistantChatScreen() {
     setSpeaking(false);
   }, []);
 
+  const resetChat = useCallback(() => {
+    tapHaptic();
+    abortRef.current?.abort();
+    cancelSpeechRef.current?.();
+    cancelSpeechRef.current = null;
+    stopSpeaking();
+    setSpeaking(false);
+    setThinking(false);
+    flowRef.current = null;
+    pendingDraftRef.current = null;
+    messagesRef.current = [{ id: 'hello', role: 'assistant', text: GREETING }];
+    setMessages(messagesRef.current);
+  }, []);
+
   const send = useCallback(() => {
     tapHaptic();
     const text = input;
@@ -506,11 +530,42 @@ export function AssistantChatScreen() {
     );
   }
 
-  const bottomGap = keyboardHeight > 0 ? keyboardHeight + spacing.sm : Math.max(insets.bottom, spacing.sm) + spacing.sm;
+  const bottomGap = keyboardHeight > 0 ? keyboardHeight + spacing.xs : Math.max(insets.bottom, spacing.sm) + spacing.sm;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <FixedScreenHeader title="Assistant" onBack={() => router.back()} style={styles.header} />
+      {/* En-tête compact : retour, avatar de l'assistant avec son état en direct, nouvelle discussion. */}
+      <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
+        <PressScale accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} scaleTo={0.92}>
+          <View style={[styles.headerButton, { backgroundColor: colors.surfaceElevated }]}>
+            <AppIcon family="ionicons" name="chevron-back" size={20} color={colors.text} />
+          </View>
+        </PressScale>
+        <View style={styles.headerIdentity}>
+          <View style={styles.avatar}>
+            <LinearGradient
+              colors={['rgba(70, 150, 255, 0.9)', 'rgba(120, 90, 255, 0.75)']}
+              start={{ x: 0.1, y: 0 }}
+              end={{ x: 0.9, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <AppIcon family="ionicons" name="sparkles" size={16} color="#FFFFFF" />
+          </View>
+          <View style={styles.headerCopy}>
+            <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
+              Assistant
+            </Text>
+            <Text style={[styles.headerStatus, { color: colors.textMuted }]} numberOfLines={1}>
+              {speaking ? 'Parle…' : thinking ? 'Réfléchit…' : listening ? 'À l’écoute' : voiceOn ? 'En pause' : 'Voix coupée'}
+            </Text>
+          </View>
+        </View>
+        <PressScale accessibilityRole="button" accessibilityLabel="Nouvelle discussion" onPress={resetChat} scaleTo={0.92}>
+          <View style={[styles.headerButton, { backgroundColor: colors.surfaceElevated }]}>
+            <AppIcon family="ionicons" name="create-outline" size={19} color={colors.text} />
+          </View>
+        </PressScale>
+      </View>
 
       <ScrollView
         ref={scrollRef}
@@ -538,13 +593,6 @@ export function AssistantChatScreen() {
             </View>
           ),
         )}
-        {live ? (
-          <View style={styles.userRow}>
-            <View style={[styles.userBubble, styles.liveBubble, { borderColor: colors.borderStrong }]}>
-              <Text style={[styles.userText, { color: colors.textMuted }]}>{live}</Text>
-            </View>
-          </View>
-        ) : null}
         {thinking ? (
           <View style={styles.assistantRow}>
             <View style={[styles.assistantBubble, styles.thinkingBubble, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
@@ -555,10 +603,15 @@ export function AssistantChatScreen() {
       </ScrollView>
 
       <View style={[styles.composerWrap, { paddingBottom: bottomGap }]}>
-        {voiceHint || listening ? (
+        {(voiceHint || listening) && keyboardHeight === 0 ? (
           <View style={styles.voiceStatus}>
             {listening ? <VoiceOrb mode="listening" level={level} silenceProgress={0} /> : null}
-            {voiceHint ? (
+            {/* Ce que tu dis s'écrit ici, à côté de l'onde, tant que la phrase n'est pas finie. */}
+            {live ? (
+              <Text style={[styles.liveText, { color: colors.text }]} numberOfLines={3}>
+                {live}
+              </Text>
+            ) : voiceHint ? (
               <Text style={[styles.voiceHint, { color: colors.textMuted }]} numberOfLines={1}>
                 {voiceHint}
               </Text>
@@ -598,8 +651,15 @@ export function AssistantChatScreen() {
               placeholderTextColor={colors.textMuted}
               style={[styles.input, { color: colors.text }]}
               multiline
+              onPressIn={() => {
+                // Réserve la place avant que le clavier s'ouvre (voir rememberedKeyboardHeight).
+                if (keyboardHeight === 0) setKeyboardHeight(rememberedKeyboardHeight || Math.round(windowHeight * 0.42));
+              }}
               onFocus={() => {
                 if (listening) stop();
+              }}
+              onBlur={() => {
+                if (!Keyboard.isVisible()) setKeyboardHeight(0);
               }}
             />
           </View>
@@ -644,7 +704,26 @@ const ROUND = 44;
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   flex: { flex: 1 },
-  header: { paddingHorizontal: PAGE_PADDING_HORIZONTAL },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: PAGE_PADDING_HORIZONTAL,
+    paddingBottom: spacing.sm,
+  },
+  headerButton: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  headerIdentity: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 0 },
+  avatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerCopy: { flexShrink: 1, minWidth: 0 },
+  headerTitle: { ...jakartaBoldText, fontSize: 17, lineHeight: 22 },
+  headerStatus: { ...jakartaMediumText, fontSize: 12.5, lineHeight: 16 },
   thread: { paddingHorizontal: PAGE_PADDING_HORIZONTAL, paddingTop: spacing.md, paddingBottom: spacing.lg, gap: spacing.sm + 2 },
   userRow: { alignItems: 'flex-end' },
   // Bulles : coin « queue » resserré du côté de l'auteur, comme une messagerie, sans couleur.
@@ -665,7 +744,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   thinkingBubble: { paddingVertical: 4, paddingHorizontal: 10 },
-  liveBubble: { backgroundColor: 'transparent', borderWidth: StyleSheet.hairlineWidth },
   userText: { ...jakartaMediumText, fontSize: 15.5, lineHeight: 22 },
   userImage: { width: 180, height: 180, borderRadius: 14 },
   assistantRow: { alignItems: 'flex-start', gap: spacing.sm },
@@ -682,6 +760,7 @@ const styles = StyleSheet.create({
   composerWrap: { paddingHorizontal: PAGE_PADDING_HORIZONTAL, paddingTop: spacing.sm, gap: spacing.sm },
   voiceStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.md, minHeight: 44 },
   voiceHint: { ...jakartaMediumText, fontSize: 13.5, lineHeight: 18 },
+  liveText: { ...jakartaMediumText, fontSize: 15.5, lineHeight: 21, flexShrink: 1 },
   attachmentRow: { flexDirection: 'row', alignItems: 'flex-start' },
   attachmentThumb: { width: 64, height: 64, borderRadius: 14 },
   attachmentRemove: {
