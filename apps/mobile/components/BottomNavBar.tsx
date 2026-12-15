@@ -1,6 +1,5 @@
 import { GlassFab } from '@/components/GlassFab';
-import { VoiceCommandIcon } from '@/components/icons/VoiceCommandIcon';
-import { VoiceTransactionSheet } from '@/components/VoiceTransactionSheet';
+import { AppIcon } from '@/components/icons/AppIcon';
 import { AddTransactionFab } from '@/components/tabbar/AddTransactionFab';
 import { FabAutoHide } from '@/components/tabbar/FabAutoHide';
 import { SpeedDialFab, type SpeedDialAction } from '@/components/tabbar/SpeedDialFab';
@@ -19,7 +18,7 @@ import { useAppTheme } from '@/lib/themeContext';
 import { usePopOnActive } from '@/components/kit/motion';
 import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
-import { usePathname } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -142,7 +141,7 @@ export function AppBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarP
   const showVoice =
     SHOW_TRANSACTIONS_TAB_FABS && activeRouteName === 'transactions' && !hideTabFabs;
   const showHomeVoice = activeRouteName === 'index' && !hideTabFabs;
-  const [voiceOpen, setVoiceOpen] = useState(false);
+  const router = useRouter();
 
   const showAgendaAdd = activeRouteName === 'goals' && !hideTabFabs && !agendaManaging;
 
@@ -150,7 +149,8 @@ export function AppBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarP
     resetFabScroll();
   }, [activeRouteName]);
 
-  useEffect(() => uiEvents.subscribeVoiceTransaction(() => setVoiceOpen(true)), []);
+  // Le bouton assistant (et les autres déclencheurs vocaux) ouvrent la discussion avec l'assistant.
+  useEffect(() => uiEvents.subscribeVoiceTransaction(() => router.push('/assistant')), [router]);
 
   useEffect(() => uiEvents.subscribeAgendaManageFabState((state) => setAgendaManaging(state.managing)), []);
 
@@ -194,10 +194,10 @@ export function AppBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarP
           />
           <GlassFab
             onPress={onVoicePress}
-            accessibilityLabel="Commande vocale"
+            accessibilityLabel="Ouvrir l’assistant"
             style={styles.voiceFab}
           >
-            <VoiceCommandIcon size={22} color={transactionsFabGlyphColor(colors)} />
+            <AppIcon family="ionicons" name="sparkles" size={21} color={transactionsFabGlyphColor(colors)} />
           </GlassFab>
         </FabAutoHide>
       ) : null}
@@ -205,10 +205,10 @@ export function AppBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarP
         <FabAutoHide>
           <GlassFab
             onPress={onVoicePress}
-            accessibilityLabel="Ajouter une transaction à la voix"
+            accessibilityLabel="Ouvrir l’assistant"
             style={styles.homeVoiceFab}
           >
-            <VoiceCommandIcon size={22} color={transactionsFabGlyphColor(colors)} />
+            <AppIcon family="ionicons" name="sparkles" size={21} color={transactionsFabGlyphColor(colors)} />
           </GlassFab>
         </FabAutoHide>
       ) : null}
@@ -225,7 +225,6 @@ export function AppBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarP
         </FabAutoHide>
       ) : null}
       <BottomNavBar currentTab={currentTab} onTabPress={onTabPress} />
-      <VoiceTransactionSheet visible={voiceOpen} onClose={() => setVoiceOpen(false)} />
     </View>
   );
 }

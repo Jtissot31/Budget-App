@@ -6,7 +6,7 @@
  */
 
 import { buildFreshFynContextDigest } from '@/lib/ai/fynFinancialContext';
-import { GeminiApiError, generateGeminiChat, type GeminiChatTurn } from '@/lib/ai/geminiClient';
+import { GeminiApiError, generateGeminiChat, type GeminiChatImage, type GeminiChatTurn } from '@/lib/ai/geminiClient';
 
 export type VoiceChatTurn = GeminiChatTurn;
 
@@ -52,13 +52,15 @@ export async function askVoiceAssistant(
   history: readonly VoiceChatTurn[],
   userText: string,
   signal?: AbortSignal,
+  image?: GeminiChatImage,
 ): Promise<string> {
   const digest = await buildFreshFynContextDigest(userText).catch(() => '');
   try {
     const reply = await generateGeminiChat({
       systemInstruction: systemInstruction(digest),
       history: history.slice(-MAX_HISTORY_TURNS),
-      userText,
+      userText: userText || (image ? 'Regarde cette image et dis-moi ce que tu en comprends pour mon budget.' : ''),
+      image,
       temperature: 0.7,
       maxOutputTokens: 400,
       signal,
