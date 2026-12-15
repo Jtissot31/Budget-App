@@ -37,7 +37,7 @@ import {
   type GoalForm,
 } from '@/components/SavingsGoalsForm';
 import { UserPickedIconWell } from '@/components/UserPickedIconWell';
-import { AddWideCard, GoalWideCard, GoalsOverview, LoanWideCard, NetWorthOverview } from '@/components/dashboard/HomeUpcoming';
+import { AddWideCard, GoalWideCard, GoalsOverview, LoanWideCard, LoansOverview, NetWorthOverview } from '@/components/dashboard/HomeUpcoming';
 import { LoanFormSheet } from '@/components/loans/LoanFormSheet';
 import { InstitutionMark } from '@/components/wallet/AccountCardPrototypes';
 import {
@@ -660,10 +660,24 @@ export function ProtoWalletHub() {
                 loans.length > 0 ? <TextAction label="Tout voir" onPress={() => router.push('/loans')} /> : undefined
               }
             />
-            <View style={styles.cardStack}>
+            {/* Même présentation que les objectifs : résumé, puis une liste groupée avec « Ajouter » en dernier. */}
+            {loans.length > 1 ? (
+              <View style={styles.goalSummary}>
+                <LoansOverview
+                  remaining={loans.reduce((sum, loan) => sum + Math.max(0, loan.balanceRemaining), 0)}
+                  principal={loans.reduce((sum, loan) => sum + loan.principal, 0)}
+                  count={loans.length}
+                  paidOff={loans.length - activeLoans.length}
+                  hidden={hideBalances}
+                  onPress={() => router.push('/loans')}
+                />
+              </View>
+            ) : null}
+            <ListCard>
               {activeLoans.map((loan) => (
                 <LoanWideCard
                   key={loan.id}
+                  grouped
                   name={formatLoanObligationName(loan)}
                   icon={<UserPickedIconWell icon={resolveLoanIcon(loan)} size={34} iconSize={17} noBackground wellGlyphWhite />}
                   principal={loan.principal}
@@ -673,13 +687,14 @@ export function ProtoWalletHub() {
                 />
               ))}
               <AddWideCard
+                grouped
                 label="Ajouter un prêt"
                 onPress={() => {
                   tapHaptic();
                   setLoanFormOpen(true);
                 }}
               />
-            </View>
+            </ListCard>
           </Reveal>
 
           </>
