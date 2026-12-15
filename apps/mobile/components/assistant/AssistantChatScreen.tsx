@@ -503,7 +503,7 @@ export function AssistantChatScreen() {
         : listening
           ? live
             ? null
-            : 'Je t’écoute… touche ↑ quand tu as fini'
+            : 'Je t’écoute…'
           : paused
             ? errorKind === 'permission'
               ? 'Autorise le micro pour parler'
@@ -759,7 +759,7 @@ export function AssistantChatScreen() {
               >
                 <AppIcon
                   family="ionicons"
-                  name={listening ? 'arrow-up' : voiceOn ? 'mic' : 'mic-off'}
+                  name={voiceOn ? 'mic' : 'mic-off'}
                   size={20}
                   color={voiceOn ? colors.background : colors.text}
                 />
