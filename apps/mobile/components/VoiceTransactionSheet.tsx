@@ -41,6 +41,7 @@ import {
 import { formatDisplayMoneyAbsoluteExact } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
 import { speakQuestion } from '@/lib/speakQuestion';
+import { VoiceAssistantError, askVoiceAssistant, type VoiceChatTurn } from '@/lib/ai/voiceAssistant';
 import { SHEET_HANDLE_DRAG_ZONE_HEIGHT } from '@/lib/sheet/useDraggableSheetGesture';
 import { useAppTheme } from '@/lib/themeContext';
 import type { Category, SimulatedAccount } from '@/types';
@@ -50,6 +51,8 @@ const EXAMPLE = '« 50 $ d’essence chez Petro-Canada »';
 /** Compact while listening (orb + one line + Terminer); taller only for the recap form. */
 const SHEET_HEIGHT_RATIO = 0.36;
 const SHEET_RESULT_HEIGHT_RATIO = 0.52;
+/** Discussion libre : place pour la réponse de l'assistant. */
+const SHEET_CHAT_HEIGHT_RATIO = 0.58;
 /** Orb + titre + indice + « Terminer » : la feuille d'écoute grandit pour ne jamais passer sous la barre Android. */
 const LISTENING_CONTENT_HEIGHT = 290;
 /** Part of the content made of text, which grows with the Android font scale. */
@@ -105,6 +108,14 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
   const [accountOverride, setAccountOverride] = useState<VoiceAccountOverride | null>(null);
   const [question, setQuestion] = useState<VoiceQuestion | null>(null);
   const askedRef = useRef(new Set<VoiceQuestionField>());
+  /** Discussion libre avec l'assistant (tout ce qui n'est pas une transaction). */
+  const [chatMode, setChatMode] = useState(false);
+  const [chat, setChat] = useState<VoiceChatTurn[]>([]);
+  const chatRef = useRef<VoiceChatTurn[]>([]);
+  const [thinkingReply, setThinkingReply] = useState(false);
+  const [chatError, setChatError] = useState<VoiceCaptureErrorKind | null>(null);
+  const chatAbortRef = useRef<AbortController | null>(null);
+  const cancelReplySpeechRef = useRef<(() => void) | null>(null);
   const handledRef = useRef(false);
 
   const resetConversation = useCallback(() => {
@@ -116,6 +127,46 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     setEditing(false);
     askedRef.current = new Set();
     handledRef.current = false;
+    chatAbortRef.current?.abort();
+    chatAbortRef.current = null;
+    cancelReplySpeechRef.current?.();
+    cancelReplySpeechRef.current = null;
+    chatRef.current = [];
+    setChat([]);
+    setChatMode(false);
+    setThinkingReply(false);
+    setChatError(null);
+  }, []);
+
+  /** Envoie une phrase à l'assistant, affiche et lit sa réponse, puis le micro repart. */
+  const sendChat = useCallback((text: string) => {
+    const history = chatRef.current;
+    chatRef.current = [...history, { role: 'user', content: text }];
+    setChat(chatRef.current);
+    setChatMode(true);
+    setChatError(null);
+    setSpeaking(true);
+    setThinkingReply(true);
+
+    chatAbortRef.current?.abort();
+    const controller = new AbortController();
+    chatAbortRef.current = controller;
+    void askVoiceAssistant(history, text, controller.signal)
+      .then((reply) => {
+        if (controller.signal.aborted) return;
+        chatRef.current = [...chatRef.current, { role: 'assistant', content: reply }];
+        setChat(chatRef.current);
+        setThinkingReply(false);
+        cancelReplySpeechRef.current = speakQuestion(reply, () => {
+          cancelReplySpeechRef.current = null;
+          setSpeaking(false);
+        });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setThinkingReply(false);
+        setChatError(error instanceof VoiceAssistantError ? error.kind : 'network');
+      });
   }, []);
 
   // Comptes, catégories et commerces connus, chargés à l'ouverture (la feuille vit sous la barre d'onglets).
@@ -163,6 +214,22 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     if (handledRef.current) return;
     handledRef.current = true;
 
+    // Pas de question en cours : transaction, ou discussion libre avec l'assistant.
+    if (!question) {
+      const first = parseVoiceConversation(transcript, context, null, memory);
+      // En discussion, il faut montant ET commerce pour basculer vers une transaction.
+      const isTransaction = chatMode
+        ? first.amount !== null && Boolean(first.merchant)
+        : first.amount !== null || Boolean(first.merchant);
+      if (!isTransaction) {
+        sendChat(transcript);
+        return;
+      }
+      // Une transaction dite pendant la discussion : on repasse en mode transaction.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (chatMode) setChatMode(false);
+    }
+
     let text = conversation;
     let override = accountOverride;
     if (!question) text = transcript;
@@ -170,10 +237,7 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     else text = mergeVoiceAnswer(conversation, question.field, transcript);
 
     const draft = parseVoiceConversation(text, context, override, memory);
-    // Première phrase sans montant ni commerce (« salut ») : pas d'interrogatoire, on montre
-    // directement « Je n'ai pas tout compris » avec Redire / Remplir à la main.
-    const nothingHeard = !question && draft.amount === null && !draft.merchant;
-    const next = nothingHeard ? null : nextVoiceQuestion(draft, context, askedRef.current);
+    const next = nextVoiceQuestion(draft, context, askedRef.current);
     if (next) {
       askedRef.current.add(next.field);
       setSpeaking(true);
@@ -182,7 +246,7 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     setAccountOverride(override);
     setQuestion(next);
     if (!next) setFinished(true);
-  }, [accountOverride, context, conversation, memory, question, status, transcript]);
+  }, [accountOverride, chatMode, context, conversation, memory, question, sendChat, status, transcript]);
 
   // Lire la question à voix haute, puis rouvrir le micro (le hook redémarre dès que `speaking` repasse à false).
   useEffect(() => {
@@ -233,9 +297,15 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
   /** « Redire » repart de zéro ; « Réessayer » après une erreur réécoute la même question. */
   const handleRetry = useCallback(() => {
     tapHaptic();
+    if (chatError) {
+      // Erreur de l'assistant : on rouvre simplement le micro.
+      setChatError(null);
+      setSpeaking(false);
+      return;
+    }
     if (finished) resetConversation();
     else retry();
-  }, [finished, resetConversation, retry]);
+  }, [chatError, finished, resetConversation, retry]);
 
   const handleClose = useCallback(() => {
     tapHaptic();
@@ -330,6 +400,69 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
           </PressScale>
         ) : null}
         </View>
+      </View>
+    );
+  }
+
+  /** Discussion : ta dernière phrase, la réponse de l'assistant, puis le micro qui repart. */
+  function renderChat() {
+    const lastUser = [...chat].reverse().find((turn) => turn.role === 'user')?.content ?? '';
+    const lastReply = [...chat].reverse().find((turn) => turn.role === 'assistant')?.content ?? '';
+    const listening = status === 'listening' && !speaking;
+    const live = listening ? liveTranscript.trim() : '';
+    const idle = status === 'error' || status === 'idle';
+    return (
+      <View style={styles.chat}>
+        {live ? (
+          <Text style={[styles.chatUser, { color: colors.text }]} numberOfLines={3}>
+            {live}
+          </Text>
+        ) : lastUser ? (
+          <Text style={[styles.chatUser, { color: colors.textMuted }]} numberOfLines={2}>
+            {lastUser}
+          </Text>
+        ) : null}
+        {thinkingReply ? (
+          <VoiceOrb mode="thinking" level={0} silenceProgress={0} />
+        ) : lastReply && !live ? (
+          <Text style={[styles.chatReply, { color: colors.text }]} numberOfLines={9}>
+            {lastReply}
+          </Text>
+        ) : null}
+        {listening ? (
+          <>
+            <VoiceOrb mode="listening" level={level} silenceProgress={silenceProgress} />
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel="Terminer l’écoute"
+              onPress={() => {
+                tapHaptic();
+                stop();
+              }}
+              scaleTo={0.92}
+              style={styles.stopButtonPress}
+            >
+              <View style={[styles.stopButton, { backgroundColor: colors.text }]}>
+                <View style={[styles.stopGlyph, { backgroundColor: colors.background }]} />
+              </View>
+            </PressScale>
+          </>
+        ) : idle && !thinkingReply && !speaking ? (
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel="Parler"
+            onPress={() => {
+              tapHaptic();
+              retry();
+            }}
+            scaleTo={0.92}
+            style={styles.stopButtonPress}
+          >
+            <View style={[styles.stopButton, { backgroundColor: colors.text }]}>
+              <AppIcon family="ionicons" name="mic" size={24} color={colors.background} />
+            </View>
+          </PressScale>
+        ) : null}
       </View>
     );
   }
@@ -445,7 +578,13 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
       hideTitleRow
       glass
       handle={handle}
-      heightRatio={finished ? Math.max(SHEET_RESULT_HEIGHT_RATIO, listeningRatio) : listeningRatio}
+      heightRatio={
+        finished
+          ? Math.max(SHEET_RESULT_HEIGHT_RATIO, listeningRatio)
+          : chatMode
+            ? Math.max(SHEET_CHAT_HEIGHT_RATIO, listeningRatio)
+            : listeningRatio
+      }
       scrollable={false}
       sheetStyle={styles.sheet}
       scrollContentContainerStyle={{
@@ -456,7 +595,15 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
       }}
     >
       <View style={styles.body}>
-        {finished ? renderResult() : status === 'error' && errorKind ? renderError(errorKind) : renderListening()}
+        {finished
+          ? renderResult()
+          : chatError
+            ? renderError(chatError)
+            : status === 'error' && errorKind && !(chatMode && errorKind === 'no-speech')
+              ? renderError(errorKind)
+              : chatMode
+                ? renderChat()
+                : renderListening()}
       </View>
     </BottomSheet>
   );
@@ -507,6 +654,9 @@ const styles = StyleSheet.create({
   fullWidth: { alignSelf: 'stretch', marginTop: spacing.md },
 
   result: { gap: spacing.md },
+  chat: { alignItems: 'center', gap: spacing.md },
+  chatUser: { ...jakartaMediumText, fontSize: 15, lineHeight: 21, textAlign: 'center' },
+  chatReply: { ...jakartaSemiboldText, fontSize: 19, lineHeight: 27, textAlign: 'center' },
   eyebrow: { ...jakartaSemiboldText, fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase' },
   merchant: { ...jakartaSemiboldText, fontSize: 17, marginTop: 2 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
