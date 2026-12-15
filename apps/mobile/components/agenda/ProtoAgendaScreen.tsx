@@ -46,7 +46,6 @@ import { computePaymentShortfalls, shortfallKey } from '@/lib/paymentShortfalls'
 import { CountdownTag, daysUntil, ShortfallChip } from '@/components/payments/PaymentTags';
 import { dataEvents, uiEvents } from '@/lib/events';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
-import { daysUntilPayment } from '@/lib/paymentStatusBadge';
 import {
   buildMonthTimeline,
   buildRecurringBillsByDate,
@@ -81,16 +80,6 @@ const AGENDA_FAB_SCROLL_CLEARANCE = 64;
 const DAY_ROW_EXTRA = 8;
 
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D'] as const;
-
-/** Day-group eyebrow suffix — « aujourd'hui », « demain », « dans 5 jours ». */
-function relativeDayLabel(dateKey: string, todayKey: string): string | null {
-  if (dateKey === todayKey) return 'aujourd’hui';
-  if (dateKey < todayKey) return null;
-  const days = daysUntilPayment(dateKey, new Date(`${todayKey}T12:00:00`));
-  if (days <= 0) return null;
-  if (days === 1) return 'demain';
-  return `dans ${days} jours`;
-}
 
 function formatBillDateLong(dateKey: string) {
   return new Date(`${dateKey}T12:00:00`).toLocaleDateString('fr-FR', {
@@ -465,12 +454,6 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
       0,
     );
 
-  /** « Aujourd'hui », « Demain », « Dans 5 jours », else « Jeu. 15 oct ». */
-  const dueLong = (dateKey: string) => {
-    const relative = relativeDayLabel(dateKey, todayKey);
-    const text = relative ?? formatListShortDate(dateKey);
-    return text.charAt(0).toUpperCase() + text.slice(1);
-  };
   /** Compact countdown for the hero pill. */
   const renderBillRow = (item: AgendaItem, isLast: boolean) => {
     const { bill, paid, dateKey } = item;
@@ -618,9 +601,13 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
                   <PayIcon bill={nextItem.bill} />
                   <View style={styles.nextCopy}>
                     <FitText style={[styles.nextName, { color: colors.text }]}>{nextItem.bill.name}</FitText>
-                    <FitText style={[styles.nextMeta, { color: colors.textMuted }]}>
-                      {dueLong(nextItem.dateKey)}
-                    </FitText>
+                    {/* Même étiquette que sur Accueil : « Demain » en pilule blanche, visible d'un coup d'œil. */}
+                    <View style={styles.nextTag}>
+                      <CountdownTag
+                        days={daysUntil(nextItem.dateKey, new Date(`${todayKey}T12:00:00`))}
+                        dateKey={nextItem.dateKey}
+                      />
+                    </View>
                   </View>
                   <Text style={[styles.nextAmount, { color: colors.text }]} numberOfLines={1}>
                     {`${(nextItem.bill.kind ?? 'payment') === 'income' ? '+' : '−'}${formatDisplayMoneyAbsolute(Math.abs(nextItem.bill.amount))}`}
@@ -894,6 +881,7 @@ const styles = StyleSheet.create({
   },
   nextCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, gap: 2 },
   nextName: { ...typographyKit.metaSemibold, fontSize: 15, lineHeight: 20 },
+  nextTag: { flexDirection: 'row', marginTop: 6 },
   nextMeta: { ...typographyKit.metaMedium, fontSize: 12.5, lineHeight: 16 },
   nextAmount: { ...moneyAmountTypography({ tier: 'row', fontSize: 15 }), flexShrink: 0 },
   dateLabel: {
