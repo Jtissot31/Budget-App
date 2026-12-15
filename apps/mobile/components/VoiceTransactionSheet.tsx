@@ -41,6 +41,8 @@ import {
 import { formatDisplayMoneyAbsoluteExact } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
 import { speakQuestion, stopSpeaking } from '@/lib/speakQuestion';
+import { isUserBargeIn, stripEcho } from '@/lib/voiceEcho';
+import { isNativeSpeechAvailable } from '@/hooks/useNativeVoiceCapture';
 import { VoiceAssistantError, askVoiceAssistant, type VoiceChatTurn } from '@/lib/ai/voiceAssistant';
 import { SHEET_HANDLE_DRAG_ZONE_HEIGHT } from '@/lib/sheet/useDraggableSheetGesture';
 import { useAppTheme } from '@/lib/themeContext';
@@ -94,9 +96,6 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
   const [finished, setFinished] = useState(false);
   /** Pendant que l'app lit la question, le micro est coupé (sinon il s'entendrait). */
   const [speaking, setSpeaking] = useState(false);
-  const { status, errorKind, transcript, liveTranscript, level, silenceProgress, speechDetected, stop, retry } = useVoiceCapture(
-    visible && !finished && !speaking,
-  );
   const [categories, setCategories] = useState<Category[]>([]);
   const [accounts, setAccounts] = useState<SimulatedAccount[]>([]);
   const [merchantNames, setMerchantNames] = useState<string[]>([]);
@@ -117,6 +116,16 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
   const chatAbortRef = useRef<AbortController | null>(null);
   const cancelReplySpeechRef = useRef<(() => void) | null>(null);
   const handledRef = useRef(false);
+  const lastReply = [...chat].reverse().find((turn) => turn.role === 'assistant')?.content ?? '';
+  /**
+   * Parler par-dessus l'assistant : le micro reste ouvert pendant qu'il lit sa réponse
+   * (reconnaissance native seulement). L'écho de sa voix est filtré (lib/voiceEcho).
+   */
+  const [nativeSpeech] = useState(isNativeSpeechAvailable);
+  const bargeIn = nativeSpeech && chatMode && speaking && !thinkingReply;
+  const { status, errorKind, transcript, liveTranscript, level, silenceProgress, speechDetected, stop, retry } = useVoiceCapture(
+    visible && !finished && (!speaking || bargeIn),
+  );
 
   const resetConversation = useCallback(() => {
     setFinished(false);
@@ -224,14 +233,20 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     handledRef.current = true;
 
     // Pas de question en cours : transaction, ou discussion libre avec l'assistant.
+    // En discussion, le début peut être l'écho de la réponse lue : on ne garde que la personne.
+    const heard = !question && chatMode ? stripEcho(transcript, lastReply) : transcript;
+    if (!heard) {
+      retry();
+      return;
+    }
     if (!question) {
-      const first = parseVoiceConversation(transcript, context, null, memory);
+      const first = parseVoiceConversation(heard, context, null, memory);
       // En discussion, il faut montant ET commerce pour basculer vers une transaction.
       const isTransaction = chatMode
         ? first.amount !== null && Boolean(first.merchant)
         : first.amount !== null || Boolean(first.merchant);
       if (!isTransaction) {
-        sendChat(transcript);
+        sendChat(heard);
         return;
       }
       // Une transaction dite pendant la discussion : on repasse en mode transaction.
@@ -241,7 +256,7 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
 
     let text = conversation;
     let override = accountOverride;
-    if (!question) text = transcript;
+    if (!question) text = heard;
     else if (question.field === 'account') override = accountFromAnswer(transcript, context) ?? override;
     else text = mergeVoiceAnswer(conversation, question.field, transcript);
 
@@ -255,7 +270,26 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     setAccountOverride(override);
     setQuestion(next);
     if (!next) setFinished(true);
-  }, [accountOverride, chatMode, context, conversation, memory, question, sendChat, status, transcript]);
+  }, [accountOverride, chatMode, context, conversation, lastReply, memory, question, retry, sendChat, status, transcript]);
+
+  // La personne parle par-dessus la réponse (mots qui ne viennent pas de l'écho) : on coupe la voix.
+  useEffect(() => {
+    if (!bargeIn || !isUserBargeIn(liveTranscript, lastReply)) return;
+    cancelReplySpeechRef.current?.();
+    cancelReplySpeechRef.current = null;
+    stopSpeaking();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSpeaking(false);
+  }, [bargeIn, lastReply, liveTranscript]);
+
+  // Le moteur s'est arrêté sur l'écho seul pendant (ou juste après) la réponse : on réécoute.
+  const wasSpeakingRef = useRef(false);
+  useEffect(() => {
+    const justFinished = wasSpeakingRef.current && !speaking;
+    wasSpeakingRef.current = speaking;
+    if (!chatMode || status !== 'error' || errorKind !== 'no-speech') return;
+    if (bargeIn || justFinished) retry();
+  }, [bargeIn, chatMode, errorKind, retry, speaking, status]);
 
   // Lire la question à voix haute, puis rouvrir le micro (le hook redémarre dès que `speaking` repasse à false).
   useEffect(() => {
@@ -417,7 +451,6 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
   /** Discussion : ta dernière phrase, la réponse de l'assistant, puis le micro qui repart. */
   function renderChat() {
     const lastUser = [...chat].reverse().find((turn) => turn.role === 'user')?.content ?? '';
-    const lastReply = [...chat].reverse().find((turn) => turn.role === 'assistant')?.content ?? '';
     const listening = status === 'listening' && !speaking;
     const live = listening ? liveTranscript.trim() : '';
     const idle = status === 'error' || status === 'idle';
