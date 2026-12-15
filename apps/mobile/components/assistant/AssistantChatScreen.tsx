@@ -586,18 +586,15 @@ export function AssistantChatScreen() {
             </View>
           ) : (
             <View key={message.id} style={styles.assistantRow}>
-              <View style={[styles.assistantBubble, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
-                <Text style={[styles.assistantText, { color: colors.text }]}>{message.text}</Text>
-              </View>
+              {/* L'assistant parle en texte libre ; seuls tes messages sont en bulles. */}
+              <Text style={[styles.assistantText, { color: colors.text }]}>{message.text}</Text>
               {message.draft ? renderDraft(message.draft) : null}
             </View>
           ),
         )}
         {thinking ? (
           <View style={styles.assistantRow}>
-            <View style={[styles.assistantBubble, styles.thinkingBubble, { backgroundColor: colors.surface, borderColor: colors.borderSubtle }]}>
-              <VoiceOrb mode="thinking" level={0} silenceProgress={0} />
-            </View>
+            <VoiceOrb mode="thinking" level={0} silenceProgress={0} />
           </View>
         ) : null}
       </ScrollView>
@@ -724,7 +721,7 @@ const styles = StyleSheet.create({
   headerCopy: { flexShrink: 1, minWidth: 0 },
   headerTitle: { ...jakartaBoldText, fontSize: 17, lineHeight: 22 },
   headerStatus: { ...jakartaMediumText, fontSize: 12.5, lineHeight: 16 },
-  thread: { paddingHorizontal: PAGE_PADDING_HORIZONTAL, paddingTop: spacing.md, paddingBottom: spacing.lg, gap: spacing.sm + 2 },
+  thread: { paddingHorizontal: PAGE_PADDING_HORIZONTAL, paddingTop: spacing.md, paddingBottom: spacing.lg, gap: spacing.md + 2 },
   userRow: { alignItems: 'flex-end' },
   // Bulles : coin « queue » resserré du côté de l'auteur, comme une messagerie, sans couleur.
   userBubble: {
@@ -735,19 +732,10 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     gap: 8,
   },
-  assistantBubble: {
-    maxWidth: '88%',
-    borderRadius: 22,
-    borderBottomLeftRadius: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  thinkingBubble: { paddingVertical: 4, paddingHorizontal: 10 },
   userText: { ...jakartaMediumText, fontSize: 15.5, lineHeight: 22 },
   userImage: { width: 180, height: 180, borderRadius: 14 },
   assistantRow: { alignItems: 'flex-start', gap: spacing.sm },
-  assistantText: { ...jakartaMediumText, fontSize: 15.5, lineHeight: 22 },
+  assistantText: { ...jakartaMediumText, fontSize: 16, lineHeight: 24, paddingRight: spacing.lg },
   draftCard: { alignSelf: 'stretch', borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg, gap: spacing.sm },
   draftAmount: { ...moneyAmountTypography, fontSize: 34, lineHeight: 40 },
   draftMerchant: { ...jakartaBoldText, fontSize: 19, lineHeight: 24 },

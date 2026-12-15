@@ -56,7 +56,7 @@ const NO_RESULT_WATCHDOG_MS = 6_000;
  * Services de reconnaissance, du plus fiable au moins fiable. Sur Samsung, le service par
  * défaut peut capter le micro sans jamais renvoyer de texte : on préfère celui de Google.
  */
-const PREFERRED_SERVICES = ['com.google.android.googlequicksearchbox', 'com.google.android.as', 'com.google.android.tts'];
+const PREFERRED_SERVICES = ['com.google.android.googlequicksearchbox', 'com.google.android.tts', 'com.google.android.as'];
 let serviceCandidates: (string | undefined)[] | null = null;
 let serviceIndex = 0;
 
@@ -71,8 +71,11 @@ function recognitionServices(recognition: RecognitionModule): (string | undefine
     // Pas d'info : le service par défaut fera l'affaire.
   }
   console.log(`[Voice] services : ${installed.join(', ') || 'aucun listé'} · défaut : ${fallback ?? 'inconnu'}`);
-  const ordered = PREFERRED_SERVICES.filter((pkg) => installed.includes(pkg));
-  for (const pkg of installed) if (!ordered.includes(pkg)) ordered.push(pkg);
+  // Le service par défaut du téléphone d'abord (c'est lui qui a marché sur le Samsung), puis
+  // les services Google connus. Les services d'autres apps (ex. Claude) ne servent pas ici.
+  const ordered: string[] = [];
+  if (fallback && fallback.startsWith('com.google.')) ordered.push(fallback);
+  for (const pkg of PREFERRED_SERVICES) if (installed.includes(pkg) && !ordered.includes(pkg)) ordered.push(pkg);
   // undefined = laisser Android choisir, en dernier recours.
   serviceCandidates = [...ordered, undefined];
   return serviceCandidates;
@@ -196,7 +199,14 @@ export function useNativeVoiceCapture(active: boolean, onBroken?: () => void): V
           watchdog = setTimeout(() => {
             if (cancelled || settledRef.current || latestTextRef.current) return;
             const services = recognitionServices(recognition);
-            console.log(`[Voice] aucun texte du service ${services[serviceIndex] ?? 'par défaut'} : passage à la transcription Gemini`);
+            const current = services[serviceIndex] ?? 'par défaut';
+            if (serviceIndex < services.length - 1) {
+              console.log(`[Voice] aucun texte du service ${current} : on essaie le suivant`);
+              serviceIndex += 1;
+              setAttempt((value) => value + 1);
+              return;
+            }
+            console.log(`[Voice] aucun service ne renvoie de texte (dernier : ${current}) : passage à la transcription Gemini`);
             // Sur ce téléphone les services captent le son sans renvoyer de texte (et peuvent figer) :
             // on arrête la reconnaissance native pour de bon et on passe à l'enregistrement + Gemini.
             nativeBroken = true;

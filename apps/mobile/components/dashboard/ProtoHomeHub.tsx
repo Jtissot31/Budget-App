@@ -27,7 +27,7 @@ import {
 } from '@/components/kit';
 import { computePaymentShortfalls } from '@/lib/paymentShortfalls';
 import { GoalWideCard, GoalsOverview, NetWorthOverview, NextPayments, SpendingSnapshot } from '@/components/dashboard/HomeUpcoming';
-import { CopilotWidget } from '@/components/copilot/CopilotCard';
+import { CopilotStrategiesWidget } from '@/components/copilot/CopilotStrategiesWidget';
 import { SetupProgressCard, type SetupStep } from '@/components/dashboard/SetupProgressCard';
 import { PageTransition } from '@/components/PageTransition';
 import {
@@ -526,7 +526,7 @@ export function ProtoHomeHub() {
             ) : null}
 
             <Reveal index={1} style={styles.section}>
-              <CopilotWidget gentle />
+              <CopilotStrategiesWidget />
             </Reveal>
 
             <Reveal index={2} style={styles.section}>
