@@ -32,3 +32,9 @@ npm start -- --tunnel   # Expo Go through a tunnel (phone off the Wi-Fi)
   - Avoid negative `letterSpacing` with bold custom fonts; Android clips the last glyph.
   - Give small text an explicit `lineHeight`.
 - Never let text crop. Test at 320 px width and with a large Android font scale.
+
+## Gemini (voice, receipts, Copilote)
+- The key is `EXPO_PUBLIC_GEMINI_API_KEY` in `apps/mobile/.env` (gitignored, excluded from EAS by `.easignore`). Since 2026-12-14 it is the owner's `AQ.…` key, tested OK. Never print it.
+- Model: `gemini-flash-latest` (`lib/ai/geminiClient.ts`). Fixed ids such as `gemini-2.5-flash` return 404 for new keys.
+- Error 402 `RESOURCE_EXHAUSTED` = prepaid credits used up in AI Studio, not the phone's connection. The voice sheet shows « Crédits Gemini épuisés » for it.
+- After changing `.env`, restart Metro with `--clear` so the new value is inlined.
