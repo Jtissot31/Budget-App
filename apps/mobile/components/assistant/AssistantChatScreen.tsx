@@ -503,7 +503,7 @@ export function AssistantChatScreen() {
         : listening
           ? live
             ? null
-            : 'Je t’écoute…'
+            : 'Je t’écoute… touche ↑ quand tu as fini'
           : paused
             ? errorKind === 'permission'
               ? 'Autorise le micro pour parler'
@@ -738,9 +738,17 @@ export function AssistantChatScreen() {
             <PressScale
               accessibilityRole="button"
               accessibilityLabel={
-                speaking ? 'Interrompre et parler' : voiceOn ? (listening ? 'Couper le micro' : 'Parler') : 'Activer la voix'
+                speaking ? 'Interrompre et parler' : voiceOn ? (listening ? 'Envoyer ce que j’ai dit' : 'Parler') : 'Activer la voix'
               }
-              onPress={listening ? () => setVoiceOn(false) : toggleVoice}
+              // Pendant l'écoute : envoie la phrase tout de suite (sans attendre le silence).
+              onPress={
+                listening
+                  ? () => {
+                      tapHaptic();
+                      stop();
+                    }
+                  : toggleVoice
+              }
               scaleTo={0.92}
             >
               <View
@@ -751,7 +759,7 @@ export function AssistantChatScreen() {
               >
                 <AppIcon
                   family="ionicons"
-                  name={voiceOn ? 'mic' : 'mic-off'}
+                  name={listening ? 'arrow-up' : voiceOn ? 'mic' : 'mic-off'}
                   size={20}
                   color={voiceOn ? colors.background : colors.text}
                 />

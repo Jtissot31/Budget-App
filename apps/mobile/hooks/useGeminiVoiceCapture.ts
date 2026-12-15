@@ -159,6 +159,7 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
         if (cancelled) return;
 
         recorder.record();
+        console.log('[Voice] Gemini : enregistrement démarré');
         setStatus('listening');
       } catch {
         if (!cancelled) fail('recording');
@@ -181,6 +182,7 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
 
   const stop = useCallback(() => {
     if (statusRef.current !== 'listening') return;
+    console.log('[Voice] Gemini : fin de phrase, transcription…');
     setStatus('transcribing');
 
     void (async () => {
@@ -207,10 +209,12 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
       try {
         const text = await transcribeSpeechFromFile(uri, controller.signal);
         if (!activeRef.current || controller.signal.aborted) return;
+        console.log(`[Voice] Gemini : texte reçu (${text.length} caractères)`);
         setTranscript(text);
         setStatus('ready');
       } catch (error) {
         if (!activeRef.current || controller.signal.aborted) return;
+        console.log(`[Voice] Gemini : transcription échouée (${error instanceof TranscriptionError ? error.kind : String(error)})`);
         fail(error instanceof TranscriptionError ? error.kind : 'network');
       } finally {
         if (abortRef.current === controller) abortRef.current = null;
@@ -251,7 +255,10 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
       Math.max(noiseFloorRef.current + SILENCE_MARGIN, speechPeakRef.current - 0.2),
     );
     if (level >= speechThreshold) {
-      if (!speechSeenRef.current) setSpeechDetected(true);
+      if (!speechSeenRef.current) {
+        console.log('[Voice] Gemini : parole détectée');
+        setSpeechDetected(true);
+      }
       speechSeenRef.current = true;
       lastLoudAtRef.current = Date.now();
     } else if (speechSeenRef.current && level > silenceThreshold) {
