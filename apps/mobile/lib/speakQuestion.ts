@@ -99,3 +99,12 @@ export function speakQuestion(text: string, onDone: () => void): () => void {
     }
   };
 }
+
+/** Coupe net la voix en cours (la personne veut parler par-dessus). */
+export function stopSpeaking(): void {
+  try {
+    void loadSpeech()?.stop();
+  } catch {
+    // Rien à couper.
+  }
+}

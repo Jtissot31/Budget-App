@@ -40,7 +40,7 @@ import {
 } from '@/lib/voiceFollowUp';
 import { formatDisplayMoneyAbsoluteExact } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
-import { speakQuestion } from '@/lib/speakQuestion';
+import { speakQuestion, stopSpeaking } from '@/lib/speakQuestion';
 import { VoiceAssistantError, askVoiceAssistant, type VoiceChatTurn } from '@/lib/ai/voiceAssistant';
 import { SHEET_HANDLE_DRAG_ZONE_HEIGHT } from '@/lib/sheet/useDraggableSheetGesture';
 import { useAppTheme } from '@/lib/themeContext';
@@ -136,6 +136,15 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     setChatMode(false);
     setThinkingReply(false);
     setChatError(null);
+  }, []);
+
+  /** La personne coupe la voix pour parler tout de suite : voix arrêtée, micro rouvert. */
+  const interruptSpeech = useCallback(() => {
+    tapHaptic();
+    cancelReplySpeechRef.current?.();
+    cancelReplySpeechRef.current = null;
+    stopSpeaking();
+    setSpeaking(false);
   }, []);
 
   /** Envoie une phrase à l'assistant, affiche et lit sa réponse, puis le micro repart. */
@@ -372,6 +381,7 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
           {hint}
         </Text>
         <View style={styles.pillRow}>
+        {speaking && question ? renderInterruptButton() : null}
         {question && !thinking ? (
           <PressScale
             accessibilityRole="button"
@@ -425,9 +435,16 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
         {thinkingReply ? (
           <VoiceOrb mode="thinking" level={0} silenceProgress={0} />
         ) : lastReply && !live ? (
-          <Text style={[styles.chatReply, { color: colors.text }]} numberOfLines={9}>
-            {lastReply}
-          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Interrompre et parler"
+            disabled={!speaking}
+            onPress={interruptSpeech}
+          >
+            <Text style={[styles.chatReply, { color: colors.text }]} numberOfLines={9}>
+              {lastReply}
+            </Text>
+          </Pressable>
         ) : null}
         {listening ? (
           <>
@@ -447,6 +464,8 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
               </View>
             </PressScale>
           </>
+        ) : speaking && !thinkingReply ? (
+          renderInterruptButton()
         ) : idle && !thinkingReply && !speaking ? (
           <PressScale
             accessibilityRole="button"
@@ -464,6 +483,23 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
           </PressScale>
         ) : null}
       </View>
+    );
+  }
+
+  /** Pendant que l'app parle : un appui coupe la voix et rouvre le micro. */
+  function renderInterruptButton() {
+    return (
+      <PressScale
+        accessibilityRole="button"
+        accessibilityLabel="Interrompre et parler"
+        onPress={interruptSpeech}
+        scaleTo={0.92}
+        style={styles.stopButtonPress}
+      >
+        <View style={[styles.stopButton, { backgroundColor: colors.text }]}>
+          <AppIcon family="ionicons" name="mic" size={24} color={colors.background} />
+        </View>
+      </PressScale>
     );
   }
 
