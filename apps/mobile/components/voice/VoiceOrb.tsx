@@ -1,6 +1,7 @@
 /**
- * Voice orb — a living mic: soft rings breathe with the live input level, a thin ring fills
- * during the end-of-speech silence (auto-stop countdown), and it pulses slowly while thinking.
+ * Voice waveform — a few monochrome bars that move with the live mic level.
+ * Thinking: bars breathe one after another. Silence before auto-stop: bars settle and fade.
+ * Kept under the old `VoiceOrb` name so the sheet API stays the same.
  */
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -11,14 +12,16 @@ import Animated, {
   useSharedValue,
   withRepeat,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
-import { AppIcon } from '@/components/icons/AppIcon';
-import { RingGauge } from '@/components/kit';
 import { useAppTheme } from '@/lib/themeContext';
 
-const SIZE = 132;
-const CORE = 76;
-const RINGS = [0, 1, 2];
+/** Per-bar reach: centre bars move most, like a voice envelope. */
+const BAR_GAINS = [0.45, 0.75, 1, 0.75, 0.45];
+const BAR_WIDTH = 5;
+const BAR_GAP = 6;
+const MIN_HEIGHT = 6;
+const MAX_HEIGHT = 44;
 
 type Props = {
   mode: 'listening' | 'thinking' | 'idle';
@@ -31,56 +34,86 @@ type Props = {
 export function VoiceOrb({ mode, level, silenceProgress }: Props) {
   const { colors } = useAppTheme();
   const smooth = useSharedValue(0);
-  const pulse = useSharedValue(0);
+  const wave = useSharedValue(0);
+  const fade = useSharedValue(1);
 
   useEffect(() => {
-    smooth.value = withTiming(mode === 'listening' ? level : 0, { duration: 140, easing: Easing.out(Easing.quad) });
+    smooth.value = withTiming(mode === 'listening' ? level : 0, { duration: 120, easing: Easing.out(Easing.quad) });
   }, [level, mode, smooth]);
 
   useEffect(() => {
-    if (mode === 'thinking') {
-      pulse.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }), -1, true);
-    } else {
-      cancelAnimation(pulse);
-      pulse.value = withTiming(0, { duration: 200 });
-    }
-  }, [mode, pulse]);
+    fade.value = withTiming(mode === 'listening' ? 1 - silenceProgress * 0.6 : 1, { duration: 160 });
+  }, [fade, mode, silenceProgress]);
 
-  const coreStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + smooth.value * 0.06 - pulse.value * 0.05 }],
-    opacity: 1 - pulse.value * 0.25,
-  }));
+  useEffect(() => {
+    if (mode === 'thinking') {
+      wave.value = 0;
+      wave.value = withRepeat(withTiming(1, { duration: 1100, easing: Easing.linear }), -1, false);
+    } else {
+      cancelAnimation(wave);
+      wave.value = withTiming(0, { duration: 200 });
+    }
+  }, [mode, wave]);
 
   return (
-    <View style={styles.orb}>
-      {RINGS.map((index) => (
-        <Ring key={index} index={index} level={smooth} color={colors.accentGreen} />
+    <View style={styles.row} accessible={false}>
+      {BAR_GAINS.map((gain, index) => (
+        <Bar
+          key={index}
+          index={index}
+          gain={gain}
+          level={smooth}
+          wave={wave}
+          fade={fade}
+          thinking={mode === 'thinking'}
+          color={colors.text}
+        />
       ))}
-      {mode === 'listening' && silenceProgress > 0 ? (
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          <View style={styles.center}>
-            <RingGauge progress={silenceProgress} color={colors.accentGreen} size={CORE + 16} stroke={3} />
-          </View>
-        </View>
-      ) : null}
-      <Animated.View style={[styles.core, { backgroundColor: colors.text }, coreStyle]}>
-        <AppIcon family="ionicons" name={mode === 'thinking' ? 'sparkles' : 'mic'} size={30} color={colors.background} />
-      </Animated.View>
     </View>
   );
 }
 
-function Ring({ index, level, color }: { index: number; level: { value: number }; color: string }) {
-  const style = useAnimatedStyle(() => ({
-    transform: [{ scale: 1 + level.value * (0.28 + index * 0.18) }],
-    opacity: (0.22 - index * 0.06) * (0.35 + level.value * 0.65),
-  }));
-  return <Animated.View style={[styles.ring, { borderColor: color, backgroundColor: color }, style]} />;
+function Bar({
+  index,
+  gain,
+  level,
+  wave,
+  fade,
+  thinking,
+  color,
+}: {
+  index: number;
+  gain: number;
+  level: SharedValue<number>;
+  wave: SharedValue<number>;
+  fade: SharedValue<number>;
+  thinking: boolean;
+  color: string;
+}) {
+  const style = useAnimatedStyle(() => {
+    let amount: number;
+    if (thinking) {
+      // Travelling bump: each bar peaks in turn.
+      const phase = (wave.value * BAR_GAINS.length - index + BAR_GAINS.length) % BAR_GAINS.length;
+      amount = Math.max(0, 1 - Math.abs(phase - 1)) * 0.55;
+    } else {
+      amount = Math.min(1, level.value * 1.4) * gain;
+    }
+    return {
+      height: MIN_HEIGHT + amount * (MAX_HEIGHT - MIN_HEIGHT),
+      opacity: thinking ? 0.45 + amount : fade.value,
+    };
+  });
+  return <Animated.View style={[styles.bar, { backgroundColor: color }, style]} />;
 }
 
 const styles = StyleSheet.create({
-  orb: { width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  ring: { position: 'absolute', width: CORE, height: CORE, borderRadius: CORE / 2, borderWidth: 1 },
-  core: { width: CORE, height: CORE, borderRadius: CORE / 2, alignItems: 'center', justifyContent: 'center' },
+  row: {
+    height: MAX_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: BAR_GAP,
+  },
+  bar: { width: BAR_WIDTH, borderRadius: BAR_WIDTH / 2 },
 });

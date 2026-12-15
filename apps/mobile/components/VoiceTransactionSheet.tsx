@@ -49,7 +49,9 @@ const EXAMPLE = '« 50 $ d’essence chez Petro-Canada »';
 const SHEET_HEIGHT_RATIO = 0.36;
 const SHEET_RESULT_HEIGHT_RATIO = 0.52;
 /** Orb + titre + indice + « Terminer » : la feuille d'écoute grandit pour ne jamais passer sous la barre Android. */
-const LISTENING_CONTENT_HEIGHT = 330;
+const LISTENING_CONTENT_HEIGHT = 250;
+/** Part of the content made of text, which grows with the Android font scale. */
+const LISTENING_TEXT_HEIGHT = 80;
 const SHEET_MAX_LISTENING_RATIO = 0.62;
 
 const ERROR_COPY: Record<VoiceCaptureErrorKind, { icon: string; title: string; message: string }> = {
@@ -76,7 +78,11 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
     SHEET_MAX_LISTENING_RATIO,
     Math.max(
       SHEET_HEIGHT_RATIO,
-      (SHEET_HANDLE_DRAG_ZONE_HEIGHT + LISTENING_CONTENT_HEIGHT * Math.max(1, fontScale) + bottomPadding) / windowHeight,
+      (SHEET_HANDLE_DRAG_ZONE_HEIGHT +
+        LISTENING_CONTENT_HEIGHT +
+        LISTENING_TEXT_HEIGHT * Math.max(0, fontScale - 1) +
+        bottomPadding) /
+        windowHeight,
     ),
   );
   /** Brouillon complet : plus de question, on montre le récapitulatif. */
@@ -299,11 +305,12 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
               tapHaptic();
               stop();
             }}
-            scaleTo={0.95}
-            style={[styles.secondaryPill, { backgroundColor: colors.surfaceElevated }]}
+            scaleTo={0.92}
+            style={styles.stopButtonPress}
           >
-            <View style={[styles.stopGlyph, { backgroundColor: colors.text }]} />
-            <Text style={[styles.secondaryPillText, { color: colors.text }]}>Terminer</Text>
+            <View style={[styles.stopButton, { backgroundColor: colors.text }]}>
+              <View style={[styles.stopGlyph, { backgroundColor: colors.background }]} />
+            </View>
           </PressScale>
         ) : null}
         </View>
@@ -462,7 +469,7 @@ const styles = StyleSheet.create({
   close: { position: 'absolute', right: spacing.lg, top: '50%', marginTop: -11 },
   body: { flex: 1, minHeight: 0, justifyContent: 'center' },
   center: { alignItems: 'center', gap: spacing.sm },
-  title: { ...jakartaBoldText, fontSize: 20, letterSpacing: -0.3, textAlign: 'center', marginTop: spacing.sm },
+  title: { ...jakartaBoldText, fontSize: 22, lineHeight: 28, textAlign: 'center', marginTop: spacing.md },
   hint: { ...jakartaMediumText, fontSize: 13.5, lineHeight: 19, textAlign: 'center', paddingHorizontal: spacing.md },
   left: { textAlign: 'left', paddingHorizontal: 0 },
   secondaryPill: {
@@ -477,7 +484,9 @@ const styles = StyleSheet.create({
   pillRow: { flexDirection: 'row', gap: spacing.sm },
   draftLine: { ...jakartaSemiboldText, fontSize: 13, marginBottom: spacing.xs },
   secondaryPillText: { ...jakartaSemiboldText, fontSize: 13.5 },
-  stopGlyph: { width: 10, height: 10, borderRadius: 2 },
+  stopGlyph: { width: 16, height: 16, borderRadius: 4 },
+  stopButtonPress: { marginTop: spacing.md },
+  stopButton: { width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center' },
   errorIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
   fullWidth: { alignSelf: 'stretch', marginTop: spacing.md },
 
