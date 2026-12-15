@@ -49,6 +49,34 @@ const MAX_RECORDING_MS = 30_000;
 /** Silence après la parole avant que le moteur termine (Android le respecte selon le service). */
 const COMPLETE_SILENCE_MS = 1_300;
 const LANGUAGE = 'fr-CA';
+/** Du son capté mais aucun texte après ce délai : le service ne répond pas, on essaie le suivant. */
+const NO_RESULT_WATCHDOG_MS = 6_000;
+
+/**
+ * Services de reconnaissance, du plus fiable au moins fiable. Sur Samsung, le service par
+ * défaut peut capter le micro sans jamais renvoyer de texte : on préfère celui de Google.
+ */
+const PREFERRED_SERVICES = ['com.google.android.googlequicksearchbox', 'com.google.android.as', 'com.google.android.tts'];
+let serviceCandidates: (string | undefined)[] | null = null;
+let serviceIndex = 0;
+
+function recognitionServices(recognition: RecognitionModule): (string | undefined)[] {
+  if (serviceCandidates) return serviceCandidates;
+  let installed: string[] = [];
+  let fallback: string | undefined;
+  try {
+    installed = recognition.getSpeechRecognitionServices?.() ?? [];
+    fallback = recognition.getDefaultRecognitionService?.()?.packageName || undefined;
+  } catch {
+    // Pas d'info : le service par défaut fera l'affaire.
+  }
+  console.log(`[Voice] services : ${installed.join(', ') || 'aucun listé'} · défaut : ${fallback ?? 'inconnu'}`);
+  const ordered = PREFERRED_SERVICES.filter((pkg) => installed.includes(pkg));
+  for (const pkg of installed) if (!ordered.includes(pkg)) ordered.push(pkg);
+  // undefined = laisser Android choisir, en dernier recours.
+  serviceCandidates = [...ordered, undefined];
+  return serviceCandidates;
+}
 
 function errorKindFor(code: ErrorCode): VoiceCaptureErrorKind {
   switch (code) {
@@ -138,6 +166,11 @@ export function useNativeVoiceCapture(active: boolean): VoiceCapture {
     }
 
     let loggedVolume = false;
+    let watchdog: ReturnType<typeof setTimeout> | null = null;
+    const clearWatchdog = () => {
+      if (watchdog) clearTimeout(watchdog);
+      watchdog = null;
+    };
     subscriptions.push(
       recognition.addListener('start', () => {
         console.log('[Voice] écoute native démarrée');
@@ -152,6 +185,16 @@ export function useNativeVoiceCapture(active: boolean): VoiceCapture {
           loggedVolume = true;
           console.log('[Voice] le micro capte du son');
         }
+        // Vraie parole sans texte qui suit : on arme le chien de garde.
+        if (event.value > 3 && !latestTextRef.current && !watchdog) {
+          watchdog = setTimeout(() => {
+            if (cancelled || settledRef.current || latestTextRef.current) return;
+            const services = recognitionServices(recognition);
+            console.log(`[Voice] aucun texte du service ${services[serviceIndex] ?? 'par défaut'} : on essaie le suivant`);
+            serviceIndex = (serviceIndex + 1) % services.length;
+            setAttempt((value) => value + 1);
+          }, NO_RESULT_WATCHDOG_MS);
+        }
         if (cancelled || settledRef.current) return;
         setLevel(normalizeVolume(event.value));
         if (event.value > 2) setSpeechDetected(true);
@@ -159,6 +202,8 @@ export function useNativeVoiceCapture(active: boolean): VoiceCapture {
       recognition.addListener('result', (event) => {
         if (cancelled || settledRef.current) return;
         const heard = event.results[0]?.transcript?.trim() ?? '';
+        if (!latestTextRef.current && heard) console.log('[Voice] premier texte reçu');
+        if (heard) clearWatchdog();
         if (!heard) return;
         const text = [finalTextRef.current, heard].filter(Boolean).join(' ');
         if (event.isFinal) finalTextRef.current = text;
@@ -191,8 +236,11 @@ export function useNativeVoiceCapture(active: boolean): VoiceCapture {
           fail('permission');
           return;
         }
+        const service = recognitionServices(recognition)[serviceIndex];
+        console.log(`[Voice] service utilisé : ${service ?? 'par défaut'}`);
         recognition.start({
           lang: LANGUAGE,
+          androidRecognitionServicePackage: service,
           interimResults: true,
           continuous: false,
           addsPunctuation: true,
@@ -210,6 +258,7 @@ export function useNativeVoiceCapture(active: boolean): VoiceCapture {
 
     return () => {
       cancelled = true;
+      clearWatchdog();
       subscriptions.forEach((subscription) => subscription.remove());
       try {
         recognition.abort();
