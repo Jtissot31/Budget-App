@@ -1,7 +1,7 @@
 /**
- * Accueil — Copilote : ce qu'il sait faire pour toi, plutôt qu'une liste d'avertissements.
- * Quatre stratégies financières à ouvrir d'un toucher, puis « Demander à l'assistant ».
- * Les conseils détaillés restent dans le hub Copilote (chevron de l'en-tête).
+ * Accueil — Copilote : même carte qu'avant (en-tête, deux tuiles côte à côte, pastille « + »),
+ * mais les tuiles montrent ce que le Copilote sait faire plutôt que des avertissements.
+ * Le reste (conseils, autres stratégies) est dans le hub Copilote.
  */
 
 import { StyleSheet, Text, View } from 'react-native';
@@ -10,40 +10,24 @@ import { useRouter, type Href } from 'expo-router';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { ListCard } from '@/components/kit';
 import { PressScale } from '@/components/kit/motion';
-import { jakartaBoldText, jakartaMediumText, jakartaSemiboldText } from '@/constants/theme';
+import { jakartaMediumText, jakartaSemiboldText } from '@/constants/theme';
 import { tapHaptic } from '@/lib/haptics';
 import { useAppTheme } from '@/lib/themeContext';
 
-type Strategy = { key: string; icon: string; title: string; detail: string; href: Href };
+type Strategy = { key: string; icon: string; title: string; href: Href };
 
 const STRATEGIES: Strategy[] = [
   {
     key: 'debt',
     icon: 'trending-down-outline',
-    title: 'Rembourser mes dettes',
-    detail: 'Avalanche ou boule de neige',
+    title: 'Plan pour rembourser mes dettes',
     href: { pathname: '/plans/create', params: { category: 'dette', subtype: 'avalanche' } },
   },
   {
     key: 'cushion',
     icon: 'shield-checkmark-outline',
-    title: 'Fonds d’urgence',
-    detail: '3 à 6 mois de dépenses',
+    title: 'Bâtir mon fonds d’urgence',
     href: { pathname: '/plans/create', params: { category: 'epargne', subtype: 'fonds_urgence' } },
-  },
-  {
-    key: 'paycheck',
-    icon: 'git-branch-outline',
-    title: 'Répartir ma paie',
-    detail: 'Factures, épargne, plaisir',
-    href: '/paycheck-allocation',
-  },
-  {
-    key: 'invest',
-    icon: 'leaf-outline',
-    title: 'CELI ou REER',
-    detail: 'Où placer mon épargne',
-    href: { pathname: '/plans/create', params: { category: 'investissement', subtype: 'celi' } },
   },
 ];
 
@@ -60,7 +44,7 @@ export function CopilotStrategiesWidget() {
     <ListCard>
       <PressScale
         accessibilityRole="button"
-        accessibilityLabel="Copilote, ouvrir tous les conseils"
+        accessibilityLabel="Copilote, ouvrir toutes les stratégies"
         scaleTo={0.985}
         onPress={() => go('/copilot')}
       >
@@ -80,46 +64,38 @@ export function CopilotStrategiesWidget() {
         </View>
       </PressScale>
 
-      <View style={styles.grid}>
+      {/* Deux tuiles côte à côte, comme avant : icône, titre court. */}
+      <View style={styles.tiles}>
         {STRATEGIES.map((strategy) => (
-          <PressScale
-            key={strategy.key}
-            accessibilityRole="button"
-            accessibilityLabel={`${strategy.title}, ${strategy.detail}`}
-            scaleTo={0.96}
-            onPress={() => go(strategy.href)}
-            style={styles.cell}
-          >
-            <View style={[styles.tile, { backgroundColor: colors.surfaceElevated }]}>
-              <AppIcon family="ionicons" name={strategy.icon as never} size={20} color={colors.text} />
-              <View style={styles.tileCopy}>
-                <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={2}>
+          <View key={strategy.key} style={styles.cell}>
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel={strategy.title}
+              scaleTo={0.96}
+              onPress={() => go(strategy.href)}
+            >
+              <View style={[styles.tile, { backgroundColor: colors.surfaceElevated }]}>
+                <View style={[styles.tileIcon, { backgroundColor: colors.containerBackground }]}>
+                  <AppIcon family="ionicons" name={strategy.icon as never} size={17} color={colors.text} />
+                </View>
+                <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={3}>
                   {strategy.title}
                 </Text>
-                <Text style={[styles.tileDetail, { color: colors.textMuted }]} numberOfLines={2}>
-                  {strategy.detail}
-                </Text>
               </View>
-            </View>
-          </PressScale>
+            </PressScale>
+          </View>
         ))}
       </View>
 
-      <PressScale
-        accessibilityRole="button"
-        accessibilityLabel="Demander à l’assistant"
-        scaleTo={0.98}
-        onPress={() => go('/assistant')}
-        style={styles.askWrap}
-      >
-        <View style={[styles.ask, { backgroundColor: colors.surfaceElevated }]}>
-          <AppIcon family="ionicons" name="chatbubble-ellipses-outline" size={18} color={colors.text} />
-          <Text style={[styles.askText, { color: colors.text }]} numberOfLines={1}>
-            Demander à l’assistant
-          </Text>
-          <AppIcon family="ionicons" name="arrow-forward" size={16} color={colors.textMuted} />
-        </View>
-      </PressScale>
+      <View style={styles.moreRow}>
+        <PressScale accessibilityRole="button" accessibilityLabel="Plus de stratégies" scaleTo={0.95} onPress={() => go('/copilot')}>
+          <View style={[styles.moreChip, { backgroundColor: colors.surfaceElevated }]}>
+            <Text style={[styles.moreChipText, { color: colors.textMuted }]} numberOfLines={1}>
+              Plus de stratégies
+            </Text>
+          </View>
+        </PressScale>
+      </View>
     </ListCard>
   );
 }
@@ -130,13 +106,12 @@ const styles = StyleSheet.create({
   headCopy: { flex: 1, minWidth: 0, gap: 1 },
   headTitle: { ...jakartaSemiboldText, fontSize: 15, lineHeight: 20, letterSpacing: -0.2 },
   headSub: { ...jakartaMediumText, fontSize: 12.5, lineHeight: 16 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, gap: 8 },
-  cell: { width: '48.5%', flexGrow: 1 },
-  tile: { borderRadius: 16, padding: 12, gap: 12, minHeight: 112 },
-  tileCopy: { gap: 2 },
-  tileTitle: { ...jakartaBoldText, fontSize: 14, lineHeight: 18, letterSpacing: -0.1 },
-  tileDetail: { ...jakartaMediumText, fontSize: 12, lineHeight: 16 },
-  askWrap: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 12 },
-  ask: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, borderRadius: 24, paddingHorizontal: 16 },
-  askText: { ...jakartaSemiboldText, fontSize: 14, lineHeight: 18, flex: 1 },
+  tiles: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingBottom: 12 },
+  cell: { flex: 1, minWidth: 0 },
+  tile: { borderRadius: 16, padding: 12, gap: 12, minHeight: 120 },
+  tileIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  tileTitle: { ...jakartaSemiboldText, fontSize: 14, lineHeight: 19, letterSpacing: -0.1 },
+  moreRow: { flexDirection: 'row', paddingHorizontal: 12, paddingBottom: 12, marginTop: -4 },
+  moreChip: { height: 26, paddingHorizontal: 10, borderRadius: 13, justifyContent: 'center' },
+  moreChipText: { ...jakartaSemiboldText, fontSize: 12, lineHeight: 16 },
 });
