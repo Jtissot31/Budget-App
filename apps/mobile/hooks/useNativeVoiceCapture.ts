@@ -46,8 +46,6 @@ export function isNativeSpeechAvailable(): boolean {
 
 /** Garde-fou : au-delà, on coupe et on garde ce qui a été dit. */
 const MAX_RECORDING_MS = 30_000;
-/** Silence après la parole avant que le moteur termine (Android le respecte selon le service). */
-const COMPLETE_SILENCE_MS = 1_300;
 const LANGUAGE = 'fr-CA';
 /** Du son capté mais aucun texte après ce délai : le service ne répond pas, on essaie le suivant. */
 const NO_RESULT_WATCHDOG_MS = 6_000;
@@ -243,10 +241,22 @@ export function useNativeVoiceCapture(active: boolean, onBroken?: () => void): V
           finish();
           return;
         }
+        // Rien entendu encore : on réécoute aussitôt, sans rien afficher (le micro reste ouvert).
+        if ((event.error === 'no-speech' || event.error === 'speech-timeout') && !cancelled && !settledRef.current) {
+          settledRef.current = true;
+          setAttempt((value) => value + 1);
+          return;
+        }
         fail(errorKindFor(event.error));
       }),
       recognition.addListener('end', () => {
         console.log(`[Voice] fin d'écoute, texte : ${latestTextRef.current ? 'oui' : 'aucun'}`);
+        // Fin sans texte et sans erreur : on réécoute plutôt que d'afficher une erreur.
+        if (!latestTextRef.current.trim() && !cancelled && !settledRef.current) {
+          settledRef.current = true;
+          setAttempt((value) => value + 1);
+          return;
+        }
         finish();
       }),
     );
@@ -269,10 +279,8 @@ export function useNativeVoiceCapture(active: boolean, onBroken?: () => void): V
           continuous: false,
           addsPunctuation: true,
           volumeChangeEventOptions: { enabled: true, intervalMillis: 100 },
-          androidIntentOptions: {
-            EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: COMPLETE_SILENCE_MS,
-            EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: COMPLETE_SILENCE_MS,
-          },
+          // Pas de durée de silence imposée : sur ce Samsung, le service l'appliquait aussi AVANT
+          // la parole et abandonnait (« no-speech ») avant même qu'on parle.
         });
       } catch (error) {
         console.log(`[Voice] démarrage impossible : ${String(error)}`);
