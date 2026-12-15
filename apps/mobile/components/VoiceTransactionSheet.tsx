@@ -49,7 +49,7 @@ const EXAMPLE = '« 50 $ d’essence chez Petro-Canada »';
 const SHEET_HEIGHT_RATIO = 0.36;
 const SHEET_RESULT_HEIGHT_RATIO = 0.52;
 /** Orb + titre + indice + « Terminer » : la feuille d'écoute grandit pour ne jamais passer sous la barre Android. */
-const LISTENING_CONTENT_HEIGHT = 250;
+const LISTENING_CONTENT_HEIGHT = 290;
 /** Part of the content made of text, which grows with the Android font scale. */
 const LISTENING_TEXT_HEIGHT = 80;
 const SHEET_MAX_LISTENING_RATIO = 0.62;
@@ -89,7 +89,7 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
   const [finished, setFinished] = useState(false);
   /** Pendant que l'app parle, le micro est coupé (sinon il s'entendrait). */
   const [speaking, setSpeaking] = useState(false);
-  const { status, errorKind, transcript, level, silenceProgress, speechDetected, stop, retry } = useVoiceCapture(
+  const { status, errorKind, transcript, liveTranscript, level, silenceProgress, speechDetected, stop, retry } = useVoiceCapture(
     visible && !finished && !speaking,
   );
   const [categories, setCategories] = useState<Category[]>([]);
@@ -255,7 +255,11 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
           .filter(Boolean)
           .join(' · ')
       : '';
-    const title = thinking
+    // Ce qui est dit s'écrit pendant que la personne parle (reconnaissance native).
+    const live = status === 'listening' || thinking ? liveTranscript.trim() : '';
+    const title = live && !question
+      ? live
+      : thinking
       ? 'Je comprends…'
       : question
         ? question.prompt
@@ -264,7 +268,9 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
           : speechDetected
             ? 'Je t’écoute…'
             : 'Parle naturellement';
-    const hint = thinking
+    const hint = live && question
+      ? live
+      : thinking
       ? 'Analyse de ce que tu viens de dire'
       : silenceProgress > 0
         ? 'Je termine…'
@@ -281,8 +287,10 @@ export function VoiceTransactionSheet({ visible, onClose }: Props) {
           </Text>
         ) : null}
         <VoiceOrb mode={thinking ? 'thinking' : status === 'listening' ? 'listening' : 'idle'} level={level} silenceProgress={silenceProgress} />
-        <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
-        <Text style={[styles.hint, { color: colors.textMuted }]} numberOfLines={2}>
+        <Text style={[styles.title, { color: colors.text }]} numberOfLines={3}>
+          {title}
+        </Text>
+        <Text style={[styles.hint, { color: live && question ? colors.text : colors.textMuted }]} numberOfLines={2}>
           {hint}
         </Text>
         <View style={styles.pillRow}>

@@ -90,6 +90,14 @@
         }
       ],
       [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Budget-OX utilise le micro pour te laisser dicter une transaction.",
+          "speechRecognitionPermission": "Budget-OX transforme ta voix en texte pour remplir la transaction.",
+          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox", "com.google.android.as"]
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",

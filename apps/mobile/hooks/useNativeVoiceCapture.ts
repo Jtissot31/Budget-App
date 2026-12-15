@@ -1,0 +1,245 @@
+/**
+ * Capture vocale native (expo-speech-recognition, reconnaissance d'Android / iOS).
+ *
+ * - Le texte arrive pendant que la personne parle (`liveTranscript`).
+ * - La fin de phrase est détectée par le moteur de reconnaissance lui-même, bien plus
+ *   fiable qu'un seuil sur le niveau micro.
+ * - Pas d'appel Gemini pour transcrire : gratuit, et marche sans crédits.
+ *
+ * Le module est chargé à la demande : un build sans ce module natif retombe sur la
+ * capture Gemini (voir `useVoiceCapture`) au lieu de planter au démarrage.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import type { VoiceCapture, VoiceCaptureErrorKind, VoiceCaptureStatus } from '@/hooks/voiceCaptureTypes';
+
+type SpeechModule = typeof import('expo-speech-recognition');
+type RecognitionModule = SpeechModule['ExpoSpeechRecognitionModule'];
+type ErrorCode = import('expo-speech-recognition').ExpoSpeechRecognitionErrorCode;
+
+let cachedModule: RecognitionModule | null | undefined;
+
+/** Le module natif, ou null s'il n'est pas dans ce build. */
+function loadRecognition(): RecognitionModule | null {
+  if (cachedModule !== undefined) return cachedModule;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('expo-speech-recognition') as SpeechModule;
+    cachedModule = mod.ExpoSpeechRecognitionModule ?? null;
+  } catch {
+    cachedModule = null;
+  }
+  return cachedModule;
+}
+
+/** True quand la reconnaissance native est dans le build et qu'un service est installé. */
+export function isNativeSpeechAvailable(): boolean {
+  const recognition = loadRecognition();
+  if (!recognition) return false;
+  try {
+    return recognition.isRecognitionAvailable();
+  } catch {
+    return false;
+  }
+}
+
+/** Garde-fou : au-delà, on coupe et on garde ce qui a été dit. */
+const MAX_RECORDING_MS = 30_000;
+/** Silence après la parole avant que le moteur termine (Android le respecte selon le service). */
+const COMPLETE_SILENCE_MS = 1_300;
+const LANGUAGE = 'fr-CA';
+
+function errorKindFor(code: ErrorCode): VoiceCaptureErrorKind {
+  switch (code) {
+    case 'not-allowed':
+      return 'permission';
+    case 'no-speech':
+    case 'speech-timeout':
+      return 'no-speech';
+    case 'network':
+      return 'network';
+    default:
+      return 'recording';
+  }
+}
+
+/** Volume natif (-2..10, sous 0 = inaudible) → 0..1 pour l'onde. */
+function normalizeVolume(value: number): number {
+  return Math.min(1, Math.max(0, value / 8));
+}
+
+export function useNativeVoiceCapture(active: boolean): VoiceCapture {
+  const [status, setStatus] = useState<VoiceCaptureStatus>('idle');
+  const [errorKind, setErrorKind] = useState<VoiceCaptureErrorKind | null>(null);
+  const [transcript, setTranscript] = useState('');
+  const [liveTranscript, setLiveTranscript] = useState('');
+  const [level, setLevel] = useState(0);
+  const [speechDetected, setSpeechDetected] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  /** Dernier texte entendu (final ou partiel) — lu à la fin de l'écoute. */
+  const latestTextRef = useRef('');
+  /** Phrases déjà finalisées pendant cette écoute. */
+  const finalTextRef = useRef('');
+  const settledRef = useRef(false);
+
+  useEffect(() => {
+    const recognition = loadRecognition();
+    let cancelled = false;
+    const subscriptions: { remove: () => void }[] = [];
+
+    const reset = () => {
+      latestTextRef.current = '';
+      finalTextRef.current = '';
+      settledRef.current = false;
+      setTranscript('');
+      setLiveTranscript('');
+      setLevel(0);
+      setSpeechDetected(false);
+      setErrorKind(null);
+    };
+
+    // La feuille s'ouvre ou se ferme : on remet la capture à zéro (même schéma que la capture Gemini).
+    if (!active) {
+      reset();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setStatus('idle');
+      return;
+    }
+    reset();
+    setStatus('starting');
+
+    const fail = (kind: VoiceCaptureErrorKind) => {
+      if (cancelled || settledRef.current) return;
+      settledRef.current = true;
+      setLevel(0);
+      setErrorKind(kind);
+      setStatus('error');
+    };
+
+    const finish = () => {
+      if (cancelled || settledRef.current) return;
+      const text = latestTextRef.current.trim();
+      if (!text) {
+        fail('no-speech');
+        return;
+      }
+      settledRef.current = true;
+      setLevel(0);
+      setTranscript(text);
+      setLiveTranscript(text);
+      setStatus('ready');
+    };
+
+    if (!recognition) {
+      fail('recording');
+      return;
+    }
+
+    subscriptions.push(
+      recognition.addListener('start', () => {
+        if (cancelled) return;
+        setStatus('listening');
+      }),
+      recognition.addListener('speechstart', () => {
+        if (!cancelled) setSpeechDetected(true);
+      }),
+      recognition.addListener('volumechange', (event) => {
+        if (cancelled || settledRef.current) return;
+        setLevel(normalizeVolume(event.value));
+        if (event.value > 2) setSpeechDetected(true);
+      }),
+      recognition.addListener('result', (event) => {
+        if (cancelled || settledRef.current) return;
+        const heard = event.results[0]?.transcript?.trim() ?? '';
+        if (!heard) return;
+        const text = [finalTextRef.current, heard].filter(Boolean).join(' ');
+        if (event.isFinal) finalTextRef.current = text;
+        latestTextRef.current = text;
+        setSpeechDetected(true);
+        setLiveTranscript(text);
+      }),
+      recognition.addListener('error', (event) => {
+        if (event.error === 'aborted') return;
+        // Silence en fin de phrase après avoir parlé : ce qui a été dit reste valable.
+        if ((event.error === 'no-speech' || event.error === 'speech-timeout') && latestTextRef.current.trim()) {
+          finish();
+          return;
+        }
+        fail(errorKindFor(event.error));
+      }),
+      recognition.addListener('end', finish),
+    );
+
+    void (async () => {
+      try {
+        const { granted } = await recognition.requestPermissionsAsync();
+        if (cancelled) return;
+        if (!granted) {
+          fail('permission');
+          return;
+        }
+        recognition.start({
+          lang: LANGUAGE,
+          interimResults: true,
+          continuous: false,
+          addsPunctuation: true,
+          volumeChangeEventOptions: { enabled: true, intervalMillis: 100 },
+          androidIntentOptions: {
+            EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: COMPLETE_SILENCE_MS,
+            EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: COMPLETE_SILENCE_MS,
+          },
+        });
+      } catch {
+        fail('recording');
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      subscriptions.forEach((subscription) => subscription.remove());
+      try {
+        recognition.abort();
+      } catch {
+        // Rien en cours.
+      }
+    };
+  }, [active, attempt]);
+
+  const stop = useCallback(() => {
+    if (status !== 'listening') return;
+    setStatus('transcribing');
+    try {
+      // Le moteur renvoie son dernier résultat puis « end » → finish().
+      loadRecognition()?.stop();
+    } catch {
+      // Déjà arrêté : « end » est déjà passé ou va passer.
+    }
+  }, [status]);
+
+  // Garde-fou de durée.
+  useEffect(() => {
+    if (status !== 'listening') return;
+    const timer = setTimeout(stop, MAX_RECORDING_MS);
+    return () => clearTimeout(timer);
+  }, [status, stop]);
+
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  const editTranscript = useCallback((value: string) => setTranscript(value), []);
+
+  return {
+    status,
+    errorKind,
+    transcript,
+    level: status === 'listening' ? level : 0,
+    durationMillis: 0,
+    silenceAutoStop: true,
+    silenceProgress: 0,
+    speechDetected,
+    liveTranscript,
+    stop,
+    retry,
+    editTranscript,
+  };
+}
