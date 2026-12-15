@@ -20,13 +20,13 @@ const STRATEGIES: Strategy[] = [
   {
     key: 'debt',
     icon: 'trending-down-outline',
-    title: 'Plan pour rembourser mes dettes',
+    title: 'Rembourser mes dettes',
     href: { pathname: '/plans/create', params: { category: 'dette', subtype: 'avalanche' } },
   },
   {
     key: 'cushion',
     icon: 'shield-checkmark-outline',
-    title: 'Bâtir mon fonds d’urgence',
+    title: 'Fonds d’urgence',
     href: { pathname: '/plans/create', params: { category: 'epargne', subtype: 'fonds_urgence' } },
   },
 ];
@@ -73,12 +73,13 @@ export function CopilotStrategiesWidget() {
               accessibilityLabel={strategy.title}
               scaleTo={0.96}
               onPress={() => go(strategy.href)}
+              style={styles.fill}
             >
               <View style={[styles.tile, { backgroundColor: colors.surfaceElevated }]}>
                 <View style={[styles.tileIcon, { backgroundColor: colors.containerBackground }]}>
                   <AppIcon family="ionicons" name={strategy.icon as never} size={17} color={colors.text} />
                 </View>
-                <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={3}>
+                <Text style={[styles.tileTitle, { color: colors.text }]} numberOfLines={2}>
                   {strategy.title}
                 </Text>
               </View>
@@ -93,6 +94,7 @@ export function CopilotStrategiesWidget() {
             <Text style={[styles.moreChipText, { color: colors.textMuted }]} numberOfLines={1}>
               Plus de stratégies
             </Text>
+            <AppIcon family="ionicons" name="chevron-forward" size={13} color={colors.textMuted} />
           </View>
         </PressScale>
       </View>
@@ -107,11 +109,21 @@ const styles = StyleSheet.create({
   headTitle: { ...jakartaSemiboldText, fontSize: 15, lineHeight: 20, letterSpacing: -0.2 },
   headSub: { ...jakartaMediumText, fontSize: 12.5, lineHeight: 16 },
   tiles: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingBottom: 12 },
+  // Les deux tuiles ont toujours la même taille : même hauteur fixe, titres sur 2 lignes max.
   cell: { flex: 1, minWidth: 0 },
-  tile: { borderRadius: 16, padding: 12, gap: 12, minHeight: 120 },
+  fill: { flex: 1 },
+  tile: { flex: 1, height: 112, borderRadius: 16, padding: 12, justifyContent: 'space-between' },
   tileIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   tileTitle: { ...jakartaSemiboldText, fontSize: 14, lineHeight: 19, letterSpacing: -0.1 },
-  moreRow: { flexDirection: 'row', paddingHorizontal: 12, paddingBottom: 12, marginTop: -4 },
-  moreChip: { height: 26, paddingHorizontal: 10, borderRadius: 13, justifyContent: 'center' },
-  moreChipText: { ...jakartaSemiboldText, fontSize: 12, lineHeight: 16 },
+  moreRow: { flexDirection: 'row', paddingHorizontal: 12, paddingBottom: 14 },
+  moreChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 30,
+    paddingLeft: 12,
+    paddingRight: 9,
+    borderRadius: 15,
+  },
+  moreChipText: { ...jakartaSemiboldText, fontSize: 12.5, lineHeight: 16, includeFontPadding: false },
 });
