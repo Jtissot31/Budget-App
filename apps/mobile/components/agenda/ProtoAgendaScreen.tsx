@@ -592,6 +592,7 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
               {nextItem && !selectedDateKey && !managingPayments ? (
                 <PaymentTile
                   size="hero"
+                  eyebrow="Prochain paiement"
                   leading={<PayIcon bill={nextItem.bill} size={56} />}
                   name={nextItem.bill.name}
                   subtitle={nextItem.bill.account || undefined}

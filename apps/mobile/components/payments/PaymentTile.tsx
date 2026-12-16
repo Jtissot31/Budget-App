@@ -25,7 +25,10 @@ export function PaymentTile({
   onPress,
   accessibilityLabel,
   style,
+  eyebrow,
 }: {
+  /** Small label above everything, e.g. « Prochain paiement ». */
+  eyebrow?: string;
   leading: ReactNode;
   name: string;
   /** Payment method (« Visa · 9104 »), or « Payé · 3 déc. ». */
@@ -58,6 +61,7 @@ export function PaymentTile({
       }}
       style={[hero ? styles.hero : styles.row, style]}
     >
+      {eyebrow ? <Text style={[styles.eyebrow, { color: colors.textMuted }]}>{eyebrow}</Text> : null}
       {showTags ? (
         <View style={[styles.tags, hero ? styles.tagsHero : null]}>
           {shortfall > 0 ? <ShortfallChip amount={shortfall} /> : <View />}
@@ -99,6 +103,7 @@ export function PaymentTile({
 const styles = StyleSheet.create({
   hero: { padding: 16 },
   row: { paddingVertical: 14, paddingHorizontal: 16 },
+  eyebrow: { ...jakartaSemiboldText, fontSize: 12, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 10 },
   tags: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 },
   tagsHero: { marginBottom: 12 },
   main: { flexDirection: 'row', alignItems: 'center', gap: 12 },
