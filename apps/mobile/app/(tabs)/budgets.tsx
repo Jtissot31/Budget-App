@@ -374,7 +374,7 @@ export default function BudgetScreen() {
                     <Reveal key={category.id} index={3 + index}>
                       <BudgetCategoryTile
                         layout="row"
-                        grouped
+                        nested
                         isLast={index === shownCategories.length - 1 && !(!managingCategories && showAddButton)}
                         category={category}
                         selecting={managingCategories}
@@ -388,7 +388,7 @@ export default function BudgetScreen() {
                       {/* The fifth row peeks, faded and cut, above « Voir plus ». The card colour is
                           translucent, so a gradient overlay showed as a lighter band: fade by opacity. */}
                       <View style={styles.peek} pointerEvents="none">
-                        <BudgetCategoryTile layout="row" grouped category={peekCategory} onPress={() => undefined} />
+                        <BudgetCategoryTile layout="row" nested category={peekCategory} onPress={() => undefined} />
                       </View>
                       <Pressable
                         accessibilityRole="button"
@@ -423,11 +423,11 @@ export default function BudgetScreen() {
                         accessibilityLabel="Créer une catégorie"
                         onPress={openBlankCreate}
                         scaleTo={0.98}
-                        style={styles.newRow}
+                        style={[styles.newRow, { backgroundColor: colors.surfaceElevated }]}
                       >
                         {/* Same card as a category row, without the ring. */}
                         <View style={styles.newRowLead}>
-                          <View style={[styles.newRowWell, { backgroundColor: colors.surfaceElevated }]}>
+                          <View style={[styles.newRowWell, { backgroundColor: colors.containerBackground }]}>
                             <AppIcon family="ionicons" name="add" size={20} color={colors.text} />
                           </View>
                         </View>
@@ -524,7 +524,7 @@ function TextAction({ label, onPress }: { label: string; onPress: () => void }) 
 const CATEGORY_PREVIEW_COUNT = 4;
 
 const styles = StyleSheet.create({
-  peek: { height: 40, overflow: 'hidden', opacity: 0.3 },
+  peek: { height: 40, overflow: 'hidden', opacity: 0.3, borderRadius: 16 },
   moreButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -539,13 +539,15 @@ const styles = StyleSheet.create({
   starterSection: { gap: spacing.md },
   customRow: { flexDirection: 'row' },
   // Last row of the categories card; matches BudgetCategoryTile layout="row": 48 px lead, 12/14 padding.
-  categoryCard: { paddingVertical: 6 },
+  // Cartes imbriquées : la carte sert de fond, chaque catégorie est une tuile un ton plus clair.
+  categoryCard: { padding: 10, gap: 8 },
   newRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 16,
   },
   newRowLead: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   newRowWell: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },

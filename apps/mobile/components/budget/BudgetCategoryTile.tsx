@@ -7,7 +7,7 @@ import { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
 import { AppIcon } from '@/components/icons/AppIcon';
-import { AnimatedBar, FitText, PressScale, RingGauge } from '@/components/kit';
+import { AnimatedBar, FitText, PressScale, RingGauge, withAlpha } from '@/components/kit';
 import { jakartaSemiboldText, moneyAmountTypography } from '@/constants/theme';
 import type { BudgetCategoryUiModel } from '@/lib/budgetCategoryModel';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
@@ -25,6 +25,8 @@ type Props = {
   /** Row inside a shared ListCard: no own card. `isLast` is kept for callers; rows no longer draw hairlines. */
   grouped?: boolean;
   isLast?: boolean;
+  /** Tuile un ton plus claire posée dans la carte (cartes imbriquées, couches tonales). */
+  nested?: boolean;
 };
 
 /** Muted amber that sits well on the dark theme. */
@@ -36,6 +38,7 @@ export const BudgetCategoryTile = memo(function BudgetCategoryTile({
   onPress,
   layout = 'grid',
   grouped = false,
+  nested = false,
 }: Props) {
   const { colors } = useAppTheme();
   const over = category.usage.isOverBudget;
@@ -95,9 +98,11 @@ export const BudgetCategoryTile = memo(function BudgetCategoryTile({
         }}
         style={[
           styles.row,
-          grouped
-            ? [styles.rowGrouped, selected && { backgroundColor: colors.surfaceElevated }]
-            : tileSurface,
+          nested
+            ? [styles.rowNested, { backgroundColor: selected ? withAlpha(colors.text, 0.14) : colors.surfaceElevated }]
+            : grouped
+              ? [styles.rowGrouped, selected && { backgroundColor: colors.surfaceElevated }]
+              : tileSurface,
         ]}
       >
         {/* Bare glyph, no well or frame — larger so it reads on its own. */}
@@ -209,6 +214,7 @@ const styles = StyleSheet.create({
   rowPct: { fontSize: 11, lineHeight: 14, minWidth: 38, textAlign: 'right' },
   // Grouped: the shared card draws the surface; the hairline starts under the name (48 ring + 14 gap + 14 pad).
   rowGrouped: { borderRadius: 0, borderWidth: 0 },
+  rowNested: { borderRadius: 16, borderWidth: 0, paddingVertical: 12, paddingHorizontal: 14 },
   rowName: { fontSize: 14, flexShrink: 1, flexGrow: 1 },
   rowAmount: { flexShrink: 0 },
 });
