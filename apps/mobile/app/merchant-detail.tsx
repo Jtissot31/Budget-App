@@ -214,7 +214,7 @@ export default function MerchantDetailScreen() {
     <PageTransition>
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
         <FixedScreenHeader
-          title={merchantName}
+          title="Marchand"
           onBack={() => router.back()}
           trailing={<PillButton label="Modifier" onPress={openEditor} accessibilityLabel="Modifier le marchand" />}
         />
