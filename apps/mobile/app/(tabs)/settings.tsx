@@ -257,6 +257,7 @@ export default function SettingsScreen() {
           <SettingsSection title="Compte">
             <SettingsNavigationRow
               label={cloudConnected ? 'Compte connecté' : 'Se connecter'}
+              icon="person-circle-outline"
               value={cloudConnected ? 'Actif' : connecting ? 'Connexion…' : undefined}
               onPress={() => void handleConnectAccount()}
               isLast
@@ -264,23 +265,29 @@ export default function SettingsScreen() {
           </SettingsSection>
 
           <SettingsSection title="Apparence et région">
-            <SettingsNavigationRow
-              label="Thème"
-              value={labelForOption(THEME_OPTIONS, mode)}
-              onPress={() => setActivePicker('theme')}
+            {/* Two choices only: switched right here instead of opening a picker. */}
+            <SettingsToggleRow
+              label="Thème sombre"
+              icon="moon-outline"
+              value={mode === 'dark'}
+              onValueChange={(dark) => void setMode(dark ? 'dark' : 'light')}
+              accessibilityLabel="Thème sombre"
             />
             <SettingsNavigationRow
               label="Région"
+              icon="globe-outline"
               value={formatRegionLabel(region)}
               onPress={() => setActivePicker('region')}
             />
             <SettingsNavigationRow
               label="Devise"
+              icon="cash-outline"
               value={currency}
               onPress={() => setActivePicker('currency')}
             />
             <SettingsNavigationRow
               label="Langue"
+              icon="language-outline"
               value={labelForOption(LANGUAGE_OPTIONS, language)}
               onPress={() => setActivePicker('language')}
               isLast
@@ -290,6 +297,7 @@ export default function SettingsScreen() {
           <SettingsSection title="Saisie">
             <SettingsToggleRow
               label="Vibrations"
+              icon="phone-portrait-outline"
               value={hapticEnabled}
               onValueChange={(enabled) => {
                 setHapticEnabled(enabled);
@@ -298,6 +306,7 @@ export default function SettingsScreen() {
             />
             <SettingsToggleRow
               label="Suggestions"
+              icon="bulb-outline"
               value={autocompleteEnabled}
               onValueChange={(enabled) => {
                 setAutocompleteEnabledState(enabled);
@@ -306,11 +315,13 @@ export default function SettingsScreen() {
             />
             <SettingsNavigationRow
               label="Format des dates"
+              icon="calendar-outline"
               value={labelForOption(DATE_FORMAT_OPTIONS, dateFormat)}
               onPress={() => setActivePicker('date_format')}
             />
             <SettingsNavigationRow
               label="Clavier des montants"
+              icon="keypad-outline"
               value={labelForOption(NUMPAD_MODE_OPTIONS, numpadMode)}
               onPress={() => setActivePicker('numpad')}
               isLast
@@ -320,21 +331,25 @@ export default function SettingsScreen() {
           <SettingsSection title="Revenus">
             <SettingsNavigationRow
               label="Fréquence des paies"
+              icon="repeat-outline"
               value={payFrequency ? payEstimationFrequencyLabel(payFrequency) : 'Choisir'}
               onPress={() => setActivePicker('pay_frequency')}
             />
             <SettingsNavigationRow
               label="Dernière paie"
+              icon="wallet-outline"
               value={payLastDate ? formatFriendlyDateLabel(payLastDate) : 'Choisir'}
               onPress={() => setActivePicker('pay_last')}
             />
             <SettingsNavigationRow
               label="Paie d’avant"
+              icon="time-outline"
               value={paySecondLastDate ? formatFriendlyDateLabel(paySecondLastDate) : 'Choisir'}
               onPress={() => setActivePicker('pay_second_last')}
             />
             <SettingsNavigationRow
               label="Montant moyen"
+              icon="stats-chart-outline"
               onPress={() => payAmountRef.current?.focus()}
               isLast
               accessory={
@@ -359,6 +374,7 @@ export default function SettingsScreen() {
           <SettingsSection title="Saisie vocale">
             <SettingsNavigationRow
               label="Clé Gemini"
+              icon="key-outline"
               value={
                 geminiApiKeyConfigured
                   ? geminiApiKeySource === 'user'
@@ -377,6 +393,7 @@ export default function SettingsScreen() {
           <SettingsSection title="Autre">
             <SettingsNavigationRow
               label="Revoir l’introduction"
+              icon="play-circle-outline"
               onPress={() => {
                 tapHaptic();
                 void (async () => {
@@ -388,6 +405,7 @@ export default function SettingsScreen() {
             {__DEV__ ? (
               <SettingsNavigationRow
                 label="Catalogue icônes Lucide"
+                icon="grid-outline"
                 onPress={() => {
                   tapHaptic();
                   router.push('/lucide-icons');
@@ -396,6 +414,7 @@ export default function SettingsScreen() {
             ) : null}
             <SettingsNavigationRow
               label={deletingCloud ? 'Suppression…' : 'Supprimer les données cloud'}
+              icon="trash-outline"
               destructive
               onPress={() => {
                 if (deletingCloud) return;

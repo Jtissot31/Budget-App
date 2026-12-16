@@ -10,6 +10,7 @@ import {
 import { FormSheetModalBody, formSheetScrollViewStyle, useFormSheetHeight } from '@/lib/sheet/formSheetScroll';
 import { RemoteLogoImage } from '@/components/IconFrame';
 import { PressScale, Reveal } from '@/components/kit/motion';
+import { withAlpha } from '@/components/kit';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { jakartaBoldText, jakartaMediumText, jakartaSemiboldText, spacing, typography } from '@/constants/theme';
 import { tapHaptic } from '@/lib/haptics';
@@ -166,7 +167,8 @@ export function SettingsPickerSheet<T extends string>({
 }: Props<T>) {
   const { colors, isLight } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const sheetHeight = useFormSheetHeight(0.78);
+  // Short lists get a short sheet instead of a tall empty one.
+  const sheetHeight = useFormSheetHeight(Math.min(0.78, 0.3 + options.length * 0.085));
   const [query, setQuery] = useState('');
   const [pendingId, setPendingId] = useState<T | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -211,6 +213,8 @@ export function SettingsPickerSheet<T extends string>({
 
   const renderRow = (option: SettingsPickerOption<T>) => {
     const selected = option.id === activeId;
+    // No glyph, no empty gutter: the label starts at the tile's edge.
+    const hasLeading = Boolean(option.budgetCategoryIcon || option.icon || option.logoUrl || option.logoAsset);
     // Category hint text is redundant once it has its own « Suggestion » header.
     const description = isCategoryList ? undefined : option.description;
     return (
@@ -221,8 +225,9 @@ export function SettingsPickerSheet<T extends string>({
         accessibilityLabel={description ? `${option.label}, ${description}` : option.label}
         onPress={() => handleSelect(option.id)}
         scaleTo={0.98}
-        style={styles.row}
+        style={[styles.row, { backgroundColor: selected ? withAlpha(colors.text, 0.14) : colors.surfaceElevated }]}
       >
+        {hasLeading ? (
         <View style={styles.leading}>
           {option.budgetCategoryIcon ? (
             <BudgetCategoryIcon
@@ -245,6 +250,7 @@ export function SettingsPickerSheet<T extends string>({
             />
           )}
         </View>
+        ) : null}
         <View style={styles.rowCopy}>
           <Text
             style={[selected ? styles.rowLabelSelected : styles.rowLabel, { color: colors.text }]}
@@ -258,8 +264,8 @@ export function SettingsPickerSheet<T extends string>({
             </Text>
           ) : null}
         </View>
-        <View style={styles.mark}>
-          {selected ? <AppIcon family="ionicons" name="checkmark" size={20} color={colors.text} /> : null}
+        <View style={[styles.mark, selected && { backgroundColor: colors.text }]}>
+          {selected ? <AppIcon family="ionicons" name="checkmark" size={15} color={colors.background} /> : null}
         </View>
       </PressScale>
     );
@@ -279,8 +285,14 @@ export function SettingsPickerSheet<T extends string>({
               <View style={[styles.handle, { backgroundColor: colors.borderStrong }]} />
               <View style={styles.header}>
                 <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="Fermer" onPress={onClose} hitSlop={14}>
-                  <AppIcon family="ionicons" name="close" size={22} color={colors.textMuted} />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Fermer"
+                  onPress={onClose}
+                  hitSlop={10}
+                  style={[styles.close, { backgroundColor: colors.surfaceElevated }]}
+                >
+                  <AppIcon family="ionicons" name="close" size={20} color={colors.textSecondary} />
                 </Pressable>
               </View>
 
@@ -321,13 +333,14 @@ export function SettingsPickerSheet<T extends string>({
                       {suggestion ? (
                         <>
                           <Text style={[styles.sectionLabel, { color: colors.textMuted }]}>Suggestion</Text>
-                          {renderRow(suggestion)}
+                          <View style={[styles.group, { backgroundColor: colors.containerBackground }]}>{renderRow(suggestion)}</View>
                           <Text style={[styles.sectionLabel, styles.sectionLabelSpaced, { color: colors.textMuted }]}>
                             Toutes les catégories
                           </Text>
                         </>
                       ) : null}
-                      {rest.map(renderRow)}
+                      {/* Bento: the options are tiles in one card, like the lists across the app. */}
+                      <View style={[styles.group, { backgroundColor: colors.containerBackground }]}>{rest.map(renderRow)}</View>
                     </>
                   )}
                 </Reveal>
@@ -373,22 +386,25 @@ const styles = StyleSheet.create({
     fontSize: 12,
     paddingHorizontal: PAD_H,
     marginTop: spacing.xs,
-    marginBottom: 2,
+    marginBottom: 6,
   },
   sectionLabelSpaced: { marginTop: spacing.lg },
+  group: { marginHorizontal: PAD_H, padding: 8, gap: 6, borderRadius: 22 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    minHeight: 54,
-    paddingHorizontal: PAD_H,
+    gap: 12,
+    minHeight: 56,
+    paddingHorizontal: 14,
     paddingVertical: 10,
+    borderRadius: 16,
   },
+  close: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   leading: { width: PICKER_LEADING_TILE_SIZE, alignItems: 'center', justifyContent: 'center' },
   rowCopy: { flex: 1, minWidth: 0, gap: 1 },
   rowLabel: { ...jakartaMediumText, fontSize: typography.body },
   rowLabelSelected: { ...jakartaBoldText, fontSize: typography.body },
   rowDescription: { ...jakartaMediumText, fontSize: 12.5 },
-  mark: { width: 22, alignItems: 'flex-end' },
+  mark: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   iconWell: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 },
 });

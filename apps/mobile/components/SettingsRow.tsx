@@ -97,6 +97,7 @@ function RowCopy({
   icon,
   destructive,
 }: Pick<BaseProps, 'label' | 'hint' | 'icon' | 'destructive'>) {
+  const nested = useInNestedCard();
   const { colors } = useAppTheme();
 
   return (
@@ -105,7 +106,7 @@ function RowCopy({
         <View
           style={[
             styles.iconWell,
-            { backgroundColor: colors.surfaceElevated },
+            { backgroundColor: nested ? colors.containerBackground : colors.surfaceElevated },
           ]}
         >
           <AppIcon

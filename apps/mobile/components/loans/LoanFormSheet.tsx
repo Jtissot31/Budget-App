@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { IconWell, ListCard, ListRow } from '@/components/kit';
+import { IconWell } from '@/components/kit';
 import type { Ionicons } from '@expo/vector-icons';
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
@@ -36,6 +36,8 @@ import type { Loan, LoanType, SimulatedAccount } from '@/types';
 type TypeSpec = {
   id: LoanType;
   label: string;
+  /** Tile label. */
+  short: string;
   hint: string;
   icon: IoniconName;
   /** Sheet title once the type is chosen. */
@@ -54,6 +56,7 @@ type TypeSpec = {
 const LOAN_TYPES: TypeSpec[] = [
   {
     id: 'personal_loan',
+    short: 'Prêt',
     label: 'Prêt',
     hint: 'Auto, études, rénovation…',
     icon: 'cash-outline',
@@ -67,6 +70,7 @@ const LOAN_TYPES: TypeSpec[] = [
   },
   {
     id: 'mortgage',
+    short: 'Hypothèque',
     label: 'Hypothèque',
     hint: 'Maison, condo, chalet',
     icon: 'home-outline',
@@ -81,6 +85,7 @@ const LOAN_TYPES: TypeSpec[] = [
   },
   {
     id: 'line_of_credit',
+    short: 'Marge',
     label: 'Marge de crédit',
     hint: 'Une limite, tu rembourses ce que tu utilises',
     icon: 'card-outline',
@@ -94,6 +99,7 @@ const LOAN_TYPES: TypeSpec[] = [
   },
   {
     id: 'friend_debt',
+    short: 'Proches',
     label: 'Entre proches',
     hint: 'De l’argent qu’un proche t’a prêté',
     icon: 'people-outline',
@@ -105,6 +111,7 @@ const LOAN_TYPES: TypeSpec[] = [
   },
   {
     id: 'child_support',
+    short: 'Pension',
     label: 'Pension alimentaire',
     hint: 'Une obligation chaque mois',
     icon: 'heart-outline',
@@ -186,8 +193,8 @@ export function LoanFormSheet({
     name.trim().length > 0 &&
     (spec.paymentRequired ? paymentEntered > 0 : principalValue > 0) &&
     !saving;
-  // Back (Android) or « Changer » returns to the type list; from the list it closes.
-  const back = () => (type ? setType(null) : onClose());
+  // Type tiles stay on top: one tap picks (or switches) the type, its fields appear right below.
+  const back = onClose;
   const fieldSurface = { backgroundColor: colors.containerBackground, borderColor: colors.containerBorder };
 
   const save = async () => {
@@ -269,7 +276,7 @@ export function LoanFormSheet({
               style={[styles.sheet, { backgroundColor: colors.background }]}
             >
               <FormSheetChromeHeader
-                title={spec ? spec.title : 'Quel type ?'}
+                title={spec ? spec.title : 'Nouveau prêt'}
                 onClose={onClose}
                 titleColor={colors.text}
                 closeIconColor={colors.textMuted}
@@ -286,36 +293,41 @@ export function LoanFormSheet({
                   { paddingBottom: formSheetScrollPaddingBottom(insets.bottom, keyboardInset) },
                 ]}
               >
-                {!spec ? (
-                  <ListCard nested>
-                    {LOAN_TYPES.map((item, index) => (
-                      <ListRow
+                <View style={[styles.typeGrid, { backgroundColor: colors.containerBackground }]}>
+                  {LOAN_TYPES.map((item) => {
+                    const active = item.id === type;
+                    return (
+                      <Pressable
                         key={item.id}
-                        leading={<IconWell icon={item.icon} color={colors.text} />}
-                        title={item.label}
-                        subtitle={item.hint}
-                        chevron
-                        large
-                        isLast={index === LOAN_TYPES.length - 1}
-                        onPress={() => setType(item.id)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
                         accessibilityLabel={`${item.label}, ${item.hint}`}
-                      />
-                    ))}
-                  </ListCard>
+                        onPress={() => setType(item.id)}
+                        style={[
+                          styles.typeTile,
+                          { backgroundColor: active ? colors.text : colors.surfaceElevated },
+                        ]}
+                      >
+                        <IconWell
+                          icon={item.icon}
+                          color={active ? colors.background : colors.text}
+                          size={30}
+                          background="transparent"
+                        />
+                        <Text
+                          style={[styles.typeTileText, { color: active ? colors.background : colors.text }]}
+                          numberOfLines={2}
+                        >
+                          {item.short}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                {!spec ? (
+                  <Text style={[styles.typeHint, { color: colors.textMuted }]}>Choisis un type pour commencer.</Text>
                 ) : (
                   <>
-                    <Pressable
-                      onPress={back}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Type : ${spec.label}. Changer de type`}
-                      style={[styles.typeChip, { backgroundColor: colors.surfaceElevated }]}
-                    >
-                      <IconWell icon={spec.icon} color={colors.text} size={28} background="transparent" />
-                      <Text style={[styles.typeChipText, { color: colors.text }]} numberOfLines={1}>
-                        {spec.label}
-                      </Text>
-                      <Text style={[styles.typeChipChange, { color: colors.textMuted }]}>Changer</Text>
-                    </Pressable>
 
                     <View style={styles.field}>
                       <Text style={[styles.label, { color: colors.textMuted }]}>{spec.nameLabel}</Text>
@@ -407,16 +419,19 @@ const styles = StyleSheet.create({
   },
   input: { ...jakartaSemiboldText, flexGrow: 1, flexShrink: 1, fontSize: 16, paddingVertical: 0 },
   suffix: { ...jakartaMediumText, fontSize: 16, lineHeight: 20, marginLeft: 8 },
-  typeChip: {
-    flexDirection: 'row',
+  // Five tiles in one bento card: 3 on the first row, 2 on the second (each a third wide).
+  typeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 8, borderRadius: 22 },
+  typeTile: {
+    flexBasis: '30%',
+    flexGrow: 1,
+    minHeight: 78,
+    borderRadius: 16,
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 6,
-    height: 40,
-    paddingLeft: 6,
-    paddingRight: 14,
-    borderRadius: 20,
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 10,
   },
-  typeChipText: { ...jakartaSemiboldText, fontSize: 15, flexShrink: 1 },
-  typeChipChange: { ...jakartaMediumText, fontSize: 14, marginLeft: 6 },
+  typeTileText: { ...jakartaSemiboldText, fontSize: 13.5, textAlign: 'center' },
+  typeHint: { ...jakartaMediumText, fontSize: 14, textAlign: 'center' },
 });
