@@ -172,7 +172,9 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
 
       let granted = false;
       try {
-        ({ granted } = await AudioModule.requestRecordingPermissionsAsync());
+        // Déjà accordée : on ne redemande pas (la demande ouvre un écran système, même invisible).
+        ({ granted } = await AudioModule.getRecordingPermissionsAsync());
+        if (!granted) ({ granted } = await AudioModule.requestRecordingPermissionsAsync());
       } catch {
         if (!cancelled) fail('permission');
         return;

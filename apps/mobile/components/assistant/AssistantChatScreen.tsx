@@ -143,11 +143,29 @@ export function AssistantChatScreen() {
   );
   const appActiveRef = useRef(appActive);
   useEffect(() => {
+    // Android signale « arrière-plan » une fraction de seconde pour un rien (vérification de
+    // permission, panneau système). On ne coupe que si l'app reste vraiment partie.
+    let leaveTimer: ReturnType<typeof setTimeout> | null = null;
     const subscription = AppState.addEventListener('change', (state) => {
-      const active = state === 'active';
-      appActiveRef.current = active;
-      setAppActive(active);
-      if (active) return;
+      if (state === 'active') {
+        if (leaveTimer) clearTimeout(leaveTimer);
+        leaveTimer = null;
+        if (!appActiveRef.current) {
+          appActiveRef.current = true;
+          setAppActive(true);
+        }
+        return;
+      }
+      if (state !== 'background' || leaveTimer) return;
+      leaveTimer = setTimeout(() => {
+        leaveTimer = null;
+        if (AppState.currentState === 'active') return;
+        leaveApp();
+      }, 1_000);
+    });
+    const leaveApp = () => {
+      appActiveRef.current = false;
+      setAppActive(false);
       abortRef.current?.abort();
       abortRef.current = null;
       cancelSpeechRef.current?.();
@@ -155,8 +173,11 @@ export function AssistantChatScreen() {
       stopSpeaking();
       setSpeaking(false);
       setThinking(false);
-    });
-    return () => subscription.remove();
+    };
+    return () => {
+      if (leaveTimer) clearTimeout(leaveTimer);
+      subscription.remove();
+    };
   }, []);
 
   const micWanted = focused && appActive && voiceOn && !speaking && !thinking;
@@ -174,10 +195,8 @@ export function AssistantChatScreen() {
     useCallback(() => {
       setFocused(true);
       // Revenu sur l'écran : l'état de l'app est relu, au cas où un changement aurait été manqué.
-      const state = AppState.currentState;
-      const active = state !== 'background' && state !== 'inactive';
-      appActiveRef.current = active;
-      setAppActive(active);
+      appActiveRef.current = true;
+      setAppActive(true);
       return () => {
         setFocused(false);
         cancelSpeechRef.current?.();
