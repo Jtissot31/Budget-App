@@ -615,8 +615,8 @@ export function ProtoWalletHub() {
               </View>
             ) : null}
             {
-              // Inset grouped list, like the loans; « Ajouter » is the last row.
-              <ListCard>
+              // Cartes imbriquées, comme les prêts ; « Ajouter » est la dernière tuile.
+              <ListCard nested>
                 {sortedGoals.map((goal, index) => (
                   <View key={goal.id}>
                     <GoalWideCard
@@ -673,7 +673,7 @@ export function ProtoWalletHub() {
                 />
               </View>
             ) : null}
-            <ListCard>
+            <ListCard nested>
               {activeLoans.map((loan) => (
                 <LoanWideCard
                   key={loan.id}

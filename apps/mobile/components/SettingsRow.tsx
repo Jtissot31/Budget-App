@@ -13,6 +13,7 @@ import {
 } from '@/constants/theme';
 import { pressableRowMotionStyle } from '@/constants/motionKit';
 import { tapHaptic } from '@/lib/haptics';
+import { useInNestedCard } from '@/components/proto/ProtoGlassCard';
 import { useAppTheme } from '@/lib/themeContext';
 import { UNIFORM_ROW_MIN_HEIGHT } from '@/lib/uniformGroupStyles';
 import {
@@ -58,6 +59,7 @@ function RowShell({
   accessibilityLabel?: string;
   alignItems?: 'center' | 'flex-start';
 }) {
+  const nested = useInNestedCard();
   const { colors } = useAppTheme();
 
   const content = (
@@ -65,7 +67,7 @@ function RowShell({
       style={[
         styles.row,
         { alignItems },
-        !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+        !isLast && !nested && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
       ]}
     >
       {children}

@@ -771,7 +771,7 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
               </View>
             </ListCard></AbsorbTouches>
           ) : selectedDateKey || managingPayments ? (
-            <AbsorbTouches><ListCard>
+            <AbsorbTouches><ListCard nested>
               {flatItems.map((item, index) => renderBillRow(item, index === flatItems.length - 1))}
             </ListCard></AbsorbTouches>
           ) : (
@@ -781,7 +781,7 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
                   <Text style={[styles.dateLabel, { color: colors.textMuted }]}>
                     Cette semaine · {formatDisplayMoneyAbsolute(sumOut(thisWeek))}
                   </Text>
-                  <AbsorbTouches><ListCard>
+                  <AbsorbTouches><ListCard nested>
                     {thisWeek.map((item, index) => renderBillRow(item, index === thisWeek.length - 1))}
                   </ListCard></AbsorbTouches>
                 </View>
@@ -792,7 +792,7 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
                   <Text style={[styles.dateLabel, { color: colors.textMuted }]}>
                     Plus tard ce mois · {formatDisplayMoneyAbsolute(sumOut(later))}
                   </Text>
-                  <AbsorbTouches><ListCard>
+                  <AbsorbTouches><ListCard nested>
                     {later.map((item, index) => renderBillRow(item, index === later.length - 1))}
                   </ListCard></AbsorbTouches>
                 </View>
@@ -800,7 +800,7 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
 
               {paidItems.length > 0 ? (
                 <View style={styles.group}>
-                  <AbsorbTouches><ListCard>
+                  <AbsorbTouches><ListCard nested>
                     <ListRow
                       leading={<IconWell icon="checkmark-done" color={colors.accentGreen} />}
                       title={`${paidItems.length} déjà payé${paidItems.length > 1 ? 's' : ''}`}

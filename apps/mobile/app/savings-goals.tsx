@@ -190,7 +190,7 @@ export default function SavingsGoalsScreen() {
           {active.length > 0 && (monthly > 0 || nextWin) ? (
             <Reveal index={1} style={styles.section}>
               <SectionLabel title="Épargne" />
-              <ListCard>
+              <ListCard nested>
                 {monthly > 0 ? (
                   <ListRow
                     leading={<IconWell icon="calendar-outline" />}

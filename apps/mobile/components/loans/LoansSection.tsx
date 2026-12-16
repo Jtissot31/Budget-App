@@ -62,7 +62,7 @@ export function LoansSection() {
           <LoansOverview {...totals} onPress={() => router.push('/loans')} />
         </View>
       ) : null}
-      <ListCard>
+      <ListCard nested>
         {sorted.map((loan) => (
           <View key={loan.id}>
             <LoanWideCard

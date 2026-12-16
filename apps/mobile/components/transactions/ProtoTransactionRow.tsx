@@ -21,6 +21,7 @@ import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
 import { getLocalMerchantLogoAsset, getMerchantLogoUrls } from '@/lib/merchantLogo';
 import { userPickedIconLogoInset, userPickedIconLogoSize } from '@/lib/userPickedIcon';
+import { useInNestedCard } from '@/components/proto/ProtoGlassCard';
 import { useAppTheme } from '@/lib/themeContext';
 import type { SimulatedAccount, Transaction } from '@/types';
 
@@ -49,6 +50,7 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
   onPressId,
   dateLabel,
 }: Props) {
+  const nested = useInNestedCard();
   const { colors } = useAppTheme();
   const isIncome = transaction.type === 'income';
   const isTransfer = transaction.type === 'transfer';
@@ -127,7 +129,7 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
       >
       {/* Subtle divider under the text (not under the logo), on a plain View: Android drops
           borders set in a Pressable style function. */}
-      {!isLast ? (
+      {!isLast && !nested ? (
         <View pointerEvents="none" style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
       ) : null}
       <View

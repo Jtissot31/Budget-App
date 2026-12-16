@@ -95,7 +95,7 @@ const ProtoDayGroup = memo(function ProtoDayGroup({
   return (
     <View style={[styles.group, { paddingHorizontal: horizontalGutter }]}>
       <Text style={[styles.dateLabel, { color: colors.textMuted }]}>{sectionLabel}</Text>
-      <ProtoGlassCard style={styles.dayCard}>
+      <ProtoGlassCard nested style={styles.dayCard}>
         {txs.map((tx, index) => (
           <ProtoTransactionRow
             key={tx.id}

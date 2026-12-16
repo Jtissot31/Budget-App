@@ -618,8 +618,8 @@ export function ProtoHomeHub() {
                   onPress={() => go({ pathname: '/goal-detail', params: { goalId: homeGoals[0]!.goalId } })}
                 />
               ) : (
-                // Inset grouped list, like Portefeuille.
-                <ListCard>
+                // Cartes imbriquées, comme Portefeuille.
+                <ListCard nested>
                   {homeGoals.map((goal, index) => (
                     <GoalWideCard
                       key={goal.goalId}

@@ -17,7 +17,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { AppIcon } from '@/components/icons/AppIcon';
-import { ProtoGlassCard } from '@/components/proto/ProtoGlassCard';
+import { ProtoGlassCard, useInNestedCard } from '@/components/proto/ProtoGlassCard';
 import { SCREEN_TOP_GUTTER } from '@/constants/ghostUi';
 import {
   jakartaMediumText,
@@ -127,6 +127,7 @@ type IconWellProps = {
 
 export function IconWell({ icon, color, background, size = ROW_ICON_WELL, children }: IconWellProps) {
   const { colors } = useAppTheme();
+  const nested = useInNestedCard();
   return (
     <View
       style={[
@@ -135,7 +136,8 @@ export function IconWell({ icon, color, background, size = ROW_ICON_WELL, childr
           width: size,
           height: size,
           borderRadius: Math.round(size * 0.3),
-          backgroundColor: background ?? colors.surfaceElevated,
+          // Dans une tuile (déjà un ton plus claire), le puits prend le ton de la carte.
+          backgroundColor: background ?? (nested ? colors.containerBackground : colors.surfaceElevated),
         },
       ]}
     >
@@ -225,6 +227,7 @@ export function ListRow({
   subtitleAbove = false,
 }: ListRowProps) {
   const { colors } = useAppTheme();
+  const nested = useInNestedCard();
 
   // Plain Text, wrapped to two lines: a shrinking FitText made long rows read smaller than their neighbours.
   const subtitleText = subtitle ? (
@@ -329,7 +332,7 @@ export function ListRow({
     </>
   );
 
-  const separator = !isLast && {
+  const separator = !isLast && !nested && {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.containerBorder,
   };

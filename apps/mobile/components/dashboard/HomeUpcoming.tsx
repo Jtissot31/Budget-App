@@ -25,6 +25,7 @@ import type { BudgetCategoryUiModel } from '@/lib/budgetCategoryModel';
 import { formatDisplayMoneyAbsolute, formatDisplayMoneyAbsoluteExact } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
 import { BUDGET_NEAR } from '@/lib/budgetTone';
+import { useInNestedCard } from '@/components/proto/ProtoGlassCard';
 import { useAppTheme } from '@/lib/themeContext';
 import type { AgendaBill } from '@/types';
 
@@ -76,15 +77,15 @@ export function NextPayments({
   const nextShortfall = shortfallFor?.(next) ?? 0;
   const others = rest.slice(0, CAROUSEL_MAX);
 
-  // Inset grouped list: the next payment leads the card, the following ones are rows under it.
+  // Cartes imbriquées : le prochain paiement mène, les suivants sont des tuiles dessous.
   return (
-    <ListCard>
+    <ListCard nested>
       <PressScale
         accessibilityRole="button"
         accessibilityLabel={`Prochain paiement : ${next.bill.name}, ${formatDisplayMoneyAbsolute(next.bill.amount)}, ${countdownLabel(nextDays)}`}
         scaleTo={0.98}
         onPress={() => open(() => onOpen(next))}
-        style={[styles.featured, others.length > 0 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.containerBorder }]}
+        style={styles.featured}
       >
         {/* One row like the list below, just larger: name + chip / date · account, countdown over the amount. */}
         <View style={styles.heroTop}>
@@ -431,7 +432,8 @@ export function LoanWideCard({
 /** Hairline under a grouped row, starting under the text (16 pad + 54 ring + 16 gap). */
 function GroupedDivider({ show }: { show: boolean }) {
   const { colors } = useAppTheme();
-  if (!show) return null;
+  const nested = useInNestedCard();
+  if (!show || nested) return null;
   return <View pointerEvents="none" style={[styles.groupedDivider, { backgroundColor: colors.containerBorder }]} />;
 }
 

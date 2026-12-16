@@ -71,7 +71,7 @@ export function BudgetSuggestions({
         actionLabel={suggestions.length > 1 ? 'Tout ajouter' : undefined}
         onAction={suggestions.length > 1 ? () => void add(suggestions) : undefined}
       />
-      <ListCard>
+      <ListCard nested>
         {suggestions.map((suggestion, index) => (
           <ListRow
             key={suggestion.id}

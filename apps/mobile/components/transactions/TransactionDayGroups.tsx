@@ -45,7 +45,7 @@ export const TransactionDayGroup = memo(function TransactionDayGroup({
   return (
     <View style={[styles.group, { paddingHorizontal: horizontalGutter }]}>
       <Text style={[styles.dateLabel, jakartaSemiboldText, { color: colors.textMuted }]}>{sectionLabel}</Text>
-      <ProtoGlassCard style={[styles.dayCard, plain && styles.plainCard]}>
+      <ProtoGlassCard nested={!plain} style={[styles.dayCard, plain && styles.plainCard]}>
         {txs.map((tx, index) => (
           <ProtoTransactionRow
             key={tx.id}
