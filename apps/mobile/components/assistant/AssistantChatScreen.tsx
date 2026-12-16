@@ -159,13 +159,25 @@ export function AssistantChatScreen() {
     return () => subscription.remove();
   }, []);
 
-  const capture = useVoiceCapture(focused && appActive && voiceOn && !speaking && !thinking);
+  const micWanted = focused && appActive && voiceOn && !speaking && !thinking;
+  // Diagnostic : pourquoi le micro est fermé, visible dans Metro.
+  useEffect(() => {
+    console.log(
+      `[Voice] micro ${micWanted ? 'voulu' : 'fermé'} (écran ${focused ? 'oui' : 'non'}, app ${appActive ? 'active' : 'arrière-plan'}, voix ${voiceOn ? 'oui' : 'non'}, parle ${speaking ? 'oui' : 'non'}, réfléchit ${thinking ? 'oui' : 'non'})`,
+    );
+  }, [appActive, focused, micWanted, speaking, thinking, voiceOn]);
+  const capture = useVoiceCapture(micWanted);
   const { status, errorKind, transcript, liveTranscript, level, stop, retry, speechDetected } = capture;
 
   // L'écran passe derrière (formulaire ouvert) : on coupe le micro et la voix.
   useFocusEffect(
     useCallback(() => {
       setFocused(true);
+      // Revenu sur l'écran : l'état de l'app est relu, au cas où un changement aurait été manqué.
+      const state = AppState.currentState;
+      const active = state !== 'background' && state !== 'inactive';
+      appActiveRef.current = active;
+      setAppActive(active);
       return () => {
         setFocused(false);
         cancelSpeechRef.current?.();
@@ -538,7 +550,7 @@ export function AssistantChatScreen() {
   // Silence ou bruit : le micro repart tout seul en une fraction de seconde. Ces redémarrages
   // ne doivent rien changer à l'écran (avant, l'état clignotait entre écoute et pause).
   const autoRestart =
-    voiceOn && !speaking && !thinking && (status === 'starting' || status === 'idle' || (status === 'error' && errorKind === 'no-speech'));
+    voiceOn && !speaking && !thinking && (status === 'starting' || (status === 'error' && errorKind === 'no-speech'));
   const paused = voiceOn && !speaking && !thinking && status === 'error' && errorKind !== 'no-speech';
   const waiting = listening || autoRestart;
   const heard = listening && speechDetected;
