@@ -631,7 +631,6 @@ function TransactionDetailCard({
 }) {
   return (
     <SurfaceCard style={[detailSectionsCardStyle(), { gap: spacing.md }]}>
-      <Text style={[detailSectionLabelStyle(), { color: colors.textMuted }]}>DÉTAILS</Text>
       <DetailSectionsList sections={sections} colors={colors} />
       <View style={compactCategoryToNotesGap ? styles.notesSectionCompact : styles.notesSection}>
         <Text style={[detailSubSectionHeaderStyle(), { color: colors.textMuted }]}>Notes</Text>

@@ -195,14 +195,14 @@ export function DetailSingleLineRow({
         <AppIcon family="ionicons" 
           name={row.icon}
           size={17}
-          color={colors.textMuted}
+          color={colors.textSecondary}
           style={[styles.rowIcon, row.valueLayout === 'amount' && styles.amountRowIcon]}
         />
       ) : (
         <View style={styles.rowIconSpacer} />
       )}
       <View style={detailRowLabelSlot}>
-        <Text style={[styles.rowLabel, detailRowLabelText, { color: colors.textMuted }]}>
+        <Text style={[styles.rowLabel, detailRowLabelText, { color: colors.textSecondary }]}>
           {row.label}
         </Text>
       </View>

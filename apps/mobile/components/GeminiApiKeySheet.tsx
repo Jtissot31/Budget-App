@@ -108,7 +108,7 @@ export function GeminiApiKeySheet({
             style={[
               styles.card,
               {
-                backgroundColor: colors.containerBackground,
+                backgroundColor: colors.background, // opaque: the card tone is translucent
                 borderColor: colors.containerBorder,
                 paddingBottom: Math.max(insets.bottom, spacing.lg),
               },
