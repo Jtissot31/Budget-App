@@ -104,13 +104,7 @@ export function TransactionInsightCard({ insight, open, onToggle }: Props) {
     else setOwnOpen((prev) => !prev);
   }
 
-  if (!expanded) {
-    return controlled ? null : (
-      <View style={styles.bulbAlone}>
-        <InsightBulbButton open={false} onPress={toggle} />
-      </View>
-    );
-  }
+  if (!expanded && controlled) return null;
 
   return (
     <SurfaceCard style={detailSectionsCardStyle()}>
@@ -118,21 +112,28 @@ export function TransactionInsightCard({ insight, open, onToggle }: Props) {
         onPress={toggle}
         style={({ pressed }) => [styles.rowHit, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel="Masquer le conseil"
-        accessibilityState={{ expanded: true }}
+        accessibilityLabel={expanded ? 'Masquer le conseil' : 'Afficher le conseil'}
+        accessibilityState={{ expanded }}
       >
         {/* Row layout stays on a View. Pressable drops flexDirection on Android. */}
         <View style={styles.expandedHeaderRow}>
-          <View style={[styles.iconWell, { backgroundColor: colors.warningMuted }]}>
-            <AppIcon family="ionicons" name="bulb" size={14} color={colors.warning} />
+          <View style={[styles.iconWell, { backgroundColor: colors.surfaceElevated }]}>
+            <AppIcon family="ionicons" name="sparkles" size={14} color={colors.text} />
           </View>
           <Text style={[detailSectionLabelStyle(), styles.expandedEyebrow, { color: colors.textMuted }]}>
             {insight.title}
           </Text>
-          <AppIcon family="ionicons" name="chevron-up" size={14} color={colors.textMuted} style={styles.chevronMuted} />
+          {/* Starts folded: the arrow opens and closes the tip. */}
+          <AppIcon
+            family="ionicons"
+            name={expanded ? 'chevron-up' : 'chevron-down'}
+            size={16}
+            color={colors.textSecondary}
+            style={styles.chevronMuted}
+          />
         </View>
       </Pressable>
-      <InsightTipText text={insight.tip} color={colors.text} />
+      {expanded ? <InsightTipText text={insight.tip} color={colors.text} /> : null}
     </SurfaceCard>
   );
 }
@@ -145,7 +146,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   chevronMuted: {
-    opacity: 0.45,
+    opacity: 1,
     flexGrow: 0,
     flexShrink: 0,
   },

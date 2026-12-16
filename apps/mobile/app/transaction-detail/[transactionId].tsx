@@ -4,7 +4,6 @@ import {
   ActivityIndicator,
   Alert,
   Keyboard,
-  LayoutAnimation,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -34,7 +33,7 @@ import type { SettingsPickerOption } from '@/components/SettingsPickerSheet';
 import type { TransactionInsight } from '@/lib/transactionInsight';
 import { OverflowMenuButton } from '@/components/OverflowMenuButton';
 import { SurfaceCard } from '@/components/SurfaceCard';
-import { InsightBulbButton, TransactionInsightCard } from '@/components/TransactionInsightCard';
+import { TransactionInsightCard } from '@/components/TransactionInsightCard';
 import { PageTransition } from '@/components/PageTransition';
 import { TransactionAvatar } from '@/components/TransactionAvatar';
 import {
@@ -97,7 +96,11 @@ import {
   getTransactionById,
   getTransactions,
   insertTransaction,
+  getMerchantOverrides,
 } from '@/lib/db';
+import { MerchantEditModal, type MerchantEditTarget } from '@/components/MerchantEditModal';
+import { normalizeMerchantKey } from '@/lib/merchantLogo';
+import { TimePickerSheet } from '@/components/TimePickerSheet';
 import {
   BUDGET_CATEGORY_PICKER_EMPTY_HINT,
   ensureCategoryInPickerList,
@@ -147,7 +150,11 @@ type AmountFieldEditor = {
 type DateFieldEditor = {
   dateValue: string;
   onSaveDate: (dayYmd: string) => Promise<void>;
+  /** Opens the hour picker for the Heure row. */
+  onOpenTime?: () => void;
 };
+
+const detailTimeValuePressable = { alignSelf: 'flex-end' as const, paddingHorizontal: 4, paddingVertical: 2 };
 
 const detailRowSelectTextStyle: TextStyle = {
   ...detailRowSelectValueText,
@@ -489,6 +496,21 @@ function buildTransactionDetailSections(
         label: 'Heure',
         value: formatTransactionTime(tx.date),
         icon: 'time-outline',
+        ...(dateEditor?.onOpenTime
+          ? {
+              valueContent: (
+                <Pressable
+                  onPress={dateEditor.onOpenTime}
+                  accessibilityRole="button"
+                  accessibilityLabel="Modifier l’heure"
+                  hitSlop={8}
+                  style={detailTimeValuePressable}
+                >
+                  <Text style={detailRowSelectTextStyle}>{formatTransactionTime(tx.date)}</Text>
+                </Pressable>
+              ),
+            }
+          : null),
       },
     ].filter((row) => row.value !== ''),
   };
@@ -641,9 +663,9 @@ function TransactionDetailCard({
             allowEmpty
             value={noteText}
             onSave={onSaveNote}
-            placeholder={EMPTY_DETAIL_VALUE}
+            placeholder="Ajouter une note"
             accessibilityLabel="Modifier la note"
-            textStyle={styles.noteBody}
+            textStyle={noteText ? styles.noteBody : styles.notePlaceholder}
             containerStyle={styles.noteEditableField}
             fieldRef={notesFieldRef}
             onEditStart={onNotesEditStart}
@@ -1111,8 +1133,6 @@ function TransactionReceiptCard({
     () => getRemainingArticleBudget(transaction.amount, articles),
     [articles, transaction.amount],
   );
-  const tearColor = isLight ? 'rgba(0,0,0,0.11)' : 'rgba(255,255,255,0.11)';
-  const ghostBorder = isLight ? 'rgba(0,0,0,0.11)' : 'rgba(255,255,255,0.11)';
   const receiptWell = isLight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.06)';
   const [scanSourcePickerOpen, setScanSourcePickerOpen] = useState(false);
 
@@ -1134,7 +1154,6 @@ function TransactionReceiptCard({
     >
       {receiptLabel ? (
         <>
-          <View style={[styles.receiptTearLine, { borderColor: tearColor }]} />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={canPreviewReceipt ? 'Voir le reçu' : receiptLabel}
@@ -1220,7 +1239,7 @@ function TransactionReceiptCard({
                 }}
                 style={({ pressed }) => [
                   styles.receiptScanSourceOption,
-                  { borderColor: ghostBorder },
+                  { borderWidth: 0, backgroundColor: receiptWell },
                   pressed && styles.pressed,
                 ]}
               >
@@ -1241,7 +1260,7 @@ function TransactionReceiptCard({
                 }}
                 style={({ pressed }) => [
                   styles.receiptScanSourceOption,
-                  { borderColor: ghostBorder },
+                  { borderWidth: 0, backgroundColor: receiptWell },
                   pressed && styles.pressed,
                 ]}
               >
@@ -1273,6 +1292,18 @@ export default function TransactionDetailScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
   const [transaction, setTransaction] = useState<Transaction | null>(null);
+  const [logoEditTarget, setLogoEditTarget] = useState<MerchantEditTarget | null>(null);
+  const [timePickerOpen, setTimePickerOpen] = useState(false);
+  // One tap on the logo opens the merchant's logo options.
+  const openLogoEditor = async () => {
+    if (!transaction || transaction.type === 'transfer') return;
+    const key = transaction.label.trim();
+    if (!key) return;
+    tapHaptic();
+    const overrides = await getMerchantOverrides();
+    const override = overrides.find((item) => normalizeMerchantKey(item.originalName) === normalizeMerchantKey(key));
+    setLogoEditTarget({ originalName: override?.originalName ?? key, displayName: override?.displayName?.trim() || key, override });
+  };
   const [accounts, setAccounts] = useState<SimulatedAccount[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [savingsGoals, setSavingsGoals] = useState<SavingsGoal[]>([]);
@@ -1889,8 +1920,21 @@ export default function TransactionDetailScreen() {
     return {
       dateValue: transaction.date,
       onSaveDate: handleSaveDate,
+      onOpenTime: () => setTimePickerOpen(true),
     };
   }, [handleSaveDate, transaction]);
+
+  const handleSaveTime = useCallback(
+    async (hour: number, minute: number) => {
+      if (!transaction) return;
+      const next = new Date(transaction.date);
+      if (Number.isNaN(next.getTime())) return;
+      if (next.getHours() === hour && next.getMinutes() === minute) return;
+      next.setHours(hour, minute, 0, 0);
+      await persistTransactionUpdate({ date: next.toISOString() });
+    },
+    [persistTransactionUpdate, transaction],
+  );
 
   const articles = useMemo(
     () => (transaction ? parseItemizedNote(transaction.note) : []),
@@ -1921,7 +1965,6 @@ export default function TransactionDetailScreen() {
     return articles.length > 0 && derivedCategories.length === 1;
   }, [transaction, articles]);
 
-  const [insightOpen, setInsightOpen] = useState(false);
   const insight = useMemo(
     () => (transaction ? getTransactionInsight(transaction, parseItemizedNote(transaction.note)) : null),
     [transaction],
@@ -2119,6 +2162,23 @@ export default function TransactionDetailScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           keyboardVerticalOffset={Platform.OS === 'ios' ? topBarHeight : 0}
         >
+          {transaction ? (
+            <TimePickerSheet
+              visible={timePickerOpen}
+              hour={new Date(transaction.date).getHours() || 0}
+              minute={new Date(transaction.date).getMinutes() || 0}
+              onClose={() => setTimePickerOpen(false)}
+              onSave={handleSaveTime}
+            />
+          ) : null}
+          <MerchantEditModal
+            visible={Boolean(logoEditTarget)}
+            merchant={logoEditTarget}
+            showDelete={false}
+            transactionMerchantNames={transaction ? [transaction.label] : []}
+            onClose={() => setLogoEditTarget(null)}
+            onSaved={load}
+          />
           <ScrollView
             ref={scrollRef}
             style={[styles.scroll, { backgroundColor: colors.background }]}
@@ -2144,7 +2204,15 @@ export default function TransactionDetailScreen() {
                 <View style={styles.scrollContent}>
                   <View style={[accountDetailHeroBlockStyle(), { gap: spacing.lg }]}>
                     <View style={styles.heroIdentityRow}>
-                      <TransactionAvatar transaction={transaction} contactPhotoUri={contactPhotoUri} size={isTransfer ? 46 : 56} />
+                      <Pressable
+                        onPress={() => void openLogoEditor()}
+                        disabled={isTransfer}
+                        accessibilityRole="button"
+                        accessibilityLabel="Changer le logo"
+                        hitSlop={6}
+                      >
+                        <TransactionAvatar transaction={transaction} contactPhotoUri={contactPhotoUri} size={isTransfer ? 46 : 56} />
+                      </Pressable>
                       <View style={styles.heroIdentityCopy}>
                         <EditableField
                           type="text"
@@ -2159,15 +2227,6 @@ export default function TransactionDetailScreen() {
                           onFocusEdit={heroLabelScrollHandlers.onFocusEdit}
                         />
                       </View>
-                      {insight ? (
-                        <InsightBulbButton
-                          open={insightOpen}
-                          onPress={() => {
-                            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-                            setInsightOpen((prev) => !prev);
-                          }}
-                        />
-                      ) : null}
                     </View>
 
                     <TransactionAmountLabel
@@ -2182,7 +2241,8 @@ export default function TransactionDetailScreen() {
                   </View>
 
                   {insight ? (
-                    <TransactionInsightCard insight={insight} open={insightOpen} onToggle={() => setInsightOpen((prev) => !prev)} />
+                    // Folded card right above the details; the arrow opens it.
+                    <TransactionInsightCard insight={insight} />
                   ) : null}
 
                   <TransactionDetailCard
@@ -2376,6 +2436,12 @@ const styles = StyleSheet.create({
   },
   noteBody: {
     ...typographyKit.body,
+  },
+  // Empty note: quiet, row-sized hint instead of a big grey headline.
+  notePlaceholder: {
+    ...jakartaMediumText,
+    fontSize: 15,
+    lineHeight: 21,
   },
   rowHit: {
     alignSelf: 'stretch' as const,

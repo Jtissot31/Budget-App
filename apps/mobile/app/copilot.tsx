@@ -352,8 +352,10 @@ export default function CopilotScreen() {
                     scaleTo={0.97}
                     style={[styles.suggestionButton, { backgroundColor: colors.text }]}
                   >
-                    <AppIcon family="ionicons" name="add" size={16} color={colors.background} />
-                    <Text style={[styles.suggestionButtonText, { color: colors.background }]}>Créer cet objectif</Text>
+                    <View style={styles.suggestionButtonRow}>
+                      <AppIcon family="ionicons" name="add" size={18} color={colors.background} />
+                      <Text style={[styles.suggestionButtonText, { color: colors.background }]}>Créer cet objectif</Text>
+                    </View>
                   </PressScale>
                 </View>
                 ) : null}
@@ -366,6 +368,7 @@ export default function CopilotScreen() {
                       saved={goal.saved}
                       target={goal.target}
                       nested
+                      row
                       onPress={() => go({ pathname: '/goal-detail', params: { goalId: goal.id } })}
                     />
                   </View>
@@ -380,10 +383,12 @@ export default function CopilotScreen() {
                     containerStyle={styles.tileTarget}
                     style={[styles.newGoalTile, tileSurface]}
                   >
-                    <View style={[styles.newGoalIcon, { backgroundColor: colors.containerBackground }]}>
-                      <AppIcon family="ionicons" name="add" size={22} color={colors.text} />
+                    <View style={styles.newGoalRow}>
+                      <View style={[styles.newGoalIcon, { backgroundColor: colors.containerBackground }]}>
+                        <AppIcon family="ionicons" name="add" size={20} color={colors.text} />
+                      </View>
+                      <Text style={[styles.newGoalTitle, { color: colors.text }]}>Nouvel objectif</Text>
                     </View>
-                    <Text style={[styles.newGoalTitle, { color: colors.text }]}>Nouvel objectif</Text>
                   </PressScale>
                 </View>
               </View>
@@ -521,22 +526,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    height: 40,
-    borderRadius: 20,
+    height: 48,
+    borderRadius: 24,
   },
-  suggestionButtonText: { ...jakartaSemiboldText, fontSize: 13.5 },
+  // Row on a View (PressScale can drop it on Android); fixed line height so the label sits centred.
+  suggestionButtonRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  suggestionButtonText: {
+    ...jakartaBoldText,
+    fontSize: 15,
+    lineHeight: 20,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+  },
   goalGrid: { flexDirection: 'row', flexWrap: 'wrap', margin: -5 },
-  goalCell: { width: '50%', padding: 5, alignSelf: 'stretch' },
+  // One goal per row: full-width horizontal tiles.
+  goalCell: { width: '100%', padding: 5, alignSelf: 'stretch' },
   newGoalTile: {
     flex: 1,
-    minHeight: 150,
+    minHeight: 64,
     borderRadius: 18,
-    padding: 14,
-    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
     justifyContent: 'center',
-    gap: 6,
   },
-  newGoalIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  newGoalRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  newGoalIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   newGoalTitle: { ...jakartaSemiboldText, fontSize: 15 },
 
   empty: { ...jakartaMediumText, fontSize: 14, textAlign: 'center', paddingVertical: spacing.xl },

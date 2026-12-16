@@ -1,3 +1,4 @@
+import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { getCategoryBudgetUsage } from '@/lib/categoryBudgetUsage';
 import {
   getCategoryBudgets,
@@ -202,7 +203,7 @@ async function runAlertEvaluation(): Promise<AIAlert[]> {
               categorie: 'solde_bas',
               dedupeKey: balanceLowAlertKey(account.id),
               titre: buildBalanceLowAlertTitle(account.name),
-              message: `Le solde de ${account.name} est bas (${account.balance.toFixed(0)} $). Un petit ajout avant le prochain paiement conserve ta tranquillité.`,
+              message: `Le solde de ${account.name} est bas (${formatDisplayMoneyAbsolute(Math.round(account.balance))}). Un petit ajout avant le prochain paiement conserve ta tranquillité.`,
               montant: account.balance,
               compteReference: account.id,
               dateEcheance: null,

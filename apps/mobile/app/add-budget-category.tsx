@@ -1,3 +1,4 @@
+import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 /**
  * Nouvelle catégorie budget — transparentModal route over Budgets
  * (same presentation pattern as add-transaction over history).
@@ -796,7 +797,7 @@ export default function AddBudgetCategoryScreen() {
                     {suggestedLimit != null && limit.trim() !== String(suggestedLimit) ? (
                       <View style={styles.suggestionRow}>
                         <PillButton
-                          label={`Utiliser ${suggestedLimit} $`}
+                          label={`Utiliser ${formatDisplayMoneyAbsolute(Number(suggestedLimit))}`}
                           icon="sparkles-outline"
                           accessibilityLabel={`Utiliser ${suggestedLimit} dollars, ta moyenne des 3 derniers mois`}
                           onPress={() => handleMonthlyLimitChange(String(suggestedLimit))}

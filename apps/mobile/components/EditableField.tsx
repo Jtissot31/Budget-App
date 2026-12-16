@@ -463,8 +463,10 @@ const styles = StyleSheet.create({
     minWidth: 0,
     justifyContent: 'center',
   },
+  // Hug the value so the tap highlight covers only what is being edited, not the whole row.
   displayRowRight: {
-    alignSelf: 'stretch',
+    alignSelf: 'flex-end',
+    maxWidth: '100%',
     justifyContent: 'flex-end',
   },
   selectValueText: {

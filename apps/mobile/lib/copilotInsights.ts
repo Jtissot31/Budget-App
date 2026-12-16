@@ -96,14 +96,7 @@ export function buildCopilotInsights(input: CopilotInput): CopilotInsight[] {
         route: '/budgets',
       });
     } else if (used > monthProgress + 0.1) {
-      insights.push({
-        id: 'pace',
-        tone: 'warn',
-        icon: 'speedometer-outline',
-        title: 'Tu dépenses plus vite que prévu',
-        detail: `${Math.round(used * 100)} % du budget utilisé à ${Math.round(monthProgress * 100)} % du mois. Vise ${money(remaining / daysLeft)} par jour.`,
-        route: '/budgets',
-      });
+      // No « Tu dépenses plus vite que prévu » alert: the owner asked to drop it.
     } else {
       insights.push({
         id: 'pace',

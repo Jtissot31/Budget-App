@@ -42,11 +42,6 @@ const MONO_TONES_LIGHT = ['#27272A', '#52525B', '#A1A1AA', '#D4D4D8'];
 
 export type UpcomingRow = { dateKey: string; bill: AgendaBill };
 
-/** « 18 décembre » : the countdown tag already says the weekday. */
-function dayMonthLabel(dateKey: string): string {
-  return new Date(`${dateKey}T12:00:00`).toLocaleDateString('fr-CA', { day: 'numeric', month: 'long' });
-}
-
 function open(action: () => void) {
   tapHaptic();
   action();
@@ -96,10 +91,7 @@ export function NextPayments({
             >
               {next.bill.name}
             </FitText>
-            {/* Date and account on their own lines, so neither breaks mid-way. */}
-            <Text style={[styles.heroSub, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
-              {dayMonthLabel(next.dateKey)}
-            </Text>
+            {/* No date line: the day tag already says when. */}
             {next.bill.account ? (
               <Text style={[styles.heroSub, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
                 {next.bill.account}

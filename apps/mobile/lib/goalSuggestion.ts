@@ -1,3 +1,4 @@
+import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 /**
  * Copilote — suggests the *next* savings goal that fits this user, based on what they already
  * have (never a second emergency fund) and their real numbers. Pure: no I/O.
@@ -74,7 +75,7 @@ export function suggestNextGoal(input: GoalSuggestionInput): GoalSuggestion | nu
       icon: 'shield-checkmark-outline',
       targetAmount: topUp,
       ...plan(topUp, 10),
-      reason: `Il manque environ ${topUp} $ pour 3 mois.`,
+      reason: `Il manque environ ${formatDisplayMoneyAbsolute(topUp)} pour 3 mois.`,
     };
   }
 
