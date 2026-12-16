@@ -601,18 +601,18 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
                 >
                   <PayIcon bill={nextItem.bill} />
                   <View style={styles.nextCopy}>
-                    {/* Étiquette au-dessus du nom : « Demain » se lit en premier. */}
-                    <View style={styles.nextTag}>
-                      <CountdownTag
-                        days={daysUntil(nextItem.dateKey, new Date(`${todayKey}T12:00:00`))}
-                        dateKey={nextItem.dateKey}
-                      />
-                    </View>
                     <FitText style={[styles.nextName, { color: colors.text }]}>{nextItem.bill.name}</FitText>
                   </View>
-                  <Text style={[styles.nextAmount, { color: colors.text }]} numberOfLines={1}>
-                    {`${(nextItem.bill.kind ?? 'payment') === 'income' ? '+' : '−'}${formatDisplayMoneyAbsolute(Math.abs(nextItem.bill.amount))}`}
-                  </Text>
+                  {/* Day tag over the amount, like Accueil. */}
+                  <View style={styles.nextRight}>
+                    <CountdownTag
+                      days={daysUntil(nextItem.dateKey, new Date(`${todayKey}T12:00:00`))}
+                      dateKey={nextItem.dateKey}
+                    />
+                    <Text style={[styles.nextAmount, { color: colors.text }]} numberOfLines={1}>
+                      {`${(nextItem.bill.kind ?? 'payment') === 'income' ? '+' : '−'}${formatDisplayMoneyAbsolute(Math.abs(nextItem.bill.amount))}`}
+                    </Text>
+                  </View>
                 </PressScale>
               ) : null}
             </SummaryCard>
@@ -882,7 +882,7 @@ const styles = StyleSheet.create({
   },
   nextCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, gap: 2 },
   nextName: { ...typographyKit.metaSemibold, fontSize: 15, lineHeight: 20 },
-  nextTag: { flexDirection: 'row', marginBottom: 4 },
+  nextRight: { alignItems: 'flex-end', flexShrink: 0, gap: 6 },
   nextMeta: { ...typographyKit.metaMedium, fontSize: 12.5, lineHeight: 16 },
   nextAmount: { ...moneyAmountTypography({ tier: 'row', fontSize: 15 }), flexShrink: 0 },
   dateLabel: {

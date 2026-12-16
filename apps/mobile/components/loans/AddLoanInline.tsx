@@ -4,13 +4,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddWideCard } from '@/components/dashboard/HomeUpcoming';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { LOAN_TYPES, LoanFormSheet } from '@/components/loans/LoanFormSheet';
-import { jakartaBoldText, jakartaSemiboldText, spacing } from '@/constants/theme';
+import { jakartaBoldText, jakartaMediumText, jakartaSemiboldText, spacing } from '@/constants/theme';
 import { tapHaptic } from '@/lib/haptics';
 import { useAppTheme } from '@/lib/themeContext';
 import type { LoanType, SimulatedAccount } from '@/types';
 
 /**
- * « + » for loans: opens a short sheet (only as tall as its 5 type tiles), one tap on a type
+ * « + » for loans: opens a short sheet (a short list of the 5 types), one tap on a type
  * opens the form already on that type. Static Pressable styles only (Android drops function styles).
  */
 export function AddLoanInline({
@@ -66,15 +66,20 @@ export function AddLoanInline({
                   }}
                   style={[styles.tile, { backgroundColor: colors.surfaceElevated }]}
                 >
-                  <AppIcon family="ionicons" name={item.icon} size={20} color={colors.text} />
-                  <Text
-                    style={[styles.tileText, { color: colors.text }]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.7}
-                  >
-                    {item.short}
-                  </Text>
+                  <View style={styles.tileRow}>
+                    <View style={[styles.iconWell, { backgroundColor: colors.containerBackground }]}>
+                      <AppIcon family="ionicons" name={item.icon} size={18} color={colors.text} />
+                    </View>
+                    <View style={styles.tileCopy}>
+                      <Text style={[styles.tileText, { color: colors.text }]} numberOfLines={1}>
+                        {item.label}
+                      </Text>
+                      <Text style={[styles.tileHint, { color: colors.textMuted }]} numberOfLines={1}>
+                        {item.hint}
+                      </Text>
+                    </View>
+                    <AppIcon family="ionicons" name="chevron-forward" size={16} color={colors.textMuted} />
+                  </View>
                 </Pressable>
               ))}
             </View>
@@ -99,17 +104,12 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md },
   title: { ...jakartaBoldText, fontSize: 20, letterSpacing: -0.3 },
   close: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  // 3 + 2 tiles: two short rows, so the sheet stays low.
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 8, borderRadius: 22 },
-  tile: {
-    flexBasis: '30%',
-    flexGrow: 1,
-    height: 72,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 8,
-  },
-  tileText: { ...jakartaSemiboldText, fontSize: 14 },
+  // A list of tiles in one card (bento), one type per row.
+  grid: { gap: 6, padding: 8, borderRadius: 22 },
+  tile: { borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12 },
+  tileRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  iconWell: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  tileCopy: { flex: 1, minWidth: 0, gap: 1 },
+  tileText: { ...jakartaSemiboldText, fontSize: 15, lineHeight: 20 },
+  tileHint: { ...jakartaMediumText, fontSize: 12.5, lineHeight: 17 },
 });
