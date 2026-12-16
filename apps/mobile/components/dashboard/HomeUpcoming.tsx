@@ -504,7 +504,8 @@ export function NetWorthOverview({
     stats ??
     [
       { label: 'Actifs', value: assets ?? '', dot: colors.accentGreen },
-      ...(debts ? [{ label: 'Dettes', value: debts, dot: BUDGET_NEAR }] : []),
+      // Same grey as its part of the bar, so the bar reads without a legend.
+      ...(debts ? [{ label: 'Dettes', value: debts, dot: BUDGET_NEAR, valueColor: showSplit ? colors.textMuted : undefined }] : []),
     ];
   const amountSize = hero ? 30 : 23;
   const head = (
@@ -542,10 +543,10 @@ export function NetWorthOverview({
     </View>
   );
   const split = showSplit ? (
-    <View style={[styles.netWorthSplit, { backgroundColor: colors.borderSubtle }]}>
-      {/* Monochrome split: assets white, debts grey — matches the labels below without a colour legend. */}
+    <View style={styles.netWorthSplit}>
+      {/* Monochrome split: assets white, debts a clear mid grey (not the track's dark grey) — same tones as the figures below. */}
       <View style={{ flexGrow: assetsShare, backgroundColor: colors.text }} />
-      <View style={{ flexGrow: 1 - assetsShare, backgroundColor: colors.borderStrong }} />
+      <View style={{ flexGrow: 1 - assetsShare, backgroundColor: colors.textMuted }} />
     </View>
   ) : null;
   const statCells = items.map((item) => (
