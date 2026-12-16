@@ -78,41 +78,65 @@ async function synthesize(text: string, signal: AbortSignal): Promise<string | n
 }
 
 /**
+ * Découpe la réponse en morceaux lus l'un après l'autre : la première phrase est synthétisée
+ * seule (rapide), donc la voix démarre presque tout de suite au lieu d'attendre tout le texte.
+ */
+function splitForSpeech(text: string): string[] {
+  const sentences = text.match(/[^.!?…]+[.!?…]+["»)]*\s*|[^.!?…]+$/g)?.map((part) => part.trim()).filter(Boolean) ?? [text];
+  const chunks: string[] = [];
+  for (const sentence of sentences) {
+    const last = chunks[chunks.length - 1];
+    // Le premier morceau reste court ; les suivants regroupent les petites phrases.
+    if (chunks.length > 1 && last && last.length + sentence.length < 160) chunks[chunks.length - 1] = `${last} ${sentence}`;
+    else chunks.push(sentence);
+  }
+  return chunks.length > 0 ? chunks : [text];
+}
+
+/**
  * Lit `text` avec la voix Gemini. `onDone` à la fin de la lecture.
- * Retourne une fonction d'annulation, ou rejette si la voix Gemini n'est pas disponible
- * (l'appelant prend alors la voix du téléphone).
+ * Tous les morceaux sont demandés en même temps et joués dans l'ordre dès qu'ils sont prêts.
+ * Retourne une fonction d'annulation. Si la première phrase échoue, `onUnavailable` (l'appelant
+ * prend alors la voix du téléphone).
  */
 export function speakWithGemini(text: string, onDone: () => void, onUnavailable: () => void): () => void {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
   let player: AudioPlayer | null = null;
-  let finished = false;
   let cancelled = false;
 
-  const finish = () => {
-    if (finished || cancelled) return;
-    finished = true;
-    player?.remove();
-    player = null;
-    onDone();
-  };
+  const chunks = splitForSpeech(text);
+  const pending = chunks.map((chunk) => synthesize(chunk, controller.signal).catch(() => null));
+
+  const playUri = (uri: string) =>
+    new Promise<void>((resolve) => {
+      if (cancelled) return resolve();
+      player = createAudioPlayer({ uri });
+      player.addListener('playbackStatusUpdate', (status) => {
+        if (status.didJustFinish) resolve();
+      });
+      player.play();
+    });
 
   void (async () => {
     try {
-      const uri = await synthesize(text, controller.signal);
-      clearTimeout(timeout);
-      if (cancelled) return;
-      if (!uri) {
-        onUnavailable();
-        return;
-      }
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
-      if (cancelled) return;
-      player = createAudioPlayer({ uri });
-      player.addListener('playbackStatusUpdate', (status) => {
-        if (status.didJustFinish) finish();
-      });
-      player.play();
+      for (let index = 0; index < pending.length; index += 1) {
+        const uri = await pending[index];
+        if (index === 0) clearTimeout(timeout);
+        if (cancelled) return;
+        if (!uri) {
+          // Rien de lu encore : voix du téléphone pour tout. Sinon on s'arrête là.
+          if (index === 0) onUnavailable();
+          else onDone();
+          return;
+        }
+        await playUri(uri);
+        (player as AudioPlayer | null)?.remove();
+        player = null;
+        if (cancelled) return;
+      }
+      onDone();
     } catch {
       clearTimeout(timeout);
       if (!cancelled) onUnavailable();

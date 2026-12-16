@@ -535,17 +535,20 @@ export function AssistantChatScreen() {
 
   const listening = voiceOn && status === 'listening' && !speaking && !thinking;
   const transcribing = voiceOn && status === 'transcribing' && !speaking && !thinking;
-  /** Micro en train de s'ouvrir : l'onde s'affiche tout de suite, sans attendre. */
-  const opening = voiceOn && status === 'starting' && !speaking && !thinking;
+  // Silence ou bruit : le micro repart tout seul en une fraction de seconde. Ces redémarrages
+  // ne doivent rien changer à l'écran (avant, l'état clignotait entre écoute et pause).
+  const autoRestart =
+    voiceOn && !speaking && !thinking && (status === 'starting' || status === 'idle' || (status === 'error' && errorKind === 'no-speech'));
+  const paused = voiceOn && !speaking && !thinking && status === 'error' && errorKind !== 'no-speech';
+  const waiting = listening || autoRestart;
   const heard = listening && speechDetected;
 
   // Petit tic quand le micro s'ouvre : tu sais que c'est ton tour sans regarder l'écran.
   const wasListeningRef = useRef(false);
   useEffect(() => {
-    if (listening && !wasListeningRef.current) tapHaptic();
-    wasListeningRef.current = listening;
-  }, [listening]);
-  const paused = voiceOn && !speaking && !thinking && status === 'error';
+    if (waiting && !wasListeningRef.current) tapHaptic();
+    wasListeningRef.current = waiting;
+  }, [waiting]);
   const canSend = Boolean(input.trim() || attachment);
   const live = listening ? liveTranscript.trim() : '';
 
@@ -557,9 +560,7 @@ export function AssistantChatScreen() {
         ? 'Je réfléchis…'
         : transcribing
           ? 'Je t’ai entendu, je transcris…'
-          : opening
-            ? 'J’ouvre le micro…'
-            : listening
+          : waiting
               ? live
                 ? 'Touche le micro quand tu as fini'
                 : heard
@@ -658,7 +659,15 @@ export function AssistantChatScreen() {
               Assistant
             </Text>
             <Text style={[styles.headerStatus, { color: colors.textMuted }]} numberOfLines={1}>
-              {speaking ? 'Parle…' : thinking ? 'Réfléchit…' : listening ? 'À l’écoute' : voiceOn ? 'En pause' : 'Voix coupée'}
+              {speaking
+                ? 'Parle…'
+                : thinking
+                  ? 'Réfléchit…'
+                  : waiting || transcribing
+                    ? 'À l’écoute'
+                    : voiceOn
+                      ? 'En pause'
+                      : 'Voix coupée'}
             </Text>
           </View>
         </View>
@@ -735,9 +744,9 @@ export function AssistantChatScreen() {
             {live}
           </Text>
         ) : null}
-        {(voiceHint || listening || opening) && keyboardHeight === 0 ? (
+        {(voiceHint || waiting) && keyboardHeight === 0 ? (
           <View style={styles.voiceStatus}>
-            {listening || opening || transcribing ? (
+            {waiting || transcribing ? (
               <VoiceOrb mode="listening" level={listening ? level : 0} silenceProgress={0} />
             ) : null}
             {voiceHint ? (

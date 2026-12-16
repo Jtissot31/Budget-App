@@ -58,9 +58,29 @@ const RECORDING_OPTIONS: RecordingOptions = {
 const METERING_INTERVAL_MS = 150;
 
 /** Texte en direct : on transcrit le début de la phrase environ chaque seconde (Android). */
-const LIVE_INTERVAL_MS = 1_000;
+const LIVE_INTERVAL_MS = 600;
 const LIVE_SUPPORTED = Platform.OS === 'android';
 const MIME_TYPES = Platform.OS === 'android' ? (['audio/aac'] as const) : undefined;
+
+function wordKey(word: string): string {
+  return word
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^a-z0-9$]/g, '');
+}
+
+/**
+ * Mots sur lesquels deux transcriptions partielles de suite sont d'accord. Une partielle seule
+ * se trompe souvent (fin de mot coupée) : on n'affiche que ce qui est confirmé.
+ */
+function stableWords(previous: string, next: string): string {
+  const before = previous.split(/\s+/).filter(Boolean);
+  const after = next.split(/\s+/).filter(Boolean);
+  let count = 0;
+  while (count < before.length && count < after.length && wordKey(before[count]) === wordKey(after[count])) count += 1;
+  return after.slice(0, count).join(' ');
+}
 
 /**
  * Détection de parole adaptative : on mesure le bruit ambiant (plancher) puis on compare.
@@ -328,6 +348,7 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
     if (status !== 'listening' || !speechDetected || !LIVE_SUPPORTED) return;
     let cancelled = false;
     let busy = false;
+    let previous = '';
     const controller = new AbortController();
     const tick = () => {
       const uri = recorder.uri;
@@ -336,7 +357,11 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
       void transcribeSpeechFromFile(uri, controller.signal, MIME_TYPES)
         .then((text) => {
           console.log(`[Voice] Gemini : texte en direct (${text.length} caractères)`);
-          if (!cancelled && statusRef.current === 'listening') setLiveTranscript(text);
+          if (cancelled || statusRef.current !== 'listening') return;
+          const stable = stableWords(previous, text);
+          previous = text;
+          // Le texte affiché ne fait que grandir : jamais remplacé par une version plus courte.
+          if (stable) setLiveTranscript((shown) => (stable.length >= shown.length ? stable : shown));
         })
         .catch((error: unknown) => {
           if (!cancelled) console.log(`[Voice] Gemini : texte en direct impossible (${error instanceof TranscriptionError ? error.kind : String(error)})`);
