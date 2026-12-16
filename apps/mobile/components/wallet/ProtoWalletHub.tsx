@@ -38,7 +38,7 @@ import {
 } from '@/components/SavingsGoalsForm';
 import { UserPickedIconWell } from '@/components/UserPickedIconWell';
 import { AddWideCard, GoalWideCard, GoalsOverview, LoanWideCard, LoansOverview, NetWorthOverview } from '@/components/dashboard/HomeUpcoming';
-import { LoanFormSheet } from '@/components/loans/LoanFormSheet';
+import { AddLoanInline } from '@/components/loans/AddLoanInline';
 import { InstitutionMark } from '@/components/wallet/AccountCardPrototypes';
 import {
   destructiveIconColor,
@@ -134,7 +134,6 @@ export function ProtoWalletHub() {
   const [accounts, setAccounts] = useState<SimulatedAccount[]>([]);
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [loans, setLoans] = useState<Loan[]>([]);
-  const [loanFormOpen, setLoanFormOpen] = useState(false);
   // Prêts en cours, le plus petit solde d'abord (le prochain remboursé en haut).
   const activeLoans = useMemo(
     () =>
@@ -686,14 +685,7 @@ export function ProtoWalletHub() {
                   onPress={() => router.push({ pathname: '/loan-detail', params: { loanId: loan.id } })}
                 />
               ))}
-              <AddWideCard
-                grouped
-                label="Ajouter un prêt"
-                onPress={() => {
-                  tapHaptic();
-                  setLoanFormOpen(true);
-                }}
-              />
+              <AddLoanInline grouped label="Ajouter un prêt" accounts={accounts} />
             </ListCard>
           </Reveal>
 
@@ -728,7 +720,6 @@ export function ProtoWalletHub() {
           onCancel={() => setConfirmDeleteGoalsVisible(false)}
         />
 
-        <LoanFormSheet visible={loanFormOpen} accounts={accounts} onClose={() => setLoanFormOpen(false)} />
 
         <AddAccountSheet
           visible={accountTypePickerVisible}

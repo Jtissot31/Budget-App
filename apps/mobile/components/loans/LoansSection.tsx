@@ -5,9 +5,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { AddWideCard, LoanWideCard, LoansOverview } from '@/components/dashboard/HomeUpcoming';
+import { LoanWideCard, LoansOverview } from '@/components/dashboard/HomeUpcoming';
 import { ListCard, SectionLabel } from '@/components/kit';
-import { LoanFormSheet } from '@/components/loans/LoanFormSheet';
+import { AddLoanInline } from '@/components/loans/AddLoanInline';
 import { UserPickedIconWell } from '@/components/UserPickedIconWell';
 import { getLoans, getSimulatedAccounts } from '@/lib/db';
 import { dataEvents } from '@/lib/events';
@@ -20,7 +20,6 @@ export function LoansSection() {
   const router = useRouter();
   const [loans, setLoans] = useState<Loan[]>([]);
   const [accounts, setAccounts] = useState<SimulatedAccount[]>([]);
-  const [formOpen, setFormOpen] = useState(false);
 
   // Reload on any data change (a loan added from its sheet, a payment recorded elsewhere).
   useEffect(() => {
@@ -75,9 +74,8 @@ export function LoansSection() {
             />
           </View>
         ))}
-        <AddWideCard grouped label={loans.length === 0 ? 'Créer un prêt' : 'Ajouter un prêt'} onPress={() => setFormOpen(true)} />
+        <AddLoanInline grouped label={loans.length === 0 ? 'Créer un prêt' : 'Ajouter un prêt'} accounts={accounts} />
       </ListCard>
-      <LoanFormSheet visible={formOpen} accounts={accounts} onClose={() => setFormOpen(false)} />
     </View>
   );
 }

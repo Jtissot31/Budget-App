@@ -53,7 +53,7 @@ type TypeSpec = {
   paymentRequired?: boolean;
 };
 
-const LOAN_TYPES: TypeSpec[] = [
+export const LOAN_TYPES: TypeSpec[] = [
   {
     id: 'personal_loan',
     short: 'Prêt',
@@ -142,10 +142,13 @@ export function LoanFormSheet({
   visible,
   accounts,
   onClose,
+  initialType = null,
 }: {
   visible: boolean;
   accounts: readonly SimulatedAccount[];
   onClose: () => void;
+  /** Type already chosen on the page (inline + picker): the form opens straight on it, no type grid. */
+  initialType?: LoanType | null;
 }) {
   const { colors, isLight } = useAppTheme();
   const insets = useSafeAreaInsets();
@@ -166,7 +169,7 @@ export function LoanFormSheet({
   useEffect(() => {
     if (!visible) return;
     setName('');
-    setType(null);
+    setType(initialType);
     setLender('');
     setAmortization('');
     setPrincipal('');
@@ -174,7 +177,7 @@ export function LoanFormSheet({
     setPayment('');
     setRate('');
     setSaving(false);
-  }, [visible]);
+  }, [visible, initialType]);
 
   // The keyboard opens on the name only once a type is chosen, not on the type list.
   useEffect(() => {
@@ -293,6 +296,7 @@ export function LoanFormSheet({
                   { paddingBottom: formSheetScrollPaddingBottom(insets.bottom, keyboardInset) },
                 ]}
               >
+                {initialType ? null : (
                 <View style={[styles.typeGrid, { backgroundColor: colors.containerBackground }]}>
                   {LOAN_TYPES.map((item) => {
                     const active = item.id === type;
@@ -324,6 +328,7 @@ export function LoanFormSheet({
                     );
                   })}
                 </View>
+                )}
                 {!spec ? (
                   <Text style={[styles.typeHint, { color: colors.textMuted }]}>Choisis un type pour commencer.</Text>
                 ) : (

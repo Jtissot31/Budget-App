@@ -6,14 +6,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AddWideCard, LoanWideCard, LoansOverview } from '@/components/dashboard/HomeUpcoming';
+import { LoanWideCard, LoansOverview } from '@/components/dashboard/HomeUpcoming';
 import {
   FixedScreenHeader,
   fixedHeaderScreenStyle,
   fixedHeaderScrollStyle,
 } from '@/components/FixedScreenHeader';
 import { IconWell, ListCard, ListRow, Reveal, SECTION_GAP, SectionLabel } from '@/components/kit';
-import { LoanFormSheet } from '@/components/loans/LoanFormSheet';
+import { AddLoanInline } from '@/components/loans/AddLoanInline';
 import { PageTransition } from '@/components/PageTransition';
 import { UserPickedIconWell } from '@/components/UserPickedIconWell';
 import { PAGE_PADDING_HORIZONTAL, spacing } from '@/constants/theme';
@@ -53,7 +53,6 @@ export default function LoansScreen() {
   const [loans, setLoans] = useState<Loan[]>([]);
   const [accounts, setAccounts] = useState<SimulatedAccount[]>([]);
   const [refreshing, setRefreshing] = useState(false);
-  const [formOpen, setFormOpen] = useState(false);
 
   const load = useCallback(async () => {
     const [nextLoans, nextAccounts] = await Promise.all([getLoans(), getSimulatedAccounts()]);
@@ -173,7 +172,7 @@ export default function LoansScreen() {
             <SectionLabel title="En cours" />
             <View style={styles.list}>
               {active.map(renderLoan)}
-              <AddWideCard label={loans.length === 0 ? 'Créer un prêt' : 'Ajouter un prêt'} onPress={() => setFormOpen(true)} />
+              <AddLoanInline label={loans.length === 0 ? 'Créer un prêt' : 'Ajouter un prêt'} accounts={accounts} />
             </View>
           </Reveal>
 
@@ -185,7 +184,6 @@ export default function LoansScreen() {
           ) : null}
         </ScrollView>
 
-        <LoanFormSheet visible={formOpen} accounts={accounts} onClose={() => setFormOpen(false)} />
       </View>
     </PageTransition>
   );
