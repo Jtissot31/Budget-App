@@ -340,14 +340,16 @@ export function AddWideCard({
       onPress={() => open(onPress)}
       style={[styles.goalWide, styles.addWide, grouped ? styles.groupedRow : { backgroundColor: colors.containerBackground }]}
     >
-      <View style={styles.addWideLead}>
-        <View style={[styles.goalIconWell, { backgroundColor: colors.surfaceElevated }]}>
-          <AppIcon family="ionicons" name="add" size={20} color={colors.text} />
-        </View>
+      {/* Just a centred + : the list around it already says what gets added (label stays for TalkBack). */}
+      <View style={[styles.goalIconWell, { backgroundColor: grouped ? colors.containerBackground : colors.surfaceElevated }]}>
+        <AppIcon family="ionicons" name="add" size={22} color={colors.text} />
       </View>
-      <Text style={[styles.goalWideName, jakartaSemiboldText, { color: colors.text }]} numberOfLines={1}>
-        {label}
-      </Text>
+      {/* Empty list: a lone + would say nothing, so « Créer un prêt » keeps its words. */}
+      {label.startsWith('Créer') ? (
+        <Text style={[styles.goalWideName, jakartaSemiboldText, { color: colors.text }]} numberOfLines={1}>
+          {label}
+        </Text>
+      ) : null}
     </PressScale>
   );
 }
@@ -854,11 +856,10 @@ const styles = StyleSheet.create({
   catPct: { ...typographyKit.metaSemibold, fontSize: 11, minWidth: 38, textAlign: 'right' },
   goalBar: { marginTop: 14 },
   goalWideBar: { marginTop: 6, marginBottom: 4 },
-  addWide: { paddingVertical: 12 },
+  addWide: { paddingVertical: 12, justifyContent: 'center' },
   loanLeftRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   loanLeftLabel: { fontSize: 13, lineHeight: 18 },
   loanLeftAmount: { lineHeight: 20, flexShrink: 1 },
-  addWideLead: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center' },
   netWorthChart: { marginTop: 12, marginHorizontal: -2 },
   netWorthStats: { flexDirection: 'row', gap: 16, marginTop: 12 },
   netWorthSplit: { flexDirection: 'row', height: 6, borderRadius: 3, overflow: 'hidden', gap: 2, marginTop: 14 },
