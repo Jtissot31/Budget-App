@@ -42,13 +42,9 @@ const MONO_TONES_LIGHT = ['#27272A', '#52525B', '#A1A1AA', '#D4D4D8'];
 
 export type UpcomingRow = { dateKey: string; bill: AgendaBill };
 
-function weekdayLabel(dateKey: string): string {
-  const label = new Date(`${dateKey}T12:00:00`).toLocaleDateString('fr-CA', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  });
-  return label.charAt(0).toUpperCase() + label.slice(1);
+/** « 18 décembre » : the countdown tag already says the weekday. */
+function dayMonthLabel(dateKey: string): string {
+  return new Date(`${dateKey}T12:00:00`).toLocaleDateString('fr-CA', { day: 'numeric', month: 'long' });
 }
 
 function open(action: () => void) {
@@ -99,9 +95,9 @@ export function NextPayments({
             >
               {next.bill.name}
             </FitText>
-            <FitText style={[styles.sub, jakartaRegularText, { color: colors.textMuted }]}>
-              {[weekdayLabel(next.dateKey), next.bill.account].filter(Boolean).join(' · ')}
-            </FitText>
+            <Text style={[styles.heroSub, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={2}>
+              {[dayMonthLabel(next.dateKey), next.bill.account].filter(Boolean).join(' · ')}
+            </Text>
             {nextShortfall > 0 ? (
               <View style={styles.chipRow}>
                 <ShortfallChip amount={nextShortfall} />
@@ -172,11 +168,14 @@ export function SpendingSnapshot({
   ];
 
   return (
-    <ListCard padding={16}>
-        <View style={styles.stack}>
-          {segments.map((s) => (
-            <View key={s.key} style={{ flex: s.share, backgroundColor: s.color }} />
-          ))}
+    // Cartes imbriquées comme Budget : la barre dans sa tuile, puis une tuile par catégorie.
+    <ListCard nested>
+        <View style={styles.stackTile}>
+          <View style={styles.stack}>
+            {segments.map((s) => (
+              <View key={s.key} style={{ flex: s.share, backgroundColor: s.color }} />
+            ))}
+          </View>
         </View>
         {top.map((c, i) => {
           const share = c.spent / total;
@@ -189,7 +188,7 @@ export function SpendingSnapshot({
               scaleTo={0.98}
               onPress={() => open(() => onOpenCategory(c.id))}
             >
-            <View style={[styles.catRow, i === 0 && { marginTop: 14 }]}>
+            <View style={styles.catRow}>
               {/* Same bare, colour-coded glyph as the Budget list. */}
               <View style={styles.catIcon}>
                 <BudgetCategoryIcon icon={c.icon} name={c.name} id={c.id} tint={colors.text} bare wellSize={36} glyphSize={24} />
@@ -788,6 +787,7 @@ const styles = StyleSheet.create({
   shortChipText: { fontSize: 12, lineHeight: 15 },
   heroCopy: { flexShrink: 1, flexGrow: 1, minWidth: 0 },
   heroName: { letterSpacing: -0.2 },
+  heroSub: { fontSize: 13, lineHeight: 17, marginTop: 2, letterSpacing: 0 },
   heroBottom: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
   heroAmount: { flexShrink: 1, flexGrow: 1 },
   countdown: {
@@ -838,7 +838,8 @@ const styles = StyleSheet.create({
   cardWhen: { ...typographyKit.metaSemibold, fontSize: 12, flexShrink: 0 },
   cardName: { letterSpacing: -0.2 },
   stack: { flexDirection: 'row', height: 10, borderRadius: 5, overflow: 'hidden', gap: 2 },
-  catRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
+  stackTile: { paddingHorizontal: 14, paddingVertical: 14 },
+  catRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
   catIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   catBody: { flexShrink: 1, flexGrow: 1, minWidth: 0, gap: 6 },
   catLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
