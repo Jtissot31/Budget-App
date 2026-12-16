@@ -111,19 +111,20 @@ function resolvePayIcon(bill: AgendaBill): string {
   return (bill.kind ?? 'payment') === 'income' ? 'trending-up-outline' : 'card-outline';
 }
 
-export function PayIcon({ bill }: { bill: AgendaBill }) {
+/** `size`: 40 in rows; the featured next payment passes a larger one so its logo fills the taller tile. */
+export function PayIcon({ bill, size = 40 }: { bill: AgendaBill; size?: number }) {
   const { colors, isLight } = useAppTheme();
   const logoUrl = bill.logoUrl?.trim() || null;
   return (
     <UserPickedIconWell
       icon={resolvePayIcon(bill)}
-      size={40}
+      size={size}
       color={isLight ? colors.text : bill.color}
       logoUrl={logoUrl}
       merchantLabel={bill.name}
       wellGlyphWhite={Boolean(bill.recurring) && bill.kind !== 'income'}
       noBackground={Boolean(logoUrl) || getMerchantLogoUrls(bill.name).length > 0}
-      style={styles.payIconLogo}
+      style={[styles.payIconLogo, { borderRadius: Math.round(size * 0.3) }]}
     />
   );
 }

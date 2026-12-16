@@ -85,7 +85,7 @@ export function NextPayments({
       >
         {/* One row like the list below, just larger: name + chip / date · account, countdown over the amount. */}
         <View style={styles.heroTop}>
-          <PayIcon bill={next.bill} />
+          <PayIcon bill={next.bill} size={56} />
           <View style={styles.heroCopy}>
             <FitText
               style={[styles.heroName, jakartaSemiboldText, { color: colors.text }]}
