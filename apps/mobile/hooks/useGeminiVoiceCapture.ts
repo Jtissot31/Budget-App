@@ -195,7 +195,8 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
         recorder.record();
         console.log('[Voice] Gemini : enregistrement démarré');
         setStatus('listening');
-      } catch {
+      } catch (error) {
+        console.log(`[Voice] Gemini : ouverture du micro impossible (${String(error)})`);
         if (!cancelled) fail('recording');
       }
     })();
@@ -255,6 +256,17 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
       }
     })();
   }, [fail, recorder, releaseAudioSession]);
+
+  // Micro qui ne s'ouvre pas (encore tenu par l'app d'avant un rechargement, ou autre app) :
+  // on le relâche et on recommence, au lieu de rester bloqué sans écouter.
+  useEffect(() => {
+    if (status !== 'starting') return;
+    const timer = setTimeout(() => {
+      console.log("[Voice] Gemini : le micro ne s'ouvre pas, on réessaie");
+      setAttempt((value) => value + 1);
+    }, 2_500);
+    return () => clearTimeout(timer);
+  }, [attempt, status]);
 
   // Coupure automatique : évite un micro laissé ouvert et un clip trop lourd pour l'inline.
   useEffect(() => {
