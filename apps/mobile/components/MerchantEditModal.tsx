@@ -267,7 +267,8 @@ export function MerchantEditModal({
           style={[
             styles.sheet,
             {
-              backgroundColor: colors.containerBackground,
+              // Opaque: the card tone is translucent and let the page show through.
+              backgroundColor: colors.background,
               paddingBottom: Math.max(bottomInset || insets.bottom, spacing.md),
             },
           ]}

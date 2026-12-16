@@ -13,7 +13,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { PortalHost } from '@rn-primitives/portal';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DMMono_400Regular, DMMono_500Medium } from '@expo-google-fonts/dm-mono';
-import { Inter_600SemiBold, Inter_800ExtraBold } from '@expo-google-fonts/inter';
+import { Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold } from '@expo-google-fonts/inter';
 import {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_500Medium,
@@ -117,6 +117,7 @@ function RootLayoutContent() {
     PlusJakartaSans_700Bold,
     PlusJakartaSans_800ExtraBold,
     Inter_600SemiBold,
+    Inter_700Bold,
     Inter_800ExtraBold,
   });
 

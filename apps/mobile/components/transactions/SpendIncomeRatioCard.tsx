@@ -130,8 +130,8 @@ export function SpendIncomeRatioCard({
         </View>
 
         <View style={styles.stats}>
-          <SummaryStat label="Revenus" value={formatDisplayMoneyAbsolute(Math.round(income))} dot={colors.accentGreen} />
-          <SummaryStat label="Dépenses" value={formatDisplayMoneyAbsolute(Math.round(expenses))} dot={BUDGET_NEAR} />
+          <SummaryStat label="Revenus" value={`${income > 0 ? '+' : ''}${formatDisplayMoneyAbsolute(Math.round(income))}`} dot={colors.accentGreen} />
+          <SummaryStat label="Dépenses" value={`${expenses > 0 ? '−' : ''}${formatDisplayMoneyAbsolute(Math.round(expenses))}`} dot={BUDGET_NEAR} />
         </View>
       </ListCard>
     </PressScale>

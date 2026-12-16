@@ -1,12 +1,16 @@
 /**
- * Create a loan: a name, a type and four amounts, nothing else. Duration comes from the balance
- * and the payment; lender, rate terms and the rest can stay empty.
+ * Create a loan or an obligation in two steps: first « Quel type ? », then the form for that type
+ * (a mortgage asks for amortization, a line of credit for its limit, a debt to a relative for the
+ * person, child support only for the payment). Duration comes from the balance and the payment.
  */
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChipSelectField } from '@/components/ChipSelectField';
+import { IconWell, ListCard, ListRow } from '@/components/kit';
+import type { Ionicons } from '@expo/vector-icons';
+
+type IoniconName = keyof typeof Ionicons.glyphMap;
 import { DraggableSheetScrollView, DraggableSheetSurface } from '@/components/DraggableSheetSurface';
 import { NumericAmountInput } from '@/components/NumericAmountInput';
 import { PrimarySaveButton } from '@/components/PrimarySaveButton';
@@ -29,11 +33,86 @@ import {
 import { useAppTheme } from '@/lib/themeContext';
 import type { Loan, LoanType, SimulatedAccount } from '@/types';
 
-const LOAN_TYPES: { id: LoanType; label: string }[] = [
-  { id: 'personal_loan', label: 'Prêt' },
-  { id: 'mortgage', label: 'Hypothèque' },
-  { id: 'line_of_credit', label: 'Marge de crédit' },
-  { id: 'friend_debt', label: 'Entre proches' },
+type TypeSpec = {
+  id: LoanType;
+  label: string;
+  hint: string;
+  icon: IoniconName;
+  /** Sheet title once the type is chosen. */
+  title: string;
+  nameLabel: string;
+  namePlaceholder: string;
+  principalLabel?: string;
+  balanceLabel?: string;
+  lender?: boolean;
+  rate?: boolean;
+  amortization?: boolean;
+  /** Payment required (child support has nothing else). */
+  paymentRequired?: boolean;
+};
+
+const LOAN_TYPES: TypeSpec[] = [
+  {
+    id: 'personal_loan',
+    label: 'Prêt',
+    hint: 'Auto, études, rénovation…',
+    icon: 'cash-outline',
+    title: 'Nouveau prêt',
+    nameLabel: 'Nom',
+    namePlaceholder: 'Ex. : Auto',
+    principalLabel: 'Montant emprunté',
+    balanceLabel: 'Solde restant',
+    lender: true,
+    rate: true,
+  },
+  {
+    id: 'mortgage',
+    label: 'Hypothèque',
+    hint: 'Maison, condo, chalet',
+    icon: 'home-outline',
+    title: 'Nouvelle hypothèque',
+    nameLabel: 'Nom',
+    namePlaceholder: 'Ex. : Maison',
+    principalLabel: 'Montant de l’hypothèque',
+    balanceLabel: 'Solde restant',
+    lender: true,
+    rate: true,
+    amortization: true,
+  },
+  {
+    id: 'line_of_credit',
+    label: 'Marge de crédit',
+    hint: 'Une limite, tu rembourses ce que tu utilises',
+    icon: 'card-outline',
+    title: 'Nouvelle marge de crédit',
+    nameLabel: 'Nom',
+    namePlaceholder: 'Ex. : Marge Desjardins',
+    principalLabel: 'Limite',
+    balanceLabel: 'Solde utilisé',
+    lender: true,
+    rate: true,
+  },
+  {
+    id: 'friend_debt',
+    label: 'Entre proches',
+    hint: 'De l’argent qu’un proche t’a prêté',
+    icon: 'people-outline',
+    title: 'Dette entre proches',
+    nameLabel: 'À qui tu dois',
+    namePlaceholder: 'Ex. : Maman',
+    principalLabel: 'Montant emprunté',
+    balanceLabel: 'Reste à rembourser',
+  },
+  {
+    id: 'child_support',
+    label: 'Pension alimentaire',
+    hint: 'Une obligation chaque mois',
+    icon: 'heart-outline',
+    title: 'Pension alimentaire',
+    nameLabel: 'Nom',
+    namePlaceholder: 'Ex. : Pension des enfants',
+    paymentRequired: true,
+  },
 ];
 
 /** Lets the Modal's slide-in finish; Android ignores a focus request made before that. */
@@ -66,8 +145,11 @@ export function LoanFormSheet({
   const sheetHeight = useFormSheetHeight(0.92);
   const keyboardInset = useFormSheetKeyboardInset();
   const nameInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  // null = step 1, « Quel type ? ».
+  const [type, setType] = useState<LoanType | null>(null);
   const [name, setName] = useState('');
-  const [type, setType] = useState<LoanType>('personal_loan');
+  const [lender, setLender] = useState('');
+  const [amortization, setAmortization] = useState('');
   const [principal, setPrincipal] = useState('');
   const [balance, setBalance] = useState('');
   const [payment, setPayment] = useState('');
@@ -77,41 +159,67 @@ export function LoanFormSheet({
   useEffect(() => {
     if (!visible) return;
     setName('');
-    setType('personal_loan');
+    setType(null);
+    setLender('');
+    setAmortization('');
     setPrincipal('');
     setBalance('');
     setPayment('');
     setRate('');
     setSaving(false);
+  }, [visible]);
+
+  // The keyboard opens on the name only once a type is chosen, not on the type list.
+  useEffect(() => {
+    if (!visible || !type) return;
     const timer = setTimeout(() => nameInputRef.current?.focus(), FOCUS_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [visible]);
+  }, [visible, type]);
 
   if (!visible) return null;
 
+  const spec = LOAN_TYPES.find((item) => item.id === type) ?? null;
   const principalValue = amountFrom(principal);
-  const canSave = name.trim().length > 0 && principalValue > 0 && !saving;
+  const paymentEntered = amountFrom(payment);
+  const canSave =
+    spec != null &&
+    name.trim().length > 0 &&
+    (spec.paymentRequired ? paymentEntered > 0 : principalValue > 0) &&
+    !saving;
+  // Back (Android) or « Changer » returns to the type list; from the list it closes.
+  const back = () => (type ? setType(null) : onClose());
   const fieldSurface = { backgroundColor: colors.containerBackground, borderColor: colors.containerBorder };
 
   const save = async () => {
-    if (!canSave) return;
+    if (!canSave || !spec) return;
     setSaving(true);
+    const loanType = spec.id;
     const now = new Date();
-    // Left empty, the balance is the full amount borrowed.
-    const balanceValue = balance.trim() ? amountFrom(balance) : principalValue;
-    const paymentValue = amountFrom(payment);
+    const isCredit = loanType === 'line_of_credit';
+    const isSupport = loanType === 'child_support';
+    // Left empty, the balance is the full amount borrowed (a line of credit: nothing used yet).
+    const balanceValue = isSupport ? 0 : balance.trim() ? amountFrom(balance) : isCredit ? 0 : principalValue;
+    const paymentValue = paymentEntered;
+    const amortizationYears = spec.amortization ? Math.round(amountFrom(amortization)) : 0;
     const durationMonths =
-      paymentValue > 0 ? Math.max(1, Math.ceil(balanceValue / paymentValue)) : DEFAULT_DURATION_MONTHS;
+      amortizationYears > 0
+        ? amortizationYears * 12
+        : paymentValue > 0 && balanceValue > 0
+          ? Math.max(1, Math.ceil(balanceValue / paymentValue))
+          : DEFAULT_DURATION_MONTHS;
     const reason = name.trim();
     const loan: Loan = {
       id: `loan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      type,
+      type: loanType,
+      ...(loanType === 'friend_debt' ? { friendDebtMode: paymentValue > 0 ? 'payment_plan' : 'open' } : null),
+      ...(amortizationYears > 0 ? { amortizationYears } : null),
       name: reason,
       reason,
-      lender: '',
-      principal: principalValue,
+      // Between relatives, the person is the lender.
+      lender: loanType === 'friend_debt' ? reason : lender.trim(),
+      principal: isSupport ? 0 : principalValue,
       balanceRemaining: balanceValue,
-      interestRate: amountFrom(rate),
+      interestRate: spec.rate ? amountFrom(rate) : 0,
       monthlyPayment: paymentValue,
       startDate: dateKeyPlusMonths(now, 0),
       endDate: dateKeyPlusMonths(now, durationMonths),
@@ -120,7 +228,7 @@ export function LoanFormSheet({
       paymentFrequency: 'monthly',
       paymentAccountId: accounts.find((account) => account.kind === 'checking')?.id ?? accounts[0]?.id ?? '',
       nextPaymentDate: dateKeyPlusMonths(now, 1),
-      icon: defaultLoanIcon(type),
+      icon: defaultLoanIcon(loanType),
       createdAt: now.toISOString(),
     };
     await upsertLoan(loan);
@@ -130,7 +238,7 @@ export function LoanFormSheet({
   };
 
   const amountField = (label: string, value: string, onChange: (next: string) => void, suffix: string, placeholder = '0') => (
-    <View style={styles.half}>
+    <View key={label} style={styles.half}>
       <Text style={[styles.label, { color: colors.textMuted }]} numberOfLines={1}>
         {label}
       </Text>
@@ -150,7 +258,7 @@ export function LoanFormSheet({
   );
 
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible animationType="slide" transparent onRequestClose={back}>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <View style={[styles.backdrop, { backgroundColor: isLight ? 'rgba(25, 22, 18, 0.30)' : 'rgba(0, 0, 0, 0.62)' }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Fermer" />
@@ -161,7 +269,7 @@ export function LoanFormSheet({
               style={[styles.sheet, { backgroundColor: colors.background }]}
             >
               <FormSheetChromeHeader
-                title="Nouveau prêt"
+                title={spec ? spec.title : 'Quel type ?'}
                 onClose={onClose}
                 titleColor={colors.text}
                 closeIconColor={colors.textMuted}
@@ -178,40 +286,95 @@ export function LoanFormSheet({
                   { paddingBottom: formSheetScrollPaddingBottom(insets.bottom, keyboardInset) },
                 ]}
               >
-                <View style={styles.field}>
-                  <Text style={[styles.label, { color: colors.textMuted }]}>Nom</Text>
-                  <View style={[styles.inputShell, fieldSurface]}>
-                    <TextInput
-                      ref={nameInputRef}
-                      value={name}
-                      onChangeText={setName}
-                      placeholder="Ex. : Auto"
-                      placeholderTextColor={colors.textMuted}
-                      maxLength={40}
-                      returnKeyType="done"
-                      style={[styles.input, { color: colors.text }]}
-                      accessibilityLabel="Nom du prêt"
-                    />
-                  </View>
-                </View>
+                {!spec ? (
+                  <ListCard nested>
+                    {LOAN_TYPES.map((item, index) => (
+                      <ListRow
+                        key={item.id}
+                        leading={<IconWell icon={item.icon} color={colors.text} />}
+                        title={item.label}
+                        subtitle={item.hint}
+                        chevron
+                        large
+                        isLast={index === LOAN_TYPES.length - 1}
+                        onPress={() => setType(item.id)}
+                        accessibilityLabel={`${item.label}, ${item.hint}`}
+                      />
+                    ))}
+                  </ListCard>
+                ) : (
+                  <>
+                    <Pressable
+                      onPress={back}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Type : ${spec.label}. Changer de type`}
+                      style={[styles.typeChip, { backgroundColor: colors.surfaceElevated }]}
+                    >
+                      <IconWell icon={spec.icon} color={colors.text} size={28} background="transparent" />
+                      <Text style={[styles.typeChipText, { color: colors.text }]} numberOfLines={1}>
+                        {spec.label}
+                      </Text>
+                      <Text style={[styles.typeChipChange, { color: colors.textMuted }]}>Changer</Text>
+                    </Pressable>
 
-                <ChipSelectField
-                  label="Type"
-                  options={LOAN_TYPES}
-                  selectedId={type}
-                  onSelect={(id) => setType(id as LoanType)}
-                />
+                    <View style={styles.field}>
+                      <Text style={[styles.label, { color: colors.textMuted }]}>{spec.nameLabel}</Text>
+                      <View style={[styles.inputShell, fieldSurface]}>
+                        <TextInput
+                          ref={nameInputRef}
+                          value={name}
+                          onChangeText={setName}
+                          placeholder={spec.namePlaceholder}
+                          placeholderTextColor={colors.textMuted}
+                          maxLength={40}
+                          returnKeyType="done"
+                          style={[styles.input, { color: colors.text }]}
+                          accessibilityLabel={spec.nameLabel}
+                        />
+                      </View>
+                    </View>
 
-                <View style={styles.row}>
-                  {amountField('Montant emprunté', principal, setPrincipal, '$')}
-                  {amountField('Solde restant', balance, setBalance, '$', principal || '0')}
-                </View>
-                <View style={styles.row}>
-                  {amountField('Paiement mensuel', payment, setPayment, '$')}
-                  {amountField('Taux', rate, setRate, '%')}
-                </View>
+                    {spec.lender ? (
+                      <View style={styles.field}>
+                        <Text style={[styles.label, { color: colors.textMuted }]}>Prêteur</Text>
+                        <View style={[styles.inputShell, fieldSurface]}>
+                          <TextInput
+                            value={lender}
+                            onChangeText={setLender}
+                            placeholder="Ex. : Desjardins (facultatif)"
+                            placeholderTextColor={colors.textMuted}
+                            maxLength={40}
+                            returnKeyType="done"
+                            style={[styles.input, { color: colors.text }]}
+                            accessibilityLabel="Prêteur"
+                          />
+                        </View>
+                      </View>
+                    ) : null}
 
-                <PrimarySaveButton label="Créer" onPress={() => void save()} loading={saving} disabled={!canSave} />
+                    {spec.principalLabel && spec.balanceLabel ? (
+                      <View style={styles.row}>
+                        {amountField(spec.principalLabel, principal, setPrincipal, '$')}
+                        {amountField(
+                          spec.balanceLabel,
+                          balance,
+                          setBalance,
+                          '$',
+                          spec.id === 'line_of_credit' ? '0' : principal || '0',
+                        )}
+                      </View>
+                    ) : null}
+                    <View style={styles.row}>
+                      {amountField('Paiement mensuel', payment, setPayment, '$')}
+                      {spec.rate ? amountField('Taux', rate, setRate, '%') : null}
+                    </View>
+                    {spec.amortization ? (
+                      <View style={styles.row}>{amountField('Amortissement', amortization, setAmortization, 'ans', '25')}</View>
+                    ) : null}
+
+                    <PrimarySaveButton label="Créer" onPress={() => void save()} loading={saving} disabled={!canSave} />
+                  </>
+                )}
               </DraggableSheetScrollView>
             </DraggableSheetSurface>
           </FormSheetModalBody>
@@ -244,4 +407,16 @@ const styles = StyleSheet.create({
   },
   input: { ...jakartaSemiboldText, flexGrow: 1, flexShrink: 1, fontSize: 16, paddingVertical: 0 },
   suffix: { ...jakartaMediumText, fontSize: 16, lineHeight: 20, marginLeft: 8 },
+  typeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    height: 40,
+    paddingLeft: 6,
+    paddingRight: 14,
+    borderRadius: 20,
+  },
+  typeChipText: { ...jakartaSemiboldText, fontSize: 15, flexShrink: 1 },
+  typeChipChange: { ...jakartaMediumText, fontSize: 14, marginLeft: 6 },
 });
