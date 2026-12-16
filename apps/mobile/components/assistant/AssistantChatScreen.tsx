@@ -160,7 +160,7 @@ export function AssistantChatScreen() {
   }, []);
 
   const capture = useVoiceCapture(focused && appActive && voiceOn && !speaking && !thinking);
-  const { status, errorKind, transcript, liveTranscript, level, stop, retry } = capture;
+  const { status, errorKind, transcript, liveTranscript, level, stop, retry, speechDetected } = capture;
 
   // L'écran passe derrière (formulaire ouvert) : on coupe le micro et la voix.
   useFocusEffect(
@@ -513,15 +513,31 @@ export function AssistantChatScreen() {
       interrupt();
       return;
     }
-    if (voiceOn && (status === 'error' || status === 'idle' || status === 'ready')) {
-      retry();
+    if (!voiceOn) {
+      setVoiceOn(true);
       return;
     }
+    // Il t'entend déjà : un toucher envoie la phrase sans attendre le silence.
+    if (status === 'listening') {
+      if (speechDetected) stop();
+      return;
+    }
+    // Micro qui s'ouvre ou phrase en transcription : rien à faire, ça suit son cours.
+    if (status === 'starting' || status === 'transcribing') return;
+    retry();
+  }, [interrupt, retry, speaking, speechDetected, status, stop, voiceOn]);
+
+  /** Appui long : couper ou remettre la voix. */
+  const toggleVoiceOff = useCallback(() => {
+    tapHaptic();
     setVoiceOn((on) => !on);
-  }, [interrupt, retry, speaking, status, voiceOn]);
+  }, []);
 
   const listening = voiceOn && status === 'listening' && !speaking && !thinking;
   const transcribing = voiceOn && status === 'transcribing' && !speaking && !thinking;
+  /** Micro en train de s'ouvrir : l'onde s'affiche tout de suite, sans attendre. */
+  const opening = voiceOn && status === 'starting' && !speaking && !thinking;
+  const heard = listening && speechDetected;
 
   // Petit tic quand le micro s'ouvre : tu sais que c'est ton tour sans regarder l'écran.
   const wasListeningRef = useRef(false);
@@ -541,10 +557,14 @@ export function AssistantChatScreen() {
         ? 'Je réfléchis…'
         : transcribing
           ? 'Je t’ai entendu, je transcris…'
-          : listening
-          ? live
-            ? null
-            : 'À toi, je t’écoute…'
+          : opening
+            ? 'J’ouvre le micro…'
+            : listening
+              ? live
+                ? 'Touche le micro quand tu as fini'
+                : heard
+                  ? 'Je t’entends…'
+                  : 'À toi, je t’écoute…'
           : paused
             ? errorKind === 'permission'
               ? 'Autorise le micro pour parler'
@@ -715,9 +735,11 @@ export function AssistantChatScreen() {
             {live}
           </Text>
         ) : null}
-        {(voiceHint || listening) && keyboardHeight === 0 ? (
+        {(voiceHint || listening || opening) && keyboardHeight === 0 ? (
           <View style={styles.voiceStatus}>
-            {listening ? <VoiceOrb mode="listening" level={level} silenceProgress={0} /> : null}
+            {listening || opening || transcribing ? (
+              <VoiceOrb mode="listening" level={listening ? level : 0} silenceProgress={0} />
+            ) : null}
             {voiceHint ? (
               <Text style={[styles.voiceHint, { color: listening ? colors.text : colors.textMuted }]} numberOfLines={1}>
                 {voiceHint}
@@ -780,17 +802,11 @@ export function AssistantChatScreen() {
             <PressScale
               accessibilityRole="button"
               accessibilityLabel={
-                speaking ? 'Interrompre et parler' : voiceOn ? (listening ? 'Envoyer ce que j’ai dit' : 'Parler') : 'Activer la voix'
+                speaking ? 'Interrompre et parler' : voiceOn ? (heard ? 'Envoyer ce que j’ai dit' : 'Parler') : 'Activer la voix'
               }
-              // Pendant l'écoute : envoie la phrase tout de suite (sans attendre le silence).
-              onPress={
-                listening
-                  ? () => {
-                      tapHaptic();
-                      stop();
-                    }
-                  : toggleVoice
-              }
+              // Toucher : parler, ou envoyer tout de suite. Appui long : couper ou remettre la voix.
+              onPress={toggleVoice}
+              onLongPress={toggleVoiceOff}
               scaleTo={0.92}
             >
               <View

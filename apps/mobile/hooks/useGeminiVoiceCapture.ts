@@ -362,7 +362,11 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
     status,
     errorKind,
     transcript,
-    level: status === 'listening' ? normalizeMetering(recorderState.metering) : 0,
+    // Au-dessus du bruit de la pièce seulement : l'onde reste calme en silence et bouge quand tu parles.
+    level:
+      status === 'listening'
+        ? Math.min(1, Math.max(0, (normalizeMetering(recorderState.metering) - Math.min(noiseFloorRef.current, 0.6) - 0.03) * 2.4))
+        : 0,
     durationMillis: recorderState.durationMillis ?? 0,
     silenceAutoStop: meteringAvailable,
     silenceProgress: status === 'listening' ? silenceProgress : 0,
