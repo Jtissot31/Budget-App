@@ -448,8 +448,9 @@ function TileHead({ icon, title }: { icon: string; title: string }) {
   const { colors } = useAppTheme();
   return (
     <View style={styles.tileHead}>
-      <AppIcon family="ionicons" name={icon} size={14} color={colors.textMuted} />
-      <Text style={[styles.tileTitle, { color: colors.textMuted }]}>{title}</Text>
+      {/* Title in full white, captions under it muted: the tile reads title first. */}
+      <AppIcon family="ionicons" name={icon} size={15} color={colors.textSecondary} />
+      <Text style={[styles.tileTitle, { color: colors.text }]}>{title}</Text>
     </View>
   );
 }
@@ -497,7 +498,7 @@ const styles = StyleSheet.create({
   tileTarget: { flex: 1 },
   tile: { flex: 1, borderRadius: 18, padding: 14, gap: 8, minHeight: 168 },
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  tileTitle: { ...jakartaSemiboldText, fontSize: 12.5 },
+  tileTitle: { ...jakartaSemiboldText, fontSize: 14 },
   tileValue: { ...jakartaBoldText, fontSize: 20, letterSpacing: -0.4 },
   tileCaption: { ...jakartaMediumText, fontSize: 12, lineHeight: 16 },
   miniBar: { gap: 4 },
