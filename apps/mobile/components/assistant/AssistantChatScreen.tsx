@@ -137,7 +137,10 @@ export function AssistantChatScreen() {
   const [memory, setMemory] = useState<VoiceMemory>(() => new Map());
 
   // App en arrière-plan : plus de micro, plus de voix, et la réponse en cours est abandonnée.
-  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  const [appActive, setAppActive] = useState(
+    // Au lancement Android peut répondre « unknown » : seul un vrai arrière-plan coupe le micro.
+    AppState.currentState !== 'background' && AppState.currentState !== 'inactive',
+  );
   const appActiveRef = useRef(appActive);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
