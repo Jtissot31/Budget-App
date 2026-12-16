@@ -76,6 +76,8 @@ const SILENCE_HOLD_MS = 1_200;
 const START_GRACE_MS = 600;
 /** Personne n'a parlé du tout : on coupe et on affiche « je n'ai rien entendu ». */
 const NO_SPEECH_TIMEOUT_MS = 7_000;
+/** Moins de parole que ça (un claquement, un bruit) : on n'envoie rien à Gemini, qui inventerait une phrase. */
+const MIN_SPEECH_MS = 300;
 
 /** dBFS (~-60 silence, 0 saturation) → 0..1 pour l'animation d'onde. */
 function normalizeMetering(metering: number | undefined): number {
@@ -106,6 +108,8 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
   const [meteringAvailable, setMeteringAvailable] = useState(false);
   const speechSeenRef = useRef(false);
   const lastLoudAtRef = useRef(0);
+  /** Temps total passé au-dessus du seuil de parole pendant cet enregistrement. */
+  const speechMsRef = useRef(0);
   /** Bruit ambiant estimé (0..1) — descend vite, remonte très lentement. */
   const noiseFloorRef = useRef(1);
   /** Niveau de la voix (crête qui redescend lentement) — sert à reconnaître la fin de phrase. */
@@ -271,6 +275,7 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
       }
       speechSeenRef.current = true;
       lastLoudAtRef.current = Date.now();
+      speechMsRef.current += METERING_INTERVAL_MS;
     } else if (speechSeenRef.current && level > silenceThreshold) {
       // Entre les deux (fin de mot, souffle) : on ne compte pas encore comme silence.
       lastLoudAtRef.current = Date.now();
@@ -282,6 +287,7 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
     if (status !== 'listening') {
       speechSeenRef.current = false;
       lastLoudAtRef.current = 0;
+      speechMsRef.current = 0;
       noiseFloorRef.current = 1;
       speechPeakRef.current = 0;
       setSilenceProgress(0);
@@ -304,7 +310,13 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
       const quietFor = Date.now() - lastLoudAtRef.current;
       // Petit délai avant d'afficher le compte à rebours : une pause entre deux mots ne clignote pas.
       setSilenceProgress(quietFor < 300 ? 0 : Math.min(1, (quietFor - 300) / (SILENCE_HOLD_MS - 300)));
-      if (quietFor >= SILENCE_HOLD_MS) stop();
+      if (quietFor < SILENCE_HOLD_MS) return;
+      if (speechMsRef.current < MIN_SPEECH_MS) {
+        console.log('[Voice] Gemini : bruit trop court, on réécoute sans transcrire');
+        setAttempt((value) => value + 1);
+        return;
+      }
+      stop();
     }, METERING_INTERVAL_MS);
 
     return () => clearInterval(interval);
@@ -323,9 +335,12 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
       busy = true;
       void transcribeSpeechFromFile(uri, controller.signal, MIME_TYPES)
         .then((text) => {
+          console.log(`[Voice] Gemini : texte en direct (${text.length} caractères)`);
           if (!cancelled && statusRef.current === 'listening') setLiveTranscript(text);
         })
-        .catch(() => undefined)
+        .catch((error: unknown) => {
+          if (!cancelled) console.log(`[Voice] Gemini : texte en direct impossible (${error instanceof TranscriptionError ? error.kind : String(error)})`);
+        })
         .finally(() => {
           busy = false;
         });

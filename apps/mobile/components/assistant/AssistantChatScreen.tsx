@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
+  AppState,
   Image,
   Keyboard,
   Platform,
@@ -135,7 +136,27 @@ export function AssistantChatScreen() {
   const [merchantNames, setMerchantNames] = useState<string[]>([]);
   const [memory, setMemory] = useState<VoiceMemory>(() => new Map());
 
-  const capture = useVoiceCapture(focused && voiceOn && !speaking && !thinking);
+  // App en arrière-plan : plus de micro, plus de voix, et la réponse en cours est abandonnée.
+  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  const appActiveRef = useRef(appActive);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      const active = state === 'active';
+      appActiveRef.current = active;
+      setAppActive(active);
+      if (active) return;
+      abortRef.current?.abort();
+      abortRef.current = null;
+      cancelSpeechRef.current?.();
+      cancelSpeechRef.current = null;
+      stopSpeaking();
+      setSpeaking(false);
+      setThinking(false);
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const capture = useVoiceCapture(focused && appActive && voiceOn && !speaking && !thinking);
   const { status, errorKind, transcript, liveTranscript, level, stop, retry } = capture;
 
   // L'écran passe derrière (formulaire ouvert) : on coupe le micro et la voix.
@@ -217,7 +238,7 @@ export function AssistantChatScreen() {
   const say = useCallback(
     (text: string, draft?: ParsedSpokenTransaction) => {
       pushMessage({ role: 'assistant', text, draft });
-      if (!voiceOn) return;
+      if (!voiceOn || !appActiveRef.current) return;
       setSpeaking(true);
       cancelSpeechRef.current = speakQuestion(text, () => {
         cancelSpeechRef.current = null;
@@ -675,15 +696,16 @@ export function AssistantChatScreen() {
       </ScrollView>
 
       <View style={[styles.composerWrap, { paddingBottom: bottomGap }]}>
+        {/* Ce que tu dis s'écrit ici, au-dessus de l'onde, tant que la phrase n'est pas finie. */}
+        {live && keyboardHeight === 0 ? (
+          <Text style={[styles.liveText, { color: colors.text }]} numberOfLines={5}>
+            {live}
+          </Text>
+        ) : null}
         {(voiceHint || listening) && keyboardHeight === 0 ? (
           <View style={styles.voiceStatus}>
             {listening ? <VoiceOrb mode="listening" level={level} silenceProgress={0} /> : null}
-            {/* Ce que tu dis s'écrit ici, à côté de l'onde, tant que la phrase n'est pas finie. */}
-            {live ? (
-              <Text style={[styles.liveText, { color: colors.text }]} numberOfLines={3}>
-                {live}
-              </Text>
-            ) : voiceHint ? (
+            {voiceHint ? (
               <Text style={[styles.voiceHint, { color: colors.textMuted }]} numberOfLines={1}>
                 {voiceHint}
               </Text>
@@ -834,7 +856,7 @@ const styles = StyleSheet.create({
   composerWrap: { paddingHorizontal: PAGE_PADDING_HORIZONTAL, paddingTop: spacing.sm, gap: spacing.sm },
   voiceStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.md, minHeight: 44 },
   voiceHint: { ...jakartaMediumText, fontSize: 13.5, lineHeight: 18 },
-  liveText: { ...jakartaMediumText, fontSize: 15.5, lineHeight: 21, flexShrink: 1 },
+  liveText: { ...jakartaSemiboldText, fontSize: 21, lineHeight: 28, textAlign: 'center', paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
   attachmentRow: { flexDirection: 'row', alignItems: 'flex-start' },
   attachmentThumb: { width: 64, height: 64, borderRadius: 14 },
   attachmentRemove: {
