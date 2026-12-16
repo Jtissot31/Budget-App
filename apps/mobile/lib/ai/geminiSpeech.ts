@@ -81,8 +81,17 @@ async function synthesize(text: string, signal: AbortSignal): Promise<string | n
  * Découpe la réponse en morceaux lus l'un après l'autre : la première phrase est synthétisée
  * seule (rapide), donc la voix démarre presque tout de suite au lieu d'attendre tout le texte.
  */
+/** Premier morceau court = première voix plus tôt (la synthèse prend le temps de l'audio à produire). */
+const FIRST_CHUNK_MAX = 70;
+
 function splitForSpeech(text: string): string[] {
   const sentences = text.match(/[^.!?…]+[.!?…]+["»)]*\s*|[^.!?…]+$/g)?.map((part) => part.trim()).filter(Boolean) ?? [text];
+  // Première phrase longue : on la coupe à la première virgule utile.
+  const first = sentences[0];
+  if (first && first.length > FIRST_CHUNK_MAX) {
+    const comma = first.indexOf(', ', 20);
+    if (comma > 0 && comma < first.length - 15) sentences.splice(0, 1, first.slice(0, comma + 1), first.slice(comma + 2));
+  }
   const chunks: string[] = [];
   for (const sentence of sentences) {
     const last = chunks[chunks.length - 1];
@@ -106,7 +115,11 @@ export function speakWithGemini(text: string, onDone: () => void, onUnavailable:
   let cancelled = false;
 
   const chunks = splitForSpeech(text);
+  const startedAt = Date.now();
   const pending = chunks.map((chunk) => synthesize(chunk, controller.signal).catch(() => null));
+  void pending[0]?.then((uri) => {
+    if (uri) console.log(`[Voix] première phrase prête en ${Date.now() - startedAt} ms (${chunks[0]?.length ?? 0} caractères)`);
+  });
 
   const playUri = (uri: string) =>
     new Promise<void>((resolve) => {

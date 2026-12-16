@@ -90,8 +90,13 @@ function stableWords(previous: string, next: string): string {
 const SPEECH_MARGIN = 0.14; // ≈ +8 dB au-dessus du bruit ambiant
 const SPEECH_MIN_LEVEL = 0.22; // jamais « parole » sous ~-47 dBFS
 const SILENCE_MARGIN = 0.07; // ≈ +4 dB : retour au calme
-/** Silence continu après avoir parlé → coupure automatique. */
-const SILENCE_HOLD_MS = 1_200;
+/** Silence continu après avoir parlé → coupure automatique (assez pour une pause entre deux mots). */
+const SILENCE_HOLD_MS = 800;
+/**
+ * Niveau « entre deux » (fin de mot, souffle) : il ne prolonge l'écoute que juste après de la vraie
+ * voix. Sinon un bruit de fond un peu au-dessus du plancher (TV, ventilateur) faisait attendre longtemps.
+ */
+const TAIL_GRACE_MS = 350;
 /** Laisse le temps au micro de monter avant d'évaluer le silence. */
 const START_GRACE_MS = 600;
 /** Personne n'a parlé du tout : on coupe et on affiche « je n'ai rien entendu ». */
@@ -310,8 +315,8 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
       speechSeenRef.current = true;
       lastLoudAtRef.current = Date.now();
       speechMsRef.current += METERING_INTERVAL_MS;
-    } else if (speechSeenRef.current && level > silenceThreshold) {
-      // Entre les deux (fin de mot, souffle) : on ne compte pas encore comme silence.
+    } else if (speechSeenRef.current && level > silenceThreshold && Date.now() - lastLoudAtRef.current < TAIL_GRACE_MS) {
+      // Entre les deux (fin de mot, souffle) juste après la voix : pas encore du silence.
       lastLoudAtRef.current = Date.now();
     }
   }, [recorderState.metering, status]);

@@ -83,8 +83,8 @@ export function NextPayments({
         onPress={() => open(() => onOpen(next))}
         style={styles.featured}
       >
-        {/* Top: logo, name, date and account, the countdown on the right. Bottom: the shortfall chip and
-            the amount share their own row (wrapping if needed), so the two can never overlap. */}
+        {/* Like the rows below, just larger: logo, name / date / account, and on the right the countdown
+            over the amount. The shortfall chip gets its own line underneath, so nothing can overlap. */}
         <View style={styles.heroTop}>
           <PayIcon bill={next.bill} size={56} />
           <View style={styles.heroCopy}>
@@ -108,17 +108,19 @@ export function NextPayments({
           </View>
           <View style={styles.heroRight}>
             <CountdownTag days={nextDays} dateKey={next.dateKey} />
+            <Text
+              style={[moneyAmountTypography({ tier: 'stat', fontSize: 22, lineHeight: 27 }), { color: colors.text }]}
+              numberOfLines={1}
+            >
+              {`−${formatDisplayMoneyAbsolute(next.bill.amount)}`}
+            </Text>
           </View>
         </View>
-        <View style={styles.heroFoot}>
-          {nextShortfall > 0 ? <ShortfallChip amount={nextShortfall} /> : null}
-          <Text
-            style={[moneyAmountTypography({ tier: 'stat', fontSize: 22, lineHeight: 27 }), styles.heroFootAmount, { color: colors.text }]}
-            numberOfLines={1}
-          >
-            {`−${formatDisplayMoneyAbsolute(next.bill.amount)}`}
-          </Text>
-        </View>
+        {nextShortfall > 0 ? (
+          <View style={styles.heroFoot}>
+            <ShortfallChip amount={nextShortfall} />
+          </View>
+        ) : null}
       </PressScale>
       {others.map(({ dateKey, bill }, index) => {
         const days = daysUntil(dateKey);
@@ -781,10 +783,9 @@ const styles = StyleSheet.create({
   hero: { gap: 16 },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   // Tag level with the name at the top, amount at the bottom, however tall the left side grows.
-  heroRight: { alignItems: 'flex-end', alignSelf: 'flex-start', flexShrink: 0 },
-  // Under the text column (56 logo + 12 gap): chip left, amount pushed right; wraps rather than overlaps.
-  heroFoot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 6, marginTop: 8, marginLeft: 68 },
-  heroFootAmount: { marginLeft: 'auto', flexShrink: 0 },
+  heroRight: { alignItems: 'flex-end', alignSelf: 'flex-start', flexShrink: 0, gap: 6 },
+  // Chip alone on its line, under the text column (56 logo + 12 gap).
+  heroFoot: { flexDirection: 'row', marginTop: 10, marginLeft: 68 },
   countdownTag: { height: 24, paddingHorizontal: 10, borderRadius: 12, justifyContent: 'center' },
   countdownTagText: { ...jakartaExtraBoldText, fontSize: 13, lineHeight: 16 },
   shortChip: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11 },

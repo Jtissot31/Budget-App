@@ -66,7 +66,9 @@ export async function askVoiceAssistant(
   image?: GeminiChatImage,
   navigate?: (to: AssistantNavigation) => void,
 ): Promise<string> {
+  const t0 = Date.now();
   const digest = await buildFreshFynContextDigest(userText).catch(() => '');
+  const t1 = Date.now();
   try {
     const reply = await runAgent({
       system: systemInstruction(digest),
@@ -77,6 +79,7 @@ export async function askVoiceAssistant(
       lastUserText: userText,
       navigate: navigate ?? (() => {}),
     });
+    console.log(`[Voice] temps : contexte ${t1 - t0} ms, réponse ${Date.now() - t1} ms`);
     const spoken = forSpeech(reply);
     if (!spoken) throw new VoiceAssistantError('network', 'Réponse vide');
     return spoken;

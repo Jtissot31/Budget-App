@@ -98,6 +98,8 @@ export function MerchantEditModal({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [feedback, setFeedback] = useState<FormFeedback | null>(null);
   const [importingLogo, setImportingLogo] = useState(false);
+  // Name suggestions only once the name is being typed, not on opening the sheet.
+  const [nameEditing, setNameEditing] = useState(false);
   // Logo grid fills the width: measured once, then as many columns as fit.
   const [pickerWidth, setPickerWidth] = useState(0);
   const LOGO_GAP = 8;
@@ -107,7 +109,7 @@ export function MerchantEditModal({
   const popularLogos = useMemo(() => {
     const seen = new Set<string>();
     return POPULAR_MERCHANT_LOGO_OPTIONS.filter((option) => {
-      if (!option.logoUrl || seen.has(option.logoUrl)) return false;
+      if (!option.logoUrl || seen.has(option.logoUrl) || option.label === 'Shoppers Drug Mart') return false;
       seen.add(option.logoUrl);
       return true;
     });
@@ -125,6 +127,7 @@ export function MerchantEditModal({
     setShowDeleteConfirm(false);
     setFeedback(null);
     setImportingLogo(false);
+    setNameEditing(false);
   }, [merchant]);
 
   const isCreate = merchant?.originalName === '';
@@ -268,6 +271,7 @@ export function MerchantEditModal({
 
   const selectNameSuggestion = (name: string) => {
     tapHaptic();
+    setNameEditing(false);
     setNameDraft(name);
     setFeedback(null);
   };
@@ -308,10 +312,9 @@ export function MerchantEditModal({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Fermer"
-              style={({ pressed }) => [
+              style={[
                 styles.closeBtn,
                 { backgroundColor: colors.surfaceElevated },
-                pressed && styles.pressed,
               ]}
               onPress={onClose}
             >
@@ -333,6 +336,7 @@ export function MerchantEditModal({
                 ]}
                 value={nameDraft}
                 onChangeText={(value) => {
+                  setNameEditing(true);
                   setNameDraft(value);
                   setFeedback(null);
                 }}
@@ -342,7 +346,7 @@ export function MerchantEditModal({
                 autoCorrect={false}
                 autoCapitalize="words"
               />
-              {nameSuggestions.length > 0 ? (
+              {nameEditing && nameSuggestions.length > 0 ? (
                 <View
                   style={[
                     styles.suggestionsDropdown,
@@ -364,13 +368,12 @@ export function MerchantEditModal({
                         accessibilityRole="button"
                         accessibilityLabel={`Sélectionner ${name}`}
                         onPress={() => selectNameSuggestion(name)}
-                        style={({ pressed }) => [
+                        style={[
                           styles.suggestionItem,
                           index < nameSuggestions.length - 1 && {
                             borderBottomWidth: StyleSheet.hairlineWidth,
                             borderBottomColor: colors.border,
                           },
-                          pressed && styles.pressed,
                         ]}
                       >
                         <AppIcon family="ionicons" name="storefront-outline" size={14} color={colors.textMuted} />
@@ -407,10 +410,9 @@ export function MerchantEditModal({
                       tapHaptic();
                       setShowLogoPicker((visible) => !visible);
                     }}
-                    style={({ pressed }) => [
+                    style={[
                       styles.logoEditButton,
                       { backgroundColor: colors.surfaceElevated },
-                      pressed && styles.pressed,
                     ]}
                   >
                     <Text style={[styles.logoEditText, { color: colors.text }]}>{showLogoPicker ? 'Fermer' : 'Changer'}</Text>
@@ -424,14 +426,13 @@ export function MerchantEditModal({
                   accessibilityLabel="Importer un logo"
                   disabled={importingLogo}
                   onPress={() => void importCustomLogo()}
-                  style={({ pressed }) => [
+                  style={[
                     styles.importLogoButton,
                     {
                       backgroundColor: colors.surface,
                       borderColor: colors.borderStrong,
                       opacity: importingLogo ? 0.56 : 1,
                     },
-                    pressed && styles.pressed,
                   ]}
                 >
                   <AppIcon family="ionicons" name="image-outline" size={16} color={colors.textSecondary} />
@@ -451,7 +452,6 @@ export function MerchantEditModal({
                     setSelectedLogoUrl(null);
                     setLogoMode('auto');
                   }}
-                  style={({ pressed }) => [pressed && styles.pressed]}
                 >
                   <Text style={[styles.removeLogoText, { color: colors.textMuted }]}>Retirer le logo importé</Text>
                 </Pressable>
@@ -465,10 +465,9 @@ export function MerchantEditModal({
                     accessibilityLabel="Importer un logo depuis la galerie"
                     disabled={importingLogo}
                     onPress={() => void importCustomLogo()}
-                    style={({ pressed }) => [
+                    style={[
                       styles.galleryButton,
                       { backgroundColor: colors.surfaceElevated, opacity: importingLogo ? 0.56 : 1 },
-                      pressed && styles.pressed,
                     ]}
                   >
                     <AppIcon family="ionicons" name="images-outline" size={18} color={colors.text} />
@@ -579,9 +578,8 @@ export function MerchantEditModal({
 
             {showDelete && !isCreate ? (
               <Pressable
-                style={({ pressed }) => [
+                style={[
                   subtleDeleteButtonStyle(isLight, { alignSelf: 'stretch' }),
-                  pressed && { opacity: 0.72 },
                 ]}
                 onPress={() => {
                   tapHaptic();
