@@ -21,6 +21,10 @@ import {
   destructiveIconColor,
   destructiveTextActionStyle,
   ICON_WELL_SIZE,
+  jakartaBoldText,
+  jakartaExtraBoldText,
+  jakartaMediumText,
+  jakartaSemiboldText,
   radius,
   spacing,
   subtleDeleteButtonStyle,
@@ -94,6 +98,20 @@ export function MerchantEditModal({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [feedback, setFeedback] = useState<FormFeedback | null>(null);
   const [importingLogo, setImportingLogo] = useState(false);
+  // Logo grid fills the width: measured once, then as many columns as fit.
+  const [pickerWidth, setPickerWidth] = useState(0);
+  const LOGO_GAP = 8;
+  const logoColumns = pickerWidth > 0 ? Math.max(4, Math.floor((pickerWidth + LOGO_GAP) / (60 + LOGO_GAP))) : 5;
+  const logoCell = pickerWidth > 0 ? Math.floor((pickerWidth - LOGO_GAP * (logoColumns - 1)) / logoColumns) : 58;
+  // Pharmaprix and Shoppers share a logo: show each picture once.
+  const popularLogos = useMemo(() => {
+    const seen = new Set<string>();
+    return POPULAR_MERCHANT_LOGO_OPTIONS.filter((option) => {
+      if (!option.logoUrl || seen.has(option.logoUrl)) return false;
+      seen.add(option.logoUrl);
+      return true;
+    });
+  }, []);
 
   useEffect(() => {
     if (!merchant) return;
@@ -153,9 +171,9 @@ export function MerchantEditModal({
         ? 'Logo automatique trouvé avec le nom.'
         : 'Automatique utilisera une icône si aucun logo exact existe.';
     }
-    if (logoMode === 'logo') return 'Logo populaire sélectionné.';
+    if (logoMode === 'logo') return customLogoUri && selectedLogoUrl === customLogoUri ? 'Logo importé de ta galerie.' : 'Logo choisi dans la liste.';
     return 'Icône manuelle sélectionnée.';
-  }, [autoLogoUrl, createLogoHint, isCreate, logoMode]);
+  }, [autoLogoUrl, createLogoHint, customLogoUri, isCreate, logoMode, selectedLogoUrl]);
 
   const importCustomLogo = async () => {
     try {
@@ -211,7 +229,9 @@ export function MerchantEditModal({
         displayName: displayName === merchant.originalName ? null : displayName,
         logoUrl:
           logoMode === 'logo'
-            ? selectedLogoUrl
+            ? customLogoUri && selectedLogoUrl === customLogoUri
+              ? await persistMerchantLogoUri(customLogoUri, merchant.originalName)
+              : selectedLogoUrl
             : logoMode === 'auto'
               ? logoUrlForMerchantMemory(displayName, autoLogoUrl)
               : null,
@@ -290,7 +310,7 @@ export function MerchantEditModal({
               accessibilityLabel="Fermer"
               style={({ pressed }) => [
                 styles.closeBtn,
-                { backgroundColor: colors.surface, borderColor: colors.border },
+                { backgroundColor: colors.surfaceElevated },
                 pressed && styles.pressed,
               ]}
               onPress={onClose}
@@ -309,7 +329,7 @@ export function MerchantEditModal({
               <TextInput
                 style={[
                   styles.input,
-                  { backgroundColor: colors.surface, borderColor: colors.borderStrong, color: colors.text },
+                  { backgroundColor: colors.containerBackground, color: colors.text },
                 ]}
                 value={nameDraft}
                 onChangeText={(value) => {
@@ -365,7 +385,7 @@ export function MerchantEditModal({
             </View>
 
             {showCreateLogoSection ? (
-            <View style={[styles.logoSection, { backgroundColor: colors.containerBackground, borderColor: colors.containerBorder }]}>
+            <View style={[styles.logoSection, { backgroundColor: colors.containerBackground }]}>
               <View style={styles.logoHeader}>
                 {previewLogoUrl ? (
                   <LogoIconFrame uri={previewLogoUrl} size={52} />
@@ -381,7 +401,7 @@ export function MerchantEditModal({
                 {!isCreate ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Ouvrir le sélecteur de logo"
+                    accessibilityLabel={showLogoPicker ? 'Fermer le choix du logo' : 'Changer le logo'}
                     hitSlop={8}
                     onPress={() => {
                       tapHaptic();
@@ -389,11 +409,11 @@ export function MerchantEditModal({
                     }}
                     style={({ pressed }) => [
                       styles.logoEditButton,
-                      { backgroundColor: colors.containerBackground, borderColor: colors.containerBorder },
+                      { backgroundColor: colors.surfaceElevated },
                       pressed && styles.pressed,
                     ]}
                   >
-                    <AppIcon family="ionicons" name="pencil-outline" size={14} color={colors.textMuted} />
+                    <Text style={[styles.logoEditText, { color: colors.text }]}>{showLogoPicker ? 'Fermer' : 'Changer'}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -438,12 +458,45 @@ export function MerchantEditModal({
               ) : null}
 
               {!isCreate && showLogoPicker ? (
-                <View style={styles.logoPicker}>
-                  <View style={styles.logoPickerTitleRow}>
-                    <Text style={[styles.logoPickerHint, { color: colors.textMuted }]}>Logo automatique</Text>
-                    <Text style={[styles.logoPickerHint, { color: colors.textMuted }]}>Services populaires</Text>
-                  </View>
-                  <View style={styles.logoOptionRow}>
+                <View style={styles.logoPicker} onLayout={(event) => setPickerWidth(event.nativeEvent.layout.width)}>
+                  {/* Own picture first: any logo the lists don't have. */}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Importer un logo depuis la galerie"
+                    disabled={importingLogo}
+                    onPress={() => void importCustomLogo()}
+                    style={({ pressed }) => [
+                      styles.galleryButton,
+                      { backgroundColor: colors.surfaceElevated, opacity: importingLogo ? 0.56 : 1 },
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <AppIcon family="ionicons" name="images-outline" size={18} color={colors.text} />
+                    <Text style={[styles.galleryButtonText, { color: colors.text }]}>
+                      {importingLogo ? 'Ouverture…' : 'Importer un logo de la galerie'}
+                    </Text>
+                  </Pressable>
+
+                  <Text style={[styles.logoPickerHint, { color: colors.textMuted }]}>Choisir un logo</Text>
+                  <View style={[styles.logoOptionRow, { gap: LOGO_GAP }]}>
+                    {customLogoUri ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Utiliser le logo importé"
+                        onPress={() => {
+                          tapHaptic();
+                          setLogoMode('logo');
+                          setSelectedLogoUrl(customLogoUri);
+                        }}
+                        style={[
+                          styles.logoOption,
+                          { width: logoCell, height: logoCell, backgroundColor: colors.surfaceElevated },
+                          { borderColor: logoMode === 'logo' && selectedLogoUrl === customLogoUri ? colors.text : 'transparent' },
+                        ]}
+                      >
+                        <LogoIconFrame uri={customLogoUri} size={ICON_WELL_SIZE} />
+                      </Pressable>
+                    ) : null}
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="Utiliser le logo automatique"
@@ -454,8 +507,8 @@ export function MerchantEditModal({
                       }}
                       style={[
                         styles.logoOption,
-                        logoMode === 'auto' && styles.logoOptionActive,
-                        { borderColor: logoMode === 'auto' ? colors.primary : colors.border },
+                        { width: logoCell, height: logoCell, backgroundColor: colors.surfaceElevated },
+                        { borderColor: logoMode === 'auto' ? colors.text : 'transparent' },
                       ]}
                     >
                       {autoLogoUrl ? (
@@ -466,7 +519,7 @@ export function MerchantEditModal({
                         </IconFrame>
                       )}
                     </Pressable>
-                    {POPULAR_MERCHANT_LOGO_OPTIONS.map((option) => {
+                    {popularLogos.map((option) => {
                       const selected = logoMode === 'logo' && selectedLogoUrl === option.logoUrl;
                       return (
                         <Pressable
@@ -480,8 +533,8 @@ export function MerchantEditModal({
                           }}
                           style={[
                             styles.logoOption,
-                            selected && styles.logoOptionActive,
-                            { borderColor: selected ? colors.primary : colors.border },
+                            { width: logoCell, height: logoCell, backgroundColor: colors.surfaceElevated },
+                            { borderColor: selected ? colors.text : 'transparent' },
                           ]}
                         >
                           {option.logoUrl ? (
@@ -496,7 +549,7 @@ export function MerchantEditModal({
                     })}
                   </View>
 
-                  <Text style={[styles.logoPickerHint, { color: colors.textMuted }]}>Icônes MDI</Text>
+                  <Text style={[styles.logoPickerHint, { color: colors.textMuted }]}>Ou une icône</Text>
                   <MdiIconPicker
                     selectedIcon={logoMode === 'icon' ? selectedIcon : logoMode === 'auto' ? selectedIcon : null}
                     onSelect={(icon) => {
@@ -599,25 +652,33 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modalContent: { gap: spacing.md, paddingBottom: spacing.lg },
-  formTitle: { fontSize: typography.body, fontWeight: '800' },
-  formHint: { fontSize: typography.meta, lineHeight: 17 },
+  formTitle: { ...jakartaExtraBoldText, fontSize: typography.body },
+  formHint: { ...jakartaMediumText, fontSize: typography.meta, lineHeight: 17 },
   logoSection: {
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.lg,
     padding: spacing.md,
     gap: spacing.sm,
   },
   logoHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   logoCopy: { flex: 1, minWidth: 0, gap: 4 },
-  logoHint: { fontSize: typography.meta, lineHeight: 17 },
+  logoHint: { ...jakartaMediumText, fontSize: typography.meta, lineHeight: 17 },
   logoEditButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: StyleSheet.hairlineWidth,
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  logoEditText: { ...jakartaSemiboldText, fontSize: 13 },
+  galleryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 46,
+    borderRadius: 14,
+  },
+  galleryButtonText: { ...jakartaSemiboldText, fontSize: 14 },
   importLogoButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -629,40 +690,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   importLogoButtonText: {
+    ...jakartaBoldText,
     fontSize: typography.meta,
-    fontWeight: '700',
   },
   removeLogoText: {
+    ...jakartaSemiboldText,
     fontSize: typography.micro,
-    fontWeight: '600',
     textAlign: 'center',
   },
   logoPicker: { gap: spacing.sm, marginTop: spacing.xs },
-  logoPickerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  logoPickerHint: { fontSize: typography.micro, fontWeight: '700', letterSpacing: 0.2 },
-  logoOptionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  logoPickerHint: { ...jakartaSemiboldText, fontSize: typography.micro, letterSpacing: 0.2, marginTop: spacing.xs },
+  logoOptionRow: { flexDirection: 'row', flexWrap: 'wrap' },
   logoOption: {
-    width: 58,
-    minHeight: 58,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: spacing.sm,
+    borderWidth: 1.5,
   },
-  logoOptionActive: { backgroundColor: 'rgba(0,245,160,0.12)' },
   inputGroup: { gap: spacing.xs },
-  label: { fontSize: typography.meta, fontWeight: '600', letterSpacing: 0.2 },
+  label: { ...jakartaSemiboldText, fontSize: typography.meta, letterSpacing: 0.2 },
   input: {
-    borderWidth: StyleSheet.hairlineWidth,
+    ...jakartaBoldText,
     borderRadius: radius.lg,
     fontSize: typography.body,
-    fontWeight: '700',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
   },
@@ -685,8 +735,8 @@ const styles = StyleSheet.create({
   suggestionText: {
     flex: 1,
     minWidth: 0,
+    ...jakartaSemiboldText,
     fontSize: typography.meta,
-    fontWeight: '600',
   },
   pressed: { opacity: 0.78 },
 });
