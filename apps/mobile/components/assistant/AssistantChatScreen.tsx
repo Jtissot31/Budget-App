@@ -518,6 +518,14 @@ export function AssistantChatScreen() {
   }, [interrupt, retry, speaking, status, voiceOn]);
 
   const listening = voiceOn && status === 'listening' && !speaking && !thinking;
+  const transcribing = voiceOn && status === 'transcribing' && !speaking && !thinking;
+
+  // Petit tic quand le micro s'ouvre : tu sais que c'est ton tour sans regarder l'écran.
+  const wasListeningRef = useRef(false);
+  useEffect(() => {
+    if (listening && !wasListeningRef.current) tapHaptic();
+    wasListeningRef.current = listening;
+  }, [listening]);
   const paused = voiceOn && !speaking && !thinking && status === 'error';
   const canSend = Boolean(input.trim() || attachment);
   const live = listening ? liveTranscript.trim() : '';
@@ -525,13 +533,15 @@ export function AssistantChatScreen() {
   const voiceHint = !voiceOn
     ? null
     : speaking
-      ? 'Touche le micro pour parler'
+      ? 'Je réponds · touche le micro pour me couper'
       : thinking
         ? 'Je réfléchis…'
-        : listening
+        : transcribing
+          ? 'Je t’ai entendu, je transcris…'
+          : listening
           ? live
             ? null
-            : 'Je t’écoute…'
+            : 'À toi, je t’écoute…'
           : paused
             ? errorKind === 'permission'
               ? 'Autorise le micro pour parler'
@@ -706,7 +716,7 @@ export function AssistantChatScreen() {
           <View style={styles.voiceStatus}>
             {listening ? <VoiceOrb mode="listening" level={level} silenceProgress={0} /> : null}
             {voiceHint ? (
-              <Text style={[styles.voiceHint, { color: colors.textMuted }]} numberOfLines={1}>
+              <Text style={[styles.voiceHint, { color: listening ? colors.text : colors.textMuted }]} numberOfLines={1}>
                 {voiceHint}
               </Text>
             ) : null}

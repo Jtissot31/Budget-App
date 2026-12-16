@@ -149,8 +149,10 @@ export async function generateGeminiFromAudio(options: GeminiAudioOptions): Prom
     throw new GeminiApiError('Clé API Gemini absente', { userMessage: 'clé API absente' });
   }
 
-  const { base64, mimeType, prompt, temperature = 0, maxOutputTokens = 256, signal } = options;
+  const { base64, mimeType, prompt, temperature = 0, maxOutputTokens = 512, signal } = options;
 
+  // Sans réflexion : elle mangeait la limite de sortie (transcriptions coupées net, phrases
+  // inventées) et ralentissait. Une transcription n'en a pas besoin.
   const text = await postGemini(
     apiKey,
     {
@@ -160,7 +162,7 @@ export async function generateGeminiFromAudio(options: GeminiAudioOptions): Prom
           parts: [{ inlineData: { mimeType, data: base64 } }, { text: prompt }],
         },
       ],
-      generationConfig: { temperature, maxOutputTokens },
+      generationConfig: { temperature, maxOutputTokens, thinkingConfig: { thinkingBudget: 0 } },
     },
     { throwOnFailure: true, signal },
   );

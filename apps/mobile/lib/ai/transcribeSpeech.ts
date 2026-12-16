@@ -13,10 +13,10 @@ import { GeminiApiError, generateGeminiFromAudio, isGeminiAvailable } from './ge
 const NO_SPEECH_MARKER = 'aucune parole';
 
 const TRANSCRIPTION_PROMPT = [
-  'Transcris mot à mot cet enregistrement en français québécois.',
+  'Transcris mot à mot cet enregistrement en français québécois. Ce peut être une question, une demande ou une dépense.',
   'Réponds UNIQUEMENT avec la transcription : aucun préambule, aucun guillemet, aucun commentaire.',
   'Écris les montants en chiffres avec le symbole dollar (ex. « 50$ », « 12,50$ »).',
-  'Conserve les noms de commerces et de cartes tels que prononcés (ex. « Petro-Canada », « Visa Desjardins »).',
+  'Conserve les noms propres tels que prononcés.',
   `Si l'audio ne contient aucune parole claire adressée au micro (silence, bruit, souffle, musique, télé ou voix lointaine), réponds exactement : ${NO_SPEECH_MARKER}`,
   "N'invente jamais de mots : transcris seulement ce qui est clairement dit, même si c'est un seul mot.",
 ].join('\n');
