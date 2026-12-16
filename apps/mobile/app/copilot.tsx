@@ -194,7 +194,9 @@ export default function CopilotScreen() {
     router.push(href);
   };
 
-  const tileSurface = { backgroundColor: colors.containerBackground, borderColor: colors.containerBorder };
+  // Bento: each group sits in one card, its tiles one tone lighter (like the Budget categories).
+  const tileSurface = { backgroundColor: colors.surfaceElevated };
+  const groupSurface = { backgroundColor: colors.containerBackground };
 
   // Every stat tile takes the tallest tile's height, so both rows always match whatever the
   // content or the system font size (the height only ever grows, so this settles in one pass).
@@ -251,7 +253,7 @@ export default function CopilotScreen() {
 
           {/* 2. Mini-charts */}
           {stats ? (
-            <View style={styles.grid}>
+            <View style={[styles.grid, groupSurface]}>
               <Reveal index={1} style={styles.cell}>
                 <PressScale accessibilityRole="button" onPress={() => go('/accounts')} scaleTo={0.96} containerStyle={styles.tileTarget} onLayout={onTileLayout} style={[styles.tile, tileSurface, tileHeightStyle]}>
                   <TileHead icon="shield-checkmark" title="Coussin" />
@@ -322,7 +324,8 @@ export default function CopilotScreen() {
           {stats ? (
             <Reveal index={5} style={styles.section}>
               <SectionLabel title="Objectifs" actionLabel="Tout voir" onAction={() => router.navigate('/accounts')} />
-              {suggestion ? (
+              <View style={[styles.goalGroup, groupSurface]}>
+                {suggestion ? (
                 <View style={[styles.suggestion, tileSurface]}>
                   <View style={styles.suggestionTag}>
                     <AppIcon family="ionicons" name="sparkles" size={12} color={colors.accentGreen} />
@@ -353,7 +356,7 @@ export default function CopilotScreen() {
                     <Text style={[styles.suggestionButtonText, { color: colors.background }]}>Créer cet objectif</Text>
                   </PressScale>
                 </View>
-              ) : null}
+                ) : null}
               <View style={styles.goalGrid}>
                 {stats.goals.map((goal) => (
                   <View key={goal.id} style={styles.goalCell}>
@@ -362,6 +365,7 @@ export default function CopilotScreen() {
                       icon={<UserPickedIconWell icon={goal.icon ?? 'flag-outline'} size={32} />}
                       saved={goal.saved}
                       target={goal.target}
+                      nested
                       onPress={() => go({ pathname: '/goal-detail', params: { goalId: goal.id } })}
                     />
                   </View>
@@ -374,14 +378,15 @@ export default function CopilotScreen() {
                     onPress={() => void openNewGoal()}
                     scaleTo={0.96}
                     containerStyle={styles.tileTarget}
-                    style={[styles.newGoalTile, { borderColor: colors.containerBorder }]}
+                    style={[styles.newGoalTile, tileSurface]}
                   >
-                    <View style={[styles.newGoalIcon, { backgroundColor: colors.surfaceElevated }]}>
+                    <View style={[styles.newGoalIcon, { backgroundColor: colors.containerBackground }]}>
                       <AppIcon family="ionicons" name="add" size={22} color={colors.text} />
                     </View>
                     <Text style={[styles.newGoalTitle, { color: colors.text }]}>Nouvel objectif</Text>
                   </PressScale>
                 </View>
+              </View>
               </View>
             </Reveal>
           ) : null}
@@ -484,12 +489,13 @@ const styles = StyleSheet.create({
   heroTitle: { ...jakartaBoldText, fontSize: 20, letterSpacing: -0.3 },
   heroBody: { ...jakartaMediumText, fontSize: 13, lineHeight: 18 },
 
-  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5, marginBottom: SECTION_GAP - 4 },
+  // The card around the tiles: 5 + the cells' 5 = 10 at the edges, 10 between tiles.
+  grid: { flexDirection: 'row', flexWrap: 'wrap', padding: 5, borderRadius: 24, marginBottom: SECTION_GAP },
   // Cells stretch to the row; tiles fill the cell and share one height so both rows line up.
-  cell: { width: '50%', paddingHorizontal: 5, paddingBottom: 10, alignSelf: 'stretch' },
+  cell: { width: '50%', padding: 5, alignSelf: 'stretch' },
   /** The touch target must stretch too, or the tile's flex: 1 has nothing to fill (uneven tiles). */
   tileTarget: { flex: 1 },
-  tile: { flex: 1, borderRadius: 20, borderWidth: 1, padding: 14, gap: 8, minHeight: 168 },
+  tile: { flex: 1, borderRadius: 18, padding: 14, gap: 8, minHeight: 168 },
   tileHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   tileTitle: { ...jakartaSemiboldText, fontSize: 12.5 },
   tileValue: { ...jakartaBoldText, fontSize: 20, letterSpacing: -0.4 },
@@ -500,7 +506,8 @@ const styles = StyleSheet.create({
   ringText: { ...jakartaBoldText, fontSize: 12, letterSpacing: -0.3 },
   ringCaption: { marginTop: 2 },
 
-  suggestion: { borderRadius: 20, borderWidth: 1, padding: 14, gap: 10, marginBottom: 10 },
+  goalGroup: { padding: 10, borderRadius: 24, gap: 10 },
+  suggestion: { borderRadius: 18, padding: 14, gap: 10 },
   suggestionTag: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   suggestionTagText: { ...jakartaSemiboldText, fontSize: 12 },
   suggestionHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -517,14 +524,12 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   suggestionButtonText: { ...jakartaSemiboldText, fontSize: 13.5 },
-  goalGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5 },
-  goalCell: { width: '50%', paddingHorizontal: 5, paddingBottom: 10, alignSelf: 'stretch' },
+  goalGrid: { flexDirection: 'row', flexWrap: 'wrap', margin: -5 },
+  goalCell: { width: '50%', padding: 5, alignSelf: 'stretch' },
   newGoalTile: {
     flex: 1,
     minHeight: 150,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderStyle: 'dashed',
+    borderRadius: 18,
     padding: 14,
     alignItems: 'center',
     justifyContent: 'center',

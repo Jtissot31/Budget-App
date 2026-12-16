@@ -83,7 +83,8 @@ export function NextPayments({
         onPress={() => open(() => onOpen(next))}
         style={styles.featured}
       >
-        {/* One row like the list below, just larger: name + chip / date · account, countdown over the amount. */}
+        {/* Top: logo, name, date and account, the countdown on the right. Bottom: the shortfall chip and
+            the amount share their own row (wrapping if needed), so the two can never overlap. */}
         <View style={styles.heroTop}>
           <PayIcon bill={next.bill} size={56} />
           <View style={styles.heroCopy}>
@@ -104,26 +105,19 @@ export function NextPayments({
                 {next.bill.account}
               </Text>
             ) : null}
-            {nextShortfall > 0 ? (
-              <View style={styles.chipRow}>
-                <ShortfallChip amount={nextShortfall} />
-              </View>
-            ) : null}
           </View>
           <View style={styles.heroRight}>
-            <View style={styles.countdownLift}>
-              <CountdownTag days={nextDays} dateKey={next.dateKey} />
-            </View>
-            <FitText
-              style={[moneyAmountTypography({ tier: 'stat', fontSize: 22 }), { color: colors.text }]}
-              fontSize={22}
-              lineHeight={27}
-              minScale={0.6}
-              align="right"
-            >
-              {`−${formatDisplayMoneyAbsolute(next.bill.amount)}`}
-            </FitText>
+            <CountdownTag days={nextDays} dateKey={next.dateKey} />
           </View>
+        </View>
+        <View style={styles.heroFoot}>
+          {nextShortfall > 0 ? <ShortfallChip amount={nextShortfall} /> : null}
+          <Text
+            style={[moneyAmountTypography({ tier: 'stat', fontSize: 22, lineHeight: 27 }), styles.heroFootAmount, { color: colors.text }]}
+            numberOfLines={1}
+          >
+            {`−${formatDisplayMoneyAbsolute(next.bill.amount)}`}
+          </Text>
         </View>
       </PressScale>
       {others.map(({ dateKey, bill }, index) => {
@@ -136,6 +130,7 @@ export function NextPayments({
             key={`${bill.sourceId ?? bill.name}:${dateKey}`}
             leading={<PayIcon bill={bill} />}
             title={bill.name}
+            subtitle={bill.account || undefined}
             // Shortfall as a small chip under the name; the countdown sits above the amount.
             titleBadge={short ? <ShortfallChip amount={missing} /> : undefined}
             valueAbove={<CountdownTag days={days} dateKey={dateKey} />}
@@ -786,11 +781,12 @@ const styles = StyleSheet.create({
   hero: { gap: 16 },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   // Tag level with the name at the top, amount at the bottom, however tall the left side grows.
-  heroRight: { alignItems: 'flex-end', alignSelf: 'stretch', justifyContent: 'space-between', gap: 8, flexShrink: 0, maxWidth: '45%' },
-  countdownLift: { alignSelf: 'flex-end' },
+  heroRight: { alignItems: 'flex-end', alignSelf: 'flex-start', flexShrink: 0 },
+  // Under the text column (56 logo + 12 gap): chip left, amount pushed right; wraps rather than overlaps.
+  heroFoot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 6, marginTop: 8, marginLeft: 68 },
+  heroFootAmount: { marginLeft: 'auto', flexShrink: 0 },
   countdownTag: { height: 24, paddingHorizontal: 10, borderRadius: 12, justifyContent: 'center' },
   countdownTagText: { ...jakartaExtraBoldText, fontSize: 13, lineHeight: 16 },
-  chipRow: { flexDirection: 'row', marginTop: 6 },
   shortChip: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11 },
   shortChipText: { fontSize: 12, lineHeight: 15 },
   heroCopy: { flexShrink: 1, flexGrow: 1, minWidth: 0 },

@@ -25,7 +25,10 @@ type Props = {
   onPress: () => void;
 };
 
-export function GoalTile({ name, icon, saved, target, hidden = false, selecting = false, selected = false, onPress }: Props) {
+export function GoalTile({ name, icon, saved, target, hidden = false, selecting = false, selected = false, nested = false, onPress }: Props & {
+  /** Tile inside a container card (bento): one tone lighter, no border unless selected. */
+  nested?: boolean;
+}) {
   const { colors } = useAppTheme();
   const progress = target > 0 ? Math.min(1, saved / target) : 0;
   const pct = Math.round(progress * 100);
@@ -46,14 +49,14 @@ export function GoalTile({ name, icon, saved, target, hidden = false, selecting 
         styles.fill,
         styles.tile,
         {
-          backgroundColor: colors.containerBackground,
-          borderColor: selected ? colors.text : done ? 'rgba(34,197,94,0.45)' : colors.containerBorder,
+          backgroundColor: nested ? colors.surfaceElevated : colors.containerBackground,
+          borderColor: selected ? colors.text : nested ? 'transparent' : done ? 'rgba(34,197,94,0.45)' : colors.containerBorder,
         },
       ]}
     >
       <View style={styles.top}>
         <RingGauge progress={progress} color={colors.accentGreen} size={54} stroke={4}>
-          <View style={[styles.iconWell, { backgroundColor: colors.surfaceElevated }]}>{icon}</View>
+          <View style={[styles.iconWell, { backgroundColor: nested ? colors.containerBackground : colors.surfaceElevated }]}>{icon}</View>
         </RingGauge>
         {selecting ? (
           <AppIcon
