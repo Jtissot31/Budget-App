@@ -20,7 +20,6 @@ import {
   CURRENCY_OPTIONS,
   DATE_FORMAT_OPTIONS,
   LANGUAGE_OPTIONS,
-  NUMPAD_MODE_OPTIONS,
   labelForOption,
 } from '@/constants/settingsOptions';
 import { formatRegionLabel } from '@/constants/regions';
@@ -51,7 +50,6 @@ import {
   setDisplayCurrency,
   setDisplayLanguage,
   setHapticFeedbackEnabled,
-  setNumpadDefaultMode,
   type CountryRegion,
   type CurrencyCode,
   type DateFormatPreference,
@@ -109,7 +107,7 @@ export default function SettingsScreen() {
   const [language, setLanguage] = useState<DisplayLanguage>('fr-CA');
   const [region, setRegion] = useState<CountryRegion>('CA-QC');
   const [dateFormat, setDateFormat] = useState<DateFormatPreference>('friendly');
-  const [numpadMode, setNumpadMode] = useState<NumpadDefaultMode>('decimal');
+  const [, setNumpadMode] = useState<NumpadDefaultMode>('decimal');
   const [hapticEnabled, setHapticEnabled] = useState(true);
   const [autocompleteEnabled, setAutocompleteEnabledState] = useState(true);
   const [cloudConnected, setCloudConnected] = useState(false);
@@ -267,11 +265,11 @@ export default function SettingsScreen() {
           <SettingsSection title="Apparence et région">
             {/* Two choices only: switched right here instead of opening a picker. */}
             <SettingsToggleRow
-              label="Thème sombre"
+              label="Mode sombre"
               icon="moon-outline"
               value={mode === 'dark'}
               onValueChange={(dark) => void setMode(dark ? 'dark' : 'light')}
-              accessibilityLabel="Thème sombre"
+              accessibilityLabel="Mode sombre"
             />
             <SettingsNavigationRow
               label="Région"
@@ -314,23 +312,17 @@ export default function SettingsScreen() {
               }}
             />
             <SettingsNavigationRow
-              label="Format des dates"
+              label="Dates"
               icon="calendar-outline"
               value={labelForOption(DATE_FORMAT_OPTIONS, dateFormat)}
               onPress={() => setActivePicker('date_format')}
-            />
-            <SettingsNavigationRow
-              label="Clavier des montants"
-              icon="keypad-outline"
-              value={labelForOption(NUMPAD_MODE_OPTIONS, numpadMode)}
-              onPress={() => setActivePicker('numpad')}
               isLast
             />
           </SettingsSection>
 
           <SettingsSection title="Revenus">
             <SettingsNavigationRow
-              label="Fréquence des paies"
+              label="Fréquence"
               icon="repeat-outline"
               value={payFrequency ? payEstimationFrequencyLabel(payFrequency) : 'Choisir'}
               onPress={() => setActivePicker('pay_frequency')}
@@ -392,7 +384,7 @@ export default function SettingsScreen() {
 
           <SettingsSection title="Autre">
             <SettingsNavigationRow
-              label="Revoir l’introduction"
+              label="Introduction"
               icon="play-circle-outline"
               onPress={() => {
                 tapHaptic();
@@ -404,7 +396,7 @@ export default function SettingsScreen() {
             />
             {__DEV__ ? (
               <SettingsNavigationRow
-                label="Catalogue icônes Lucide"
+                label="Icônes"
                 icon="grid-outline"
                 onPress={() => {
                   tapHaptic();
@@ -413,7 +405,7 @@ export default function SettingsScreen() {
               />
             ) : null}
             <SettingsNavigationRow
-              label={deletingCloud ? 'Suppression…' : 'Supprimer les données cloud'}
+              label={deletingCloud ? 'Suppression…' : 'Supprimer le cloud'}
               icon="trash-outline"
               destructive
               onPress={() => {
@@ -447,18 +439,6 @@ export default function SettingsScreen() {
           onSelect={(id) => {
             setDateFormat(id);
             void setDateFormatPreference(id);
-          }}
-        />
-
-        <SettingsPickerSheet
-          visible={activePicker === 'numpad'}
-          title="Clavier des montants"
-          options={NUMPAD_MODE_OPTIONS}
-          selectedId={numpadMode}
-          onClose={() => setActivePicker(null)}
-          onSelect={(id) => {
-            setNumpadMode(id);
-            void setNumpadDefaultMode(id);
           }}
         />
 

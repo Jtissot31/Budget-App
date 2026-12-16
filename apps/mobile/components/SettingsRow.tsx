@@ -20,7 +20,6 @@ import {
   noMidWordClipTextProps,
   singleLineLabelStyle,
 } from '@/lib/textLayout';
-import { FitText } from '@/components/kit/FitText';
 
 type BaseProps = {
   label: string;
@@ -118,15 +117,13 @@ function RowCopy({
         </View>
       ) : null}
       <View style={styles.textBlock}>
-        <FitText
-          style={[
-            styles.label,
-            singleLineLabelStyle,
-            { color: destructive ? colors.danger : colors.text },
-          ]}
+        {/* Plain Text with a set line height: FitText shrank long labels (« Clavier… ») and sat them low. */}
+        <Text
+          style={[styles.label, { color: destructive ? colors.danger : colors.text }]}
+          numberOfLines={2}
         >
           {label}
-        </FitText>
+        </Text>
         {hint ? (
           <Text
             style={[styles.hint, singleLineLabelStyle, { color: colors.textMuted }]}
@@ -260,6 +257,9 @@ const styles = StyleSheet.create({
   label: {
     ...jakartaSemiboldText,
     fontSize: typography.body,
+    lineHeight: Math.round(typography.body * 1.3),
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   hint: {
     ...jakartaMediumText,
