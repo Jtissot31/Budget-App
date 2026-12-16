@@ -37,10 +37,10 @@ export function CountdownTag({ days, dateKey }: { days: number; dateKey?: string
   const { colors } = useAppTheme();
   const urgent = days <= 1;
   // Hiérarchie sans bloc blanc : aujourd'hui / demain = pilule plus claire + texte blanc ;
-  // plus tard = pilule discrète + texte atténué.
+  // plus tard = pilule un ton au-dessus de la tuile + texte clair, lisible même dans une carte imbriquée.
   return (
-    <View style={[styles.countdownTag, { backgroundColor: urgent ? withAlpha(colors.text, 0.18) : colors.surfaceElevated }]}>
-      <Text style={[styles.countdownTagText, { color: urgent ? colors.text : colors.textMuted }]} numberOfLines={1}>
+    <View style={[styles.countdownTag, { backgroundColor: withAlpha(colors.text, urgent ? 0.22 : 0.12) }]}>
+      <Text style={[styles.countdownTagText, { color: urgent ? colors.text : colors.textSecondary }]} numberOfLines={1}>
         {countdownLabel(days, dateKey)}
       </Text>
     </View>

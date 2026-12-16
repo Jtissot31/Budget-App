@@ -95,9 +95,15 @@ export function NextPayments({
             >
               {next.bill.name}
             </FitText>
-            <Text style={[styles.heroSub, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={2}>
-              {[dayMonthLabel(next.dateKey), next.bill.account].filter(Boolean).join(' · ')}
+            {/* Date and account on their own lines, so neither breaks mid-way. */}
+            <Text style={[styles.heroSub, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
+              {dayMonthLabel(next.dateKey)}
             </Text>
+            {next.bill.account ? (
+              <Text style={[styles.heroSub, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
+                {next.bill.account}
+              </Text>
+            ) : null}
             {nextShortfall > 0 ? (
               <View style={styles.chipRow}>
                 <ShortfallChip amount={nextShortfall} />
@@ -778,8 +784,9 @@ const styles = StyleSheet.create({
   featured: { padding: 16 },
   hero: { gap: 16 },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  heroRight: { alignItems: 'flex-end', flexShrink: 0, maxWidth: '45%' },
-  countdownLift: { marginBottom: 6, alignSelf: 'flex-end' },
+  // Tag level with the name at the top, amount at the bottom, however tall the left side grows.
+  heroRight: { alignItems: 'flex-end', alignSelf: 'stretch', justifyContent: 'space-between', gap: 8, flexShrink: 0, maxWidth: '45%' },
+  countdownLift: { alignSelf: 'flex-end' },
   countdownTag: { height: 24, paddingHorizontal: 10, borderRadius: 12, justifyContent: 'center' },
   countdownTagText: { ...jakartaExtraBoldText, fontSize: 13, lineHeight: 16 },
   chipRow: { flexDirection: 'row', marginTop: 6 },
@@ -787,7 +794,7 @@ const styles = StyleSheet.create({
   shortChipText: { fontSize: 12, lineHeight: 15 },
   heroCopy: { flexShrink: 1, flexGrow: 1, minWidth: 0 },
   heroName: { letterSpacing: -0.2 },
-  heroSub: { fontSize: 13, lineHeight: 17, marginTop: 2, letterSpacing: 0 },
+  heroSub: { fontSize: 13, lineHeight: 17, marginTop: 1, letterSpacing: 0 },
   heroBottom: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
   heroAmount: { flexShrink: 1, flexGrow: 1 },
   countdown: {
