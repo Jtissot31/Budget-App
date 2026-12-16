@@ -1,0 +1,109 @@
+import type { ReactNode } from 'react';
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { FitText, PressScale } from '@/components/kit';
+import { CountdownTag, ShortfallChip } from '@/components/payments/PaymentTags';
+import { jakartaMediumText, jakartaSemiboldText, moneyAmountTypography } from '@/constants/theme';
+import { tapHaptic } from '@/lib/haptics';
+import { useAppTheme } from '@/lib/themeContext';
+
+/**
+ * One payment, the same layout everywhere (the big « Prochain paiement » of Accueil):
+ *   tags on top: shortfall on the left, day on the right;
+ *   then logo · name over payment method · amount, all on one centre line.
+ * `hero` is the larger featured size; `row` the list size.
+ */
+export function PaymentTile({
+  leading,
+  name,
+  subtitle,
+  amount,
+  amountColor,
+  days,
+  dateKey,
+  shortfall = 0,
+  size = 'row',
+  onPress,
+  accessibilityLabel,
+  style,
+}: {
+  leading: ReactNode;
+  name: string;
+  /** Payment method (« Visa · 9104 »), or « Payé · 3 déc. ». */
+  subtitle?: string | null;
+  /** Already signed, e.g. « −20,99$ ». */
+  amount: string;
+  amountColor?: string;
+  /** Countdown tag; omitted (paid) when `days` is undefined. */
+  days?: number;
+  dateKey?: string;
+  shortfall?: number;
+  size?: 'hero' | 'row';
+  onPress: () => void;
+  accessibilityLabel?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { colors } = useAppTheme();
+  const hero = size === 'hero';
+  const showTag = days !== undefined;
+  const showTags = showTag || shortfall > 0;
+
+  return (
+    <PressScale
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? `${name}, ${amount}`}
+      scaleTo={0.98}
+      onPress={() => {
+        tapHaptic();
+        onPress();
+      }}
+      style={[hero ? styles.hero : styles.row, style]}
+    >
+      {showTags ? (
+        <View style={[styles.tags, hero ? styles.tagsHero : null]}>
+          {shortfall > 0 ? <ShortfallChip amount={shortfall} /> : <View />}
+          {days !== undefined ? <CountdownTag days={days} dateKey={dateKey} /> : null}
+        </View>
+      ) : null}
+      <View style={styles.main}>
+        {leading}
+        <View style={styles.copy}>
+          <FitText
+            style={[styles.name, jakartaSemiboldText, { color: colors.text }]}
+            fontSize={hero ? 16 : 15}
+            lineHeight={hero ? 21 : 20}
+            minScale={0.7}
+          >
+            {name}
+          </FitText>
+          {subtitle ? (
+            <Text style={[styles.sub, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
+        <Text
+          style={[
+            moneyAmountTypography(hero ? { tier: 'stat', fontSize: 22, lineHeight: 27 } : { tier: 'stat', fontSize: 17, lineHeight: 22 }),
+            styles.amount,
+            { color: amountColor ?? colors.text },
+          ]}
+          numberOfLines={1}
+        >
+          {amount}
+        </Text>
+      </View>
+    </PressScale>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: { padding: 16 },
+  row: { paddingVertical: 14, paddingHorizontal: 16 },
+  tags: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 },
+  tagsHero: { marginBottom: 12 },
+  main: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  copy: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
+  name: { letterSpacing: -0.2 },
+  sub: { fontSize: 13, lineHeight: 17, marginTop: 1 },
+  amount: { flexShrink: 0 },
+});

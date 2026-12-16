@@ -9,8 +9,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import { PayIcon } from '@/components/agenda/ProtoAgendaScreen';
 import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
 import { AppIcon } from '@/components/icons/AppIcon';
-import { countdownLabel, CountdownTag, daysUntil, ShortfallChip } from '@/components/payments/PaymentTags';
-import { AnimatedBar, AreaSparkline, FitText, ListCard, ListRow, PressScale, RingGauge, withAlpha } from '@/components/kit';
+import { countdownLabel, daysUntil } from '@/components/payments/PaymentTags';
+import { PaymentTile } from '@/components/payments/PaymentTile';
+import { AnimatedBar, AreaSparkline, FitText, ListCard, PressScale, RingGauge, withAlpha } from '@/components/kit';
 import {
   jakartaMediumText,
   jakartaRegularText,
@@ -61,7 +62,6 @@ export function NextPayments({
   /** Amount missing in the paying account for that row (0 = covered). */
   shortfallFor?: (row: UpcomingRow) => number;
 }) {
-  const { colors } = useAppTheme();
   const [next, ...rest] = rows;
   if (!next) return null;
   const nextDays = daysUntil(next.dateKey);
@@ -71,65 +71,34 @@ export function NextPayments({
   // Cartes imbriquées : le prochain paiement mène, les suivants sont des tuiles dessous.
   return (
     <ListCard nested>
-      <PressScale
-        accessibilityRole="button"
+      {/* Same tile everywhere (PaymentTile): tags on top, logo · name / method · amount on one line. */}
+      <PaymentTile
+        size="hero"
+        leading={<PayIcon bill={next.bill} size={56} />}
+        name={next.bill.name}
+        subtitle={next.bill.account || undefined}
+        amount={`−${formatDisplayMoneyAbsolute(next.bill.amount)}`}
+        days={nextDays}
+        dateKey={next.dateKey}
+        shortfall={nextShortfall}
+        onPress={() => onOpen(next)}
         accessibilityLabel={`Prochain paiement : ${next.bill.name}, ${formatDisplayMoneyAbsolute(next.bill.amount)}, ${countdownLabel(nextDays)}`}
-        scaleTo={0.98}
-        onPress={() => open(() => onOpen(next))}
-        style={styles.featured}
-      >
-        {/* Like the rows below, just larger: logo, name / date / account, and on the right the countdown
-            over the amount. The shortfall chip gets its own line underneath, so nothing can overlap. */}
-        {/* Tags on top (shortfall left, day right); below, logo, name / account and amount share one centre line. */}
-        <View style={styles.heroTags}>
-          {nextShortfall > 0 ? <ShortfallChip amount={nextShortfall} /> : <View />}
-          <CountdownTag days={nextDays} dateKey={next.dateKey} />
-        </View>
-        <View style={styles.heroTop}>
-          <PayIcon bill={next.bill} size={56} />
-          <View style={styles.heroCopy}>
-            <FitText
-              style={[styles.heroName, jakartaSemiboldText, { color: colors.text }]}
-              fontSize={16}
-              lineHeight={21}
-              minScale={0.7}
-            >
-              {next.bill.name}
-            </FitText>
-            {/* No date line: the day tag already says when. */}
-            {next.bill.account ? (
-              <Text style={[styles.heroSub, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
-                {next.bill.account}
-              </Text>
-            ) : null}
-          </View>
-          <View style={styles.heroRight}>
-            <Text
-              style={[moneyAmountTypography({ tier: 'stat', fontSize: 22, lineHeight: 27 }), { color: colors.text }]}
-              numberOfLines={1}
-            >
-              {`−${formatDisplayMoneyAbsolute(next.bill.amount)}`}
-            </Text>
-          </View>
-        </View>
-      </PressScale>
-      {others.map(({ dateKey, bill }, index) => {
+      />
+      {others.map(({ dateKey, bill }) => {
         const days = daysUntil(dateKey);
         // Warn only for what's actually due soon: within 3 days of the featured payment.
         const missing = shortfallFor?.({ dateKey, bill }) ?? 0;
         const short = days - nextDays <= WARN_WINDOW_DAYS && missing > 0;
         return (
-          <ListRow
+          <PaymentTile
             key={`${bill.sourceId ?? bill.name}:${dateKey}`}
             leading={<PayIcon bill={bill} />}
-            title={bill.name}
+            name={bill.name}
             subtitle={bill.account || undefined}
-            // Shortfall as a small chip under the name; the countdown sits above the amount.
-            titleBadge={short ? <ShortfallChip amount={missing} /> : undefined}
-            valueAbove={<CountdownTag days={days} dateKey={dateKey} />}
-            value={`−${formatDisplayMoneyAbsolute(bill.amount)}`}
-            compactValue
-            isLast={index === others.length - 1}
+            amount={`−${formatDisplayMoneyAbsolute(bill.amount)}`}
+            days={days}
+            dateKey={dateKey}
+            shortfall={short ? missing : 0}
             onPress={() => onOpen({ dateKey, bill })}
             accessibilityLabel={`${bill.name}, ${formatDisplayMoneyAbsolute(bill.amount)}, ${countdownLabel(days)}${short ? `, il manque ${formatDisplayMoneyAbsolute(Math.ceil(missing))}` : ''}`}
           />

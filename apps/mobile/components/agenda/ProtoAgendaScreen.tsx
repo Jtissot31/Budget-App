@@ -12,8 +12,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal';
 import {
-  FitText,
-  PressScale,
   HeaderIconButton,
   IconWell,
   ListCard,
@@ -43,7 +41,8 @@ import { useRefreshOnFocus, useScrollToTopOnTabSwitch } from '@/hooks/useRefresh
 import { ensureDbReady } from '@/lib/init';
 import { deleteRecurringPayment, getRecurringPayments, getSimulatedAccounts, getTransactions } from '@/lib/db';
 import { computePaymentShortfalls, shortfallKey } from '@/lib/paymentShortfalls';
-import { CountdownTag, daysUntil, ShortfallChip } from '@/components/payments/PaymentTags';
+import { daysUntil } from '@/components/payments/PaymentTags';
+import { PaymentTile } from '@/components/payments/PaymentTile';
 import { dataEvents, uiEvents } from '@/lib/events';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import {
@@ -463,7 +462,7 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
     const isSelected = Boolean(sourceId) && selectedPaymentIds.includes(sourceId);
     const missing = paid ? 0 : shortfalls.get(shortfallKey(item)) ?? 0;
     return (
-      <ListRow
+      <PaymentTile
         key={`${dateKey}-${bill.sourceId ?? bill.name}`}
         leading={
           managingPayments ? (
@@ -477,15 +476,14 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
             <PayIcon bill={bill} />
           )
         }
-        title={bill.name}
-        // Same layout as Accueil: countdown above the amount, shortfall chip under the name.
-        subtitle={paid ? `Payé · ${formatListShortDate(dateKey)}` : undefined}
-        titleBadge={missing > 0 ? <ShortfallChip amount={missing} /> : undefined}
-        valueAbove={paid ? undefined : <CountdownTag days={daysUntil(dateKey, new Date(`${todayKey}T12:00:00`))} dateKey={dateKey} />}
-        compactValue
-        value={`${isIncome ? '+' : '−'}${formatDisplayMoneyAbsolute(Math.abs(bill.amount))}`}
-        valueColor={paid ? colors.textMuted : isIncome ? colors.accentGreen : colors.text}
-        isLast={isLast}
+        name={bill.name}
+        // Same tile as Accueil: tags on top, name over the payment method, amount on the right.
+        subtitle={paid ? `Payé · ${formatListShortDate(dateKey)}` : bill.account || undefined}
+        shortfall={missing}
+        days={paid ? undefined : daysUntil(dateKey, new Date(`${todayKey}T12:00:00`))}
+        dateKey={dateKey}
+        amount={`${isIncome ? '+' : '−'}${formatDisplayMoneyAbsolute(Math.abs(bill.amount))}`}
+        amountColor={paid ? colors.textMuted : isIncome ? colors.accentGreen : colors.text}
         onPress={() => openBill(bill, dateKey)}
       />
     );
@@ -592,28 +590,19 @@ export function ProtoAgendaScreen({ onOpenPaymentDetail }: Props) {
               ]}
             >
               {nextItem && !selectedDateKey && !managingPayments ? (
-                <PressScale
-                  accessibilityRole="button"
-                  accessibilityLabel={`Prochain paiement : ${nextItem.bill.name}`}
-                  scaleTo={0.985}
+                <PaymentTile
+                  size="hero"
+                  leading={<PayIcon bill={nextItem.bill} size={56} />}
+                  name={nextItem.bill.name}
+                  subtitle={nextItem.bill.account || undefined}
+                  amount={`${(nextItem.bill.kind ?? 'payment') === 'income' ? '+' : '−'}${formatDisplayMoneyAbsolute(Math.abs(nextItem.bill.amount))}`}
+                  days={daysUntil(nextItem.dateKey, new Date(`${todayKey}T12:00:00`))}
+                  dateKey={nextItem.dateKey}
+                  shortfall={shortfalls.get(shortfallKey(nextItem)) ?? 0}
                   onPress={() => openBill(nextItem.bill, nextItem.dateKey)}
+                  accessibilityLabel={`Prochain paiement : ${nextItem.bill.name}`}
                   style={[styles.nextRow, { borderTopColor: colors.borderSubtle }]}
-                >
-                  <PayIcon bill={nextItem.bill} />
-                  <View style={styles.nextCopy}>
-                    <FitText style={[styles.nextName, { color: colors.text }]}>{nextItem.bill.name}</FitText>
-                  </View>
-                  {/* Day tag over the amount, like Accueil. */}
-                  <View style={styles.nextRight}>
-                    <CountdownTag
-                      days={daysUntil(nextItem.dateKey, new Date(`${todayKey}T12:00:00`))}
-                      dateKey={nextItem.dateKey}
-                    />
-                    <Text style={[styles.nextAmount, { color: colors.text }]} numberOfLines={1}>
-                      {`${(nextItem.bill.kind ?? 'payment') === 'income' ? '+' : '−'}${formatDisplayMoneyAbsolute(Math.abs(nextItem.bill.amount))}`}
-                    </Text>
-                  </View>
-                </PressScale>
+                />
               ) : null}
             </SummaryCard>
             </AbsorbTouches>
@@ -873,13 +862,8 @@ const styles = StyleSheet.create({
   modeRow: { marginBottom: spacing.lg },
   sectionActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
   group: { marginBottom: spacing.md },
-  nextRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
+  // PaymentTile inside the summary card: no side padding, a hairline above.
+  nextRow: { paddingHorizontal: 0, paddingBottom: 0, paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth },
   nextCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, gap: 2 },
   nextName: { ...typographyKit.metaSemibold, fontSize: 15, lineHeight: 20 },
   nextRight: { alignItems: 'flex-end', flexShrink: 0, gap: 6 },
