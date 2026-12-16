@@ -74,7 +74,11 @@ export function isSpeechTranscriptionAvailable(): boolean {
  * Transcrit un fichier audio local. Lance `TranscriptionError` :
  * `no-api-key` (clé absente), `no-speech` (silence), `network` (appel échoué).
  */
-export async function transcribeSpeechFromFile(uri: string, signal?: AbortSignal): Promise<string> {
+export async function transcribeSpeechFromFile(
+  uri: string,
+  signal?: AbortSignal,
+  mimeTypes: readonly string[] = AUDIO_MIME_CANDIDATES,
+): Promise<string> {
   if (!isGeminiAvailable()) {
     throw new TranscriptionError('no-api-key', 'Clé API Gemini absente');
   }
@@ -93,7 +97,7 @@ export async function transcribeSpeechFromFile(uri: string, signal?: AbortSignal
 
   let lastError: unknown = null;
 
-  for (const mimeType of AUDIO_MIME_CANDIDATES) {
+  for (const mimeType of mimeTypes) {
     try {
       const raw = await generateGeminiFromAudio({
         base64,

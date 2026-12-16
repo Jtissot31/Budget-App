@@ -44,7 +44,8 @@ async function synthesize(text: string, signal: AbortSignal): Promise<string | n
           {
             parts: [
               {
-                text: `Dis ceci en français québécois, d'un ton chaleureux, naturel et détendu, comme une amie : ${text}`,
+                // Le texte seul : une consigne de ton ajoutée ici serait lue à voix haute.
+                text,
               },
             ],
           },

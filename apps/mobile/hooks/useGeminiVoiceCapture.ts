@@ -5,6 +5,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 import {
   AudioModule,
   AudioQuality,
@@ -40,7 +41,9 @@ const RECORDING_OPTIONS: RecordingOptions = {
   numberOfChannels: 1,
   bitRate: 64000,
   isMeteringEnabled: true,
-  android: { outputFormat: 'mpeg4', audioEncoder: 'aac' },
+  // ADTS : lisible pendant l'enregistrement (pas d'index à écrire à la fin comme le .m4a),
+  // ce qui permet d'afficher le texte pendant que la personne parle.
+  android: { extension: '.aac', outputFormat: 'aac_adts', audioEncoder: 'aac' },
   ios: {
     outputFormat: IOSOutputFormat.MPEG4AAC,
     audioQuality: AudioQuality.MEDIUM,
@@ -53,6 +56,11 @@ const RECORDING_OPTIONS: RecordingOptions = {
 
 /** Cadence de lecture du niveau micro — onde fluide et détection de silence fine. */
 const METERING_INTERVAL_MS = 150;
+
+/** Texte en direct : on transcrit le début de la phrase environ chaque seconde (Android). */
+const LIVE_INTERVAL_MS = 1_000;
+const LIVE_SUPPORTED = Platform.OS === 'android';
+const MIME_TYPES = Platform.OS === 'android' ? (['audio/aac'] as const) : undefined;
 
 /**
  * Détection de parole adaptative : on mesure le bruit ambiant (plancher) puis on compare.
@@ -82,6 +90,7 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
   const [status, setStatus] = useState<VoiceCaptureStatus>('idle');
   const [errorKind, setErrorKind] = useState<VoiceCaptureErrorKind | null>(null);
   const [transcript, setTranscript] = useState('');
+  const [liveTranscript, setLiveTranscript] = useState('');
   const [attempt, setAttempt] = useState(0);
 
   // Lu depuis des callbacks async : doit refléter le rendu courant, pas une clôture figée.
@@ -127,6 +136,7 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
 
     let cancelled = false;
     setTranscript('');
+    setLiveTranscript('');
     setErrorKind(null);
     setStatus('starting');
 
@@ -207,7 +217,7 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
       abortRef.current = controller;
 
       try {
-        const text = await transcribeSpeechFromFile(uri, controller.signal);
+        const text = await transcribeSpeechFromFile(uri, controller.signal, MIME_TYPES);
         if (!activeRef.current || controller.signal.aborted) return;
         console.log(`[Voice] Gemini : texte reçu (${text.length} caractères)`);
         setTranscript(text);
@@ -300,6 +310,35 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
     return () => clearInterval(interval);
   }, [meteringAvailable, status, stop]);
 
+  // Texte en direct : tant qu'on écoute et que la personne parle, on transcrit ce qui est déjà
+  // enregistré. Une seule requête à la fois ; les erreurs (silence, réseau) sont ignorées.
+  useEffect(() => {
+    if (status !== 'listening' || !speechDetected || !LIVE_SUPPORTED) return;
+    let cancelled = false;
+    let busy = false;
+    const controller = new AbortController();
+    const tick = () => {
+      const uri = recorder.uri;
+      if (busy || cancelled || !uri) return;
+      busy = true;
+      void transcribeSpeechFromFile(uri, controller.signal, MIME_TYPES)
+        .then((text) => {
+          if (!cancelled && statusRef.current === 'listening') setLiveTranscript(text);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          busy = false;
+        });
+    };
+    tick();
+    const interval = setInterval(tick, LIVE_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      controller.abort();
+    };
+  }, [recorder, speechDetected, status]);
+
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
   const editTranscript = useCallback((value: string) => setTranscript(value), []);
@@ -313,7 +352,7 @@ export function useGeminiVoiceCapture(active: boolean): VoiceCapture {
     silenceAutoStop: meteringAvailable,
     silenceProgress: status === 'listening' ? silenceProgress : 0,
     speechDetected,
-    liveTranscript: '',
+    liveTranscript: status === 'listening' ? liveTranscript : '',
     stop,
     retry,
     editTranscript,
