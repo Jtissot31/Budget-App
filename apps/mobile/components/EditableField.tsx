@@ -57,6 +57,8 @@ type Props = {
   onEditStart?: () => void;
   /** Called when the text input receives focus (e.g. after keyboard opens). */
   onFocusEdit?: () => void;
+  /** Keyboard for single-line text fields (e.g. 'decimal-pad' for litres). */
+  keyboardType?: 'default' | 'decimal-pad' | 'numeric';
 };
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -83,6 +85,7 @@ export function EditableField({
   editHandleRef,
   onEditStart,
   onFocusEdit,
+  keyboardType = 'default',
 }: Props) {
   const { colors, isLight } = useAppTheme();
   const inputRef = useRef<TextInput>(null);
@@ -348,7 +351,7 @@ export function EditableField({
             blurOnSubmit={!multiline}
             multiline={multiline}
             textAlignVertical={multiline ? 'top' : 'center'}
-            keyboardType="default"
+            keyboardType={multiline ? 'default' : keyboardType}
             style={inputStyles}
             placeholder={placeholder}
             placeholderTextColor={colors.textMuted}

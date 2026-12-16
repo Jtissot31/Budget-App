@@ -152,7 +152,33 @@ type DateFieldEditor = {
   onSaveDate: (dayYmd: string) => Promise<void>;
   /** Opens the hour picker for the Heure row. */
   onOpenTime?: () => void;
+  /** Saves the litres of a fuel purchase (stored as a « litres: » note line). */
+  onSaveLitres?: (litres: string) => Promise<void>;
 };
+
+const FUEL_STATION_RE = /petro[- ]?canada|esso|shell|ultramar|irving|sonic|crevier|olco|husky|chevron|costco essence|harnois/i;
+const FUEL_CATEGORY_RE = /essence|carburant|gaz\b|fuel/i;
+
+/** Gas purchase: fuel category, or a known station name. */
+function isFuelTransaction(tx: Pick<Transaction, 'type' | 'label' | 'categoryName'>): boolean {
+  if (tx.type !== 'expense') return false;
+  return FUEL_CATEGORY_RE.test(tx.categoryName ?? '') || FUEL_STATION_RE.test(tx.label ?? '');
+}
+
+function parseLitresFromNote(note?: string): number | null {
+  const line = note?.split('\n').find((part) => part.startsWith('litres:'));
+  const value = line ? Number(line.slice('litres:'.length).trim().replace(',', '.')) : NaN;
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function noteWithLitres(note: string | undefined, litres: number | null): string {
+  const lines = (note ?? '').split('\n').filter((line) => line && !line.startsWith('litres:'));
+  if (litres != null) lines.push(`litres:${litres}`);
+  return lines.join('\n');
+}
+
+const formatLitres = (litres: number) =>
+  litres.toLocaleString('fr-CA', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
 
 const detailTimeValuePressable = { alignSelf: 'flex-end' as const, paddingHorizontal: 4, paddingVertical: 2 };
 
@@ -589,7 +615,50 @@ function buildTransactionDetailSections(
     ].filter(Boolean) as DetailSection['rows'],
   };
 
+  // Gas: litres (editable) and the price per litre worked out from the amount.
+  const litres = parseLitresFromNote(tx.note);
+  const fuelSection: DetailSection | null = isFuelTransaction(tx)
+    ? {
+        title: 'Essence',
+        rows: [
+          {
+            label: 'Litres',
+            value: litres != null ? `${formatLitres(litres)} L` : 'Ajouter',
+            icon: 'water-outline' as const,
+            ...(dateEditor?.onSaveLitres
+              ? {
+                  valueContent: (
+                    <EditableField
+                      type="text"
+                      value={litres != null ? formatLitres(litres) : ''}
+                      onSave={dateEditor.onSaveLitres}
+                      allowEmpty
+                      align="right"
+                      keyboardType="decimal-pad"
+                      placeholder="Ajouter"
+                      accessibilityLabel="Modifier les litres"
+                      containerStyle={detailRowEditableContainer}
+                      textStyle={detailRowSelectTextStyle}
+                    />
+                  ),
+                }
+              : null),
+          },
+          ...(litres != null && tx.amount > 0
+            ? [
+                {
+                  label: 'Prix au litre',
+                  value: `${(tx.amount / litres).toLocaleString('fr-CA', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}$/L`,
+                  icon: 'speedometer-outline' as const,
+                },
+              ]
+            : []),
+        ],
+      }
+    : null;
+
   const sections = [transactionSection];
+  if (fuelSection) sections.push(fuelSection);
   if (transferSection) sections.push(transferSection);
   else if (compteSection.rows.length > 0) sections.push(compteSection);
   if (categorySection.rows.length > 0) sections.push(categorySection);
@@ -599,7 +668,7 @@ function buildTransactionDetailSections(
 
 const NOTE_METADATA_PREFIXES = [
   'compte:', 'transfert:', 'asset:', 'goal:', 'articles:',
-  'raison:', 'source:', 'contact:', 'destinataire:', 'expediteur:', 'motif:',
+  'raison:', 'source:', 'contact:', 'destinataire:', 'expediteur:', 'motif:', 'litres:',
 ];
 
 function parseVisibleNoteText(note: string | undefined): string {
@@ -1508,6 +1577,20 @@ export default function TransactionDetailScreen() {
     [categories, persistTransactionUpdate, transaction],
   );
 
+  const handleSaveLitres = useCallback(
+    async (raw: string) => {
+      if (!transaction) return;
+      const cleaned = raw.replace(/\s/g, '').replace(',', '.').replace(/[^0-9.]/g, '');
+      const value = cleaned ? Number(cleaned) : null;
+      if (value != null && (!Number.isFinite(value) || value <= 0 || value > 2000)) {
+        Alert.alert('Litres invalides', 'Entre un nombre de litres, par exemple 42,5.');
+        throw new HandledSaveError();
+      }
+      await persistTransactionUpdate({ note: noteWithLitres(transaction.note, value) });
+    },
+    [persistTransactionUpdate, transaction],
+  );
+
   const handleSaveDate = useCallback(
     async (newDayYmd: string) => {
       if (!transaction) return;
@@ -1921,8 +2004,9 @@ export default function TransactionDetailScreen() {
       dateValue: transaction.date,
       onSaveDate: handleSaveDate,
       onOpenTime: () => setTimePickerOpen(true),
+      onSaveLitres: handleSaveLitres,
     };
-  }, [handleSaveDate, transaction]);
+  }, [handleSaveDate, handleSaveLitres, transaction]);
 
   const handleSaveTime = useCallback(
     async (hour: number, minute: number) => {
