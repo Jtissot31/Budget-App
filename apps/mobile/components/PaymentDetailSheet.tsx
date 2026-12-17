@@ -136,6 +136,19 @@ function formatPaymentDetailDate(isoDate: string): string {
   return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+function frequencyPeriodShort(frequency: RecurringPaymentFrequency): string {
+  switch (frequency) {
+    case 'weekly':
+      return 'sem.';
+    case 'biweekly':
+      return '2 sem.';
+    case 'yearly':
+      return 'an';
+    default:
+      return 'mois';
+  }
+}
+
 export function PaymentDetailSheet({ detail, onClose, onDeleted }: Props) {
   const router = useRouter();
   const { colors } = useAppTheme();
@@ -718,6 +731,7 @@ export function PaymentDetailSheet({ detail, onClose, onDeleted }: Props) {
     ? formatRecurringPaymentAmount(displayAmount, displayKind)
     : formatDisplayMoneyAbsolute(displayAmount);
   const amountDirection = recurringPaymentAmountDirection(displayKind);
+  const showPerPeriodAmount = Boolean(detail.recurring) && !isEstimatedPayRow;
   const displayName = inlinePayment?.name ?? detail.name;
 
   const onSaveRecurring = async () => {
@@ -829,14 +843,29 @@ export function PaymentDetailSheet({ detail, onClose, onDeleted }: Props) {
               ) : null}
             </View>
 
-            <TransactionAmountLabel
-              amount={formattedAmount}
-              direction={amountDirection}
-              color={amountTint}
-              textStyle={detailHeroAmount}
-              containerStyle={styles.heroAmountContainer}
-              showDirectionIcon
-            />
+            {showPerPeriodAmount ? (
+              <View style={styles.perPeriodRow}>
+                <Text
+                  style={[detailHeroAmount, styles.perPeriodAmount, { color: amountTint }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.6}>
+                  {formattedAmount}
+                  <Text style={[styles.perPeriodSuffix, { color: colors.textSecondary }]}>
+                    {` / ${frequencyPeriodShort(displayFrequency)}`}
+                  </Text>
+                </Text>
+              </View>
+            ) : (
+              <TransactionAmountLabel
+                amount={formattedAmount}
+                direction={amountDirection}
+                color={amountTint}
+                textStyle={detailHeroAmount}
+                containerStyle={styles.heroAmountContainer}
+                showDirectionIcon
+              />
+            )}
           </View>
 
           {isEstimatedPayRow ? (
@@ -1039,6 +1068,19 @@ function createStyles(colors: AppColors) {
     heroSubtitle: {
       ...typographyKit.microMedium,
       color: colors.textMuted,
+    },
+    perPeriodRow: {
+      alignSelf: 'stretch',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    perPeriodAmount: {
+      textAlign: 'center',
+    },
+    perPeriodSuffix: {
+      ...jakartaExtraBoldText,
+      fontSize: 22,
+      letterSpacing: -0.2,
     },
     heroAmountContainer: {
       justifyContent: 'center',
