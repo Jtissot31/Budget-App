@@ -4,7 +4,6 @@ import { AppIcon } from '@/components/icons/AppIcon';
 import { FitText, PressScale } from '@/components/kit';
 import { CountdownTag, ShortfallChip, countdownLabel } from '@/components/payments/PaymentTags';
 import { jakartaMediumText, jakartaSemiboldText, moneyAmountTypography } from '@/constants/theme';
-import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
 
 const SHORTFALL_AMBER = '#F59E0B';
