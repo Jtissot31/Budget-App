@@ -154,9 +154,17 @@ type DateFieldEditor = {
   onOpenTime?: () => void;
   /** Saves the litres of a fuel purchase (stored as a « litres: » note line). */
   onSaveLitres?: (litres: string) => Promise<void>;
+  /** Saves a price per litre: litres = amount ÷ price. */
+  onSavePricePerLitre?: (price: string) => Promise<void>;
+  /** Value colour for custom value content (the Heure text). */
+  textColor?: string;
 };
 
 const FUEL_STATION_RE = /petro[- ]?canada|esso|shell|ultramar|irving|sonic|crevier|olco|husky|chevron|costco essence|harnois/i;
+function formatPricePerLitre(price: number): string {
+  return price.toLocaleString('fr-CA', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+}
+
 const FUEL_CATEGORY_RE = /essence|carburant|gaz\b|fuel/i;
 
 /** Gas purchase: fuel category, or a known station name. */
@@ -532,7 +540,7 @@ function buildTransactionDetailSections(
                   hitSlop={8}
                   style={detailTimeValuePressable}
                 >
-                  <Text style={detailRowSelectTextStyle}>{formatTransactionTime(tx.date)}</Text>
+                  <Text style={[detailRowSelectTextStyle, { color: dateEditor.textColor }]}>{formatTransactionTime(tx.date)}</Text>
                 </Pressable>
               ),
             }
@@ -644,12 +652,30 @@ function buildTransactionDetailSections(
                 }
               : null),
           },
-          ...(litres != null && tx.amount > 0
+          ...(tx.amount > 0
             ? [
                 {
                   label: 'Prix au litre',
-                  value: `${(tx.amount / litres).toLocaleString('fr-CA', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}$/L`,
+                  value: litres != null ? `${formatPricePerLitre(tx.amount / litres)}$/L` : 'Ajouter',
                   icon: 'speedometer-outline' as const,
+                  ...(dateEditor?.onSavePricePerLitre
+                    ? {
+                        valueContent: (
+                          <EditableField
+                            type="text"
+                            value={litres != null ? formatPricePerLitre(tx.amount / litres) : ''}
+                            onSave={dateEditor.onSavePricePerLitre}
+                            allowEmpty
+                            align="right"
+                            keyboardType="decimal-pad"
+                            placeholder="Ajouter"
+                            accessibilityLabel="Modifier le prix au litre"
+                            containerStyle={detailRowEditableContainer}
+                            textStyle={detailRowSelectTextStyle}
+                          />
+                        ),
+                      }
+                    : null),
                 },
               ]
             : []),
@@ -1591,6 +1617,25 @@ export default function TransactionDetailScreen() {
     [persistTransactionUpdate, transaction],
   );
 
+  const handleSavePricePerLitre = useCallback(
+    async (raw: string) => {
+      if (!transaction) return;
+      const cleaned = raw.replace(/\s/g, '').replace(',', '.').replace(/[^0-9.]/g, '');
+      if (!cleaned) {
+        await persistTransactionUpdate({ note: noteWithLitres(transaction.note, null) });
+        return;
+      }
+      const price = Number(cleaned);
+      if (!Number.isFinite(price) || price <= 0 || price > 10 || transaction.amount <= 0) {
+        Alert.alert('Prix invalide', 'Entre le prix au litre, par exemple 1,609.');
+        throw new HandledSaveError();
+      }
+      const litres = Math.round((transaction.amount / price) * 100) / 100;
+      await persistTransactionUpdate({ note: noteWithLitres(transaction.note, litres) });
+    },
+    [persistTransactionUpdate, transaction],
+  );
+
   const handleSaveDate = useCallback(
     async (newDayYmd: string) => {
       if (!transaction) return;
@@ -2005,8 +2050,10 @@ export default function TransactionDetailScreen() {
       onSaveDate: handleSaveDate,
       onOpenTime: () => setTimePickerOpen(true),
       onSaveLitres: handleSaveLitres,
+      onSavePricePerLitre: handleSavePricePerLitre,
+      textColor: colors.text,
     };
-  }, [handleSaveDate, handleSaveLitres, transaction]);
+  }, [colors.text, handleSaveDate, handleSaveLitres, handleSavePricePerLitre, transaction]);
 
   const handleSaveTime = useCallback(
     async (hour: number, minute: number) => {
