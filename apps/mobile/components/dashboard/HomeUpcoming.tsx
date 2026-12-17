@@ -92,7 +92,7 @@ export function NextPayments({
         return (
           <PaymentTile
             key={`${bill.sourceId ?? bill.name}:${dateKey}`}
-            leading={<PayIcon bill={bill} />}
+            leading={<PayIcon bill={bill} size={40} />}
             name={bill.name}
             subtitle={bill.account || undefined}
             amount={`−${formatDisplayMoneyAbsolute(bill.amount)}`}

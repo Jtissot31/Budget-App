@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { FitText, PressScale } from '@/components/kit';
-import { CountdownTag, ShortfallChip } from '@/components/payments/PaymentTags';
+import { CountdownTag, ShortfallChip, countdownLabel } from '@/components/payments/PaymentTags';
 import { jakartaMediumText, jakartaSemiboldText, moneyAmountTypography } from '@/constants/theme';
 import { tapHaptic } from '@/lib/haptics';
 import { useAppTheme } from '@/lib/themeContext';
@@ -10,7 +10,8 @@ import { useAppTheme } from '@/lib/themeContext';
  * One payment, the same layout everywhere (the big « Prochain paiement » of Accueil):
  *   tags on top: shortfall on the left, day on the right;
  *   then logo · name over payment method · amount, all on one centre line.
- * `hero` is the larger featured size; `row` the list size.
+ * `hero` is the larger featured size; `row` is compact: day over the amount,
+ * shortfall under the name, smaller type and padding.
  */
 export function PaymentTile({
   leading,
@@ -62,7 +63,7 @@ export function PaymentTile({
       style={[hero ? styles.hero : styles.row, style]}
     >
       {eyebrow ? <Text style={[styles.eyebrow, { color: colors.textMuted }]}>{eyebrow}</Text> : null}
-      {showTags ? (
+      {hero && showTags ? (
         <View style={[styles.tags, hero ? styles.tagsHero : null]}>
           {shortfall > 0 ? <ShortfallChip amount={shortfall} /> : <View />}
           {days !== undefined ? <CountdownTag days={days} dateKey={dateKey} /> : null}
@@ -73,8 +74,8 @@ export function PaymentTile({
         <View style={styles.copy}>
           <FitText
             style={[styles.name, jakartaSemiboldText, { color: colors.text }]}
-            fontSize={hero ? 16 : 15}
-            lineHeight={hero ? 21 : 20}
+            fontSize={hero ? 16 : 14.5}
+            lineHeight={hero ? 21 : 19}
             minScale={0.7}
           >
             {name}
@@ -84,7 +85,13 @@ export function PaymentTile({
               {subtitle}
             </Text>
           ) : null}
+          {!hero && shortfall > 0 ? (
+            <View style={styles.rowChip}>
+              <ShortfallChip amount={shortfall} />
+            </View>
+          ) : null}
         </View>
+        {hero ? (
         <Text
           style={[
             moneyAmountTypography(hero ? { tier: 'stat', fontSize: 22, lineHeight: 27 } : { tier: 'stat', fontSize: 17, lineHeight: 22 }),
@@ -95,6 +102,24 @@ export function PaymentTile({
         >
           {amount}
         </Text>
+        ) : (
+          <View style={styles.rowRight}>
+            {showTag ? (
+              <Text style={[styles.rowDay, { color: colors.textSecondary }]} numberOfLines={1}>
+                {countdownLabel(days, dateKey)}
+              </Text>
+            ) : null}
+            <Text
+              style={[
+                moneyAmountTypography({ tier: 'stat', fontSize: 16, lineHeight: 21 }),
+                { color: amountColor ?? colors.text },
+              ]}
+              numberOfLines={1}
+            >
+              {amount}
+            </Text>
+          </View>
+        )}
       </View>
     </PressScale>
   );
@@ -102,7 +127,10 @@ export function PaymentTile({
 
 const styles = StyleSheet.create({
   hero: { padding: 16 },
-  row: { paddingVertical: 14, paddingHorizontal: 16 },
+  row: { paddingVertical: 12, paddingHorizontal: 14 },
+  rowRight: { flexShrink: 0, alignItems: 'flex-end' },
+  rowDay: { ...jakartaSemiboldText, fontSize: 12.5, lineHeight: 16, marginBottom: 2 },
+  rowChip: { flexDirection: 'row', marginTop: 6 },
   eyebrow: { ...jakartaSemiboldText, fontSize: 12, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 10 },
   tags: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 },
   tagsHero: { marginBottom: 12 },
