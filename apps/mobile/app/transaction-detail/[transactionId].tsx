@@ -115,6 +115,7 @@ import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { parseFormattedNumber } from '@/lib/formatNumber';
 import { toLocalDateInputValue } from '@/lib/localDateInput';
 import { getTransactionInsight, TRANSIT_MERCHANT } from '@/lib/transactionInsight';
+import { reloadMerchantOverrides, useMerchantOverrideMap } from '@/hooks/useMerchantOverrideMap';
 import { tapHaptic, successHaptic } from '@/lib/haptics';
 import { dataEvents } from '@/lib/events';
 import { useAppTheme } from '@/lib/themeContext';
@@ -124,7 +125,7 @@ import {
   countPaymentAccountUsage,
   sortByPaymentAccountUsage,
 } from '@/lib/paymentAccountUsage';
-import type { Category, MerchantOverride, SavingsGoal, SimulatedAccount, Transaction } from '@/types';
+import type { Category, SavingsGoal, SimulatedAccount, Transaction } from '@/types';
 
 type PaymentAccountOption = SettingsPickerOption<string>;
 
@@ -1392,20 +1393,10 @@ export default function TransactionDetailScreen() {
   const { colors } = useAppTheme();
   const [transaction, setTransaction] = useState<Transaction | null>(null);
   const [logoEditTarget, setLogoEditTarget] = useState<MerchantEditTarget | null>(null);
-  // The merchant's saved logo / icon: the avatar must show it (and follow a change made here).
-  const [merchantOverride, setMerchantOverride] = useState<MerchantOverride | null>(null);
+  // The merchant's saved logo / icon from the shared in-memory map: shown at once, follows a save.
+  const merchantOverrideMap = useMerchantOverrideMap();
   const merchantKey = transaction && transaction.type !== 'transfer' ? normalizeMerchantKey(transaction.label.trim()) : '';
-  const refreshMerchantOverride = useCallback(async () => {
-    if (!merchantKey) {
-      setMerchantOverride(null);
-      return;
-    }
-    const overrides = await getMerchantOverrides();
-    setMerchantOverride(overrides.find((item) => normalizeMerchantKey(item.originalName) === merchantKey) ?? null);
-  }, [merchantKey]);
-  useEffect(() => {
-    void refreshMerchantOverride();
-  }, [refreshMerchantOverride]);
+  const merchantOverride = merchantKey ? merchantOverrideMap.get(merchantKey) ?? null : null;
   const [timePickerOpen, setTimePickerOpen] = useState(false);
   // One tap on the logo opens the merchant's logo options.
   const openLogoEditor = async () => {
@@ -2327,7 +2318,7 @@ export default function TransactionDetailScreen() {
             transactionMerchantNames={transaction ? [transaction.label] : []}
             onClose={() => setLogoEditTarget(null)}
             onSaved={async () => {
-              await refreshMerchantOverride();
+              await reloadMerchantOverrides();
               await load();
             }}
           />

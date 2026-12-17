@@ -19,7 +19,15 @@ import {
 } from '@/lib/accountTransactionFlow';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
-import { getLocalMerchantLogoAsset, getMerchantLogoUrls } from '@/lib/merchantLogo';
+import { MdiIcon } from '@/components/MdiIcon';
+import { useMerchantOverrideMap } from '@/hooks/useMerchantOverrideMap';
+import {
+  getLocalMerchantLogoAsset,
+  getMerchantLogoUrls,
+  normalizeMerchantKey,
+  resolveTransactionMerchantLogo,
+} from '@/lib/merchantLogo';
+import type { MdiIconName } from '@/lib/mdiIconCatalog';
 import { userPickedIconLogoInset, userPickedIconLogoSize } from '@/lib/userPickedIcon';
 import { useInNestedCard } from '@/components/proto/ProtoGlassCard';
 import { useAppTheme } from '@/lib/themeContext';
@@ -76,20 +84,33 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
     );
   }, [accounts, isTransfer, savingsGoals, transaction]);
 
+  // The logo / icon the user picked for this merchant wins over the automatic one.
+  const overrideMap = useMerchantOverrideMap();
+  const merchantOverride = isTransfer ? undefined : overrideMap.get(normalizeMerchantKey(transaction.label));
+  const resolvedOverride = useMemo(
+    () => (merchantOverride ? resolveTransactionMerchantLogo(transaction.label, merchantOverride) : null),
+    [merchantOverride, transaction.label],
+  );
+  const manualChoice = merchantOverride?.useAutoLogo === false;
+  const manualIcon = (resolvedOverride?.manualIcon ?? (merchantOverride?.icon || null)) as MdiIconName | null;
+
   const localLogoAsset = useMemo(() => {
-    if (isTransfer) return null;
+    if (isTransfer || manualChoice) return null;
     return getLocalMerchantLogoAsset(transaction.label);
-  }, [isTransfer, transaction.label]);
+  }, [isTransfer, manualChoice, transaction.label]);
 
   const merchantLogoUrls = useMemo(() => {
     if (isTransfer) return [] as string[];
+    const savedLogo = resolvedOverride?.logoUrl ?? null;
+    if (manualChoice) return savedLogo ? [savedLogo] : ([] as string[]);
     // Prefer remote candidates only — bundled assets load via `asset` module id.
     // getMerchantLogoUrls still includes a Metro URI for locals; skip those when we
     // already have a require() module (avoids the flaky Asset.uri path).
-    const urls = getMerchantLogoUrls(transaction.label);
+    const auto = getMerchantLogoUrls(transaction.label);
+    const urls = savedLogo ? [savedLogo, ...auto.filter((url) => url !== savedLogo)] : auto;
     if (localLogoAsset == null) return urls;
     return urls.filter((url) => /^https?:\/\//i.test(url));
-  }, [isTransfer, localLogoAsset, transaction.label]);
+  }, [isTransfer, localLogoAsset, manualChoice, resolvedOverride, transaction.label]);
 
   const [logoSourceIndex, setLogoSourceIndex] = useState(0);
   const [localFailed, setLocalFailed] = useState(false);
@@ -167,6 +188,8 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
               }}
             />
           </View>
+        ) : manualIcon ? (
+          <MdiIcon name={manualIcon} size={ICON_GLYPH_FALLBACK} color={colors.text} />
         ) : isIncome ? (
           <IncomeIcon size={ICON_GLYPH_FALLBACK} color={colors.textMuted} />
         ) : (

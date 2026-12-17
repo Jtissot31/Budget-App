@@ -236,45 +236,9 @@ export function MerchantEditModal({
 
   if (!merchant) return null;
 
-  return (
-    <Modal
-      visible={visible}
-      animationType="fade"
-      transparent
-      onRequestClose={showDeleteConfirm ? () => setShowDeleteConfirm(false) : onClose}
-    >
-      <View style={styles.modalBackdrop}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <View
-          style={[
-            styles.sheet,
-            {
-              // Opaque: the card tone is translucent and let the page show through.
-              backgroundColor: colors.background,
-              paddingBottom: Math.max(bottomInset || insets.bottom, spacing.md),
-            },
-          ]}
-        >
-          <View style={styles.modalHandle} />
-          <View style={styles.modalTitleRow}>
-            <Text style={[styles.formTitle, { color: colors.text }]} numberOfLines={1}>
-              {isCreate ? 'Ajouter un marchand' : 'Modifier le marchand'}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Fermer"
-              style={[styles.closeBtn, { backgroundColor: colors.surfaceElevated }]}
-              onPress={onClose}
-            >
-              <AppIcon family="ionicons" name="close" size={20} color={colors.text} />
-            </Pressable>
-          </View>
-
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.modalContent}
-          >
+  const iconTabOpen = !isCreate && pickerTab === 'icon';
+  const content = (
+    <>
             {/* Identity: the current logo next to the name, one tile. */}
             <View style={[styles.card, { backgroundColor: colors.containerBackground }]}>
               <View style={[styles.identityTile, { backgroundColor: colors.surfaceElevated }]}>
@@ -454,7 +418,55 @@ export function MerchantEditModal({
                 <Text style={[styles.deleteText, { color: destructiveIconColor(isLight) }]}>Retirer de la liste</Text>
               </Pressable>
             ) : null}
-          </ScrollView>
+    </>
+  );
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="fade"
+      transparent
+      onRequestClose={showDeleteConfirm ? () => setShowDeleteConfirm(false) : onClose}
+    >
+      <View style={styles.modalBackdrop}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View
+          style={[
+            styles.sheet,
+            {
+              // Opaque: the card tone is translucent and let the page show through.
+              backgroundColor: colors.background,
+              paddingBottom: Math.max(bottomInset || insets.bottom, spacing.md),
+            },
+          ]}
+        >
+          <View style={styles.modalHandle} />
+          <View style={styles.modalTitleRow}>
+            <Text style={[styles.formTitle, { color: colors.text }]} numberOfLines={1}>
+              {isCreate ? 'Ajouter un marchand' : 'Modifier le marchand'}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Fermer"
+              style={[styles.closeBtn, { backgroundColor: colors.surfaceElevated }]}
+              onPress={onClose}
+            >
+              <AppIcon family="ionicons" name="close" size={20} color={colors.text} />
+            </Pressable>
+          </View>
+
+          {/* The icon grid is a FlatList: never inside a ScrollView. Everything fits then, so a plain View. */}
+          {iconTabOpen ? (
+            <View style={styles.modalContent}>{content}</View>
+          ) : (
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.modalContent}
+            >
+              {content}
+            </ScrollView>
+          )}
         </View>
 
         <ConfirmDeleteModal

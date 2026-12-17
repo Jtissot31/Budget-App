@@ -31,6 +31,7 @@ import { pressableRowMotionStyle } from '@/constants/motionKit';
 import { tapHaptic } from '@/lib/haptics';
 import { userPickedIconLogoSize } from '@/lib/userPickedIcon';
 import { useAppTheme } from '@/lib/themeContext';
+import { useMerchantOverrideMap } from '@/hooks/useMerchantOverrideMap';
 
 const EMBEDDED_ICON_WELL_SIZE = 40;
 const EMBEDDED_ROW_TITLE_SIZE = 15.5;
@@ -139,9 +140,11 @@ const TransactionRowBase = memo(function TransactionRowBase({
     ? styles.embeddedAmount
     : transactionRowAmountTypography();
   const embeddedAmountDirection = embedded ? 'neutral' : direction;
-  const merchantOverride = merchantOverrideByLabel
-    ? getMerchantOverrideForLabel(transaction.label, merchantOverrideByLabel)
-    : undefined;
+  // The user's saved logos everywhere (Activité, accounts…), not only where a screen passes them.
+  const sharedOverrides = useMerchantOverrideMap();
+  const merchantOverride = isTransfer
+    ? undefined
+    : getMerchantOverrideForLabel(transaction.label, merchantOverrideByLabel ?? sharedOverrides);
   const framelessLogo =
     embedded &&
     shouldFramelessMerchantLogo(transaction, {
