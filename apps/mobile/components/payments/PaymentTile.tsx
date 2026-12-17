@@ -3,7 +3,10 @@ import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-na
 import { FitText, PressScale } from '@/components/kit';
 import { CountdownTag, ShortfallChip, countdownLabel } from '@/components/payments/PaymentTags';
 import { jakartaMediumText, jakartaSemiboldText, moneyAmountTypography } from '@/constants/theme';
+import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
+
+const SHORTFALL_AMBER = '#F59E0B';
 import { useAppTheme } from '@/lib/themeContext';
 
 /**
@@ -80,15 +83,16 @@ export function PaymentTile({
           >
             {name}
           </FitText>
-          {subtitle ? (
+          {/* Compact rows all keep two lines: a shortfall joins the method line, in amber. */}
+          {subtitle || (!hero && shortfall > 0) ? (
             <Text style={[styles.sub, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
               {subtitle}
+              {!hero && shortfall > 0 ? (
+                <Text style={[jakartaSemiboldText, { color: SHORTFALL_AMBER }]}>
+                  {`${subtitle ? ' · ' : ''}Manque ${formatDisplayMoneyAbsolute(Math.ceil(shortfall))}`}
+                </Text>
+              ) : null}
             </Text>
-          ) : null}
-          {!hero && shortfall > 0 ? (
-            <View style={styles.rowChip}>
-              <ShortfallChip amount={shortfall} />
-            </View>
           ) : null}
         </View>
         {hero ? (
@@ -130,7 +134,6 @@ const styles = StyleSheet.create({
   row: { paddingVertical: 12, paddingHorizontal: 14 },
   rowRight: { flexShrink: 0, alignItems: 'flex-end' },
   rowDay: { ...jakartaSemiboldText, fontSize: 12.5, lineHeight: 16, marginBottom: 2 },
-  rowChip: { flexDirection: 'row', marginTop: 6 },
   eyebrow: { ...jakartaSemiboldText, fontSize: 12, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 10 },
   tags: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 },
   tagsHero: { marginBottom: 12 },
