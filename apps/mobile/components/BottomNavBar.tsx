@@ -198,7 +198,7 @@ export function AppBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarP
             glow
             style={styles.voiceFab}
           >
-            <AppIcon family="ionicons" name="sparkles" size={22} color="#FFFFFF" />
+            <AppIcon family="ionicons" name="sparkles" size={22} color={colors.background} />
           </GlassFab>
         </FabAutoHide>
       ) : null}
@@ -210,7 +210,7 @@ export function AppBottomTabBar({ state, emitter, navigateToTab }: BottomTabBarP
             glow
             style={styles.homeVoiceFab}
           >
-            <AppIcon family="ionicons" name="sparkles" size={22} color="#FFFFFF" />
+            <AppIcon family="ionicons" name="sparkles" size={22} color={colors.background} />
           </GlassFab>
         </FabAutoHide>
       ) : null}

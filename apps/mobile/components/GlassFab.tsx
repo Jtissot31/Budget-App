@@ -15,7 +15,6 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { TabBarDynamicBlur } from '@/components/tabbar/TabBarDynamicBlur';
 import {
   TRANSACTIONS_FAB_GLOW_BLUR,
@@ -37,7 +36,7 @@ type Props = {
    * green fill disk; glyph color comes from children.
    */
   tone?: 'accentGreen' | 'neutral';
-  /** Verre liquide avec un reflet bleu dedans : bouton assistant, plus visible que le verre neutre. */
+  /** Bouton assistant : disque plein couleur du texte (blanc en sombre), plus visible que le verre neutre. */
   glow?: boolean;
 };
 
@@ -127,28 +126,13 @@ export function GlassFab({
           {
             borderRadius: cornerRadius,
             borderWidth: StyleSheet.hairlineWidth,
-            borderColor: glow ? 'rgba(140, 190, 255, 0.55)' : outlineColor,
+            borderColor: glow ? 'transparent' : outlineColor,
           },
         ]}
       />
       {glow ? (
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: cornerRadius, overflow: 'hidden' }]}>
-          {/* Reflet bleu qui traverse le verre, du haut-gauche vers le bas-droit. */}
-          <LinearGradient
-            colors={['rgba(70, 150, 255, 0.55)', 'rgba(70, 150, 255, 0.14)', 'rgba(120, 90, 255, 0.28)']}
-            locations={[0, 0.55, 1]}
-            start={{ x: 0.1, y: 0 }}
-            end={{ x: 0.9, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-          {/* Éclat spéculaire en haut, comme une bulle de verre. */}
-          <LinearGradient
-            colors={['rgba(255, 255, 255, 0.32)', 'rgba(255, 255, 255, 0)']}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 0.5 }}
-            style={StyleSheet.absoluteFill}
-          />
-        </View>
+        // Assistant: a plain solid disc in the text tone (white on dark), the app's primary-button look.
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: cornerRadius, backgroundColor: colors.text }]} />
       ) : null}
       <View pointerEvents="none" style={styles.content}>
         {children}
