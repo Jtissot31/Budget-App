@@ -114,7 +114,7 @@ import { HandledSaveError } from '@/lib/editableSaveError';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { parseFormattedNumber } from '@/lib/formatNumber';
 import { toLocalDateInputValue } from '@/lib/localDateInput';
-import { getTransactionInsight } from '@/lib/transactionInsight';
+import { getTransactionInsight, TRANSIT_MERCHANT } from '@/lib/transactionInsight';
 import { tapHaptic, successHaptic } from '@/lib/haptics';
 import { dataEvents } from '@/lib/events';
 import { useAppTheme } from '@/lib/themeContext';
@@ -124,7 +124,7 @@ import {
   countPaymentAccountUsage,
   sortByPaymentAccountUsage,
 } from '@/lib/paymentAccountUsage';
-import type { Category, SavingsGoal, SimulatedAccount, Transaction } from '@/types';
+import type { Category, MerchantOverride, SavingsGoal, SimulatedAccount, Transaction } from '@/types';
 
 type PaymentAccountOption = SettingsPickerOption<string>;
 
@@ -160,7 +160,7 @@ type DateFieldEditor = {
   textColor?: string;
 };
 
-const FUEL_STATION_RE = /petro[- ]?canada|esso|shell|ultramar|irving|sonic|crevier|olco|husky|chevron|costco essence|harnois/i;
+const FUEL_STATION_RE = /petro[- ]?canada|\besso\b|\bshell\b|ultramar|irving|\bsonic\b|crevier|\bolco\b|husky|chevron|costco (essence|gas)|harnois|pioneer|station[- ]service|\bessence\b|\bcarburant\b/i;
 function formatPricePerLitre(price: number): string {
   return price.toLocaleString('fr-CA', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 }
@@ -168,9 +168,13 @@ function formatPricePerLitre(price: number): string {
 const FUEL_CATEGORY_RE = /essence|carburant|gaz\b|fuel/i;
 
 /** Gas purchase: fuel category, or a known station name. */
-function isFuelTransaction(tx: Pick<Transaction, 'type' | 'label' | 'categoryName'>): boolean {
+function isFuelTransaction(tx: Pick<Transaction, 'type' | 'label' | 'categoryName' | 'note'>): boolean {
   if (tx.type !== 'expense') return false;
-  return FUEL_CATEGORY_RE.test(tx.categoryName ?? '') || FUEL_STATION_RE.test(tx.label ?? '');
+  if (FUEL_STATION_RE.test(tx.label ?? '') || parseLitresFromNote(tx.note) != null) return true;
+  if (TRANSIT_MERCHANT.test(tx.label ?? '')) return false;
+  // Only a gas station: « Transport / essence » also holds the bus, parking, repairs…
+  const category = tx.categoryName ?? '';
+  return FUEL_CATEGORY_RE.test(category) && !/transport/i.test(category);
 }
 
 function parseLitresFromNote(note?: string): number | null {
@@ -1388,6 +1392,20 @@ export default function TransactionDetailScreen() {
   const { colors } = useAppTheme();
   const [transaction, setTransaction] = useState<Transaction | null>(null);
   const [logoEditTarget, setLogoEditTarget] = useState<MerchantEditTarget | null>(null);
+  // The merchant's saved logo / icon: the avatar must show it (and follow a change made here).
+  const [merchantOverride, setMerchantOverride] = useState<MerchantOverride | null>(null);
+  const merchantKey = transaction && transaction.type !== 'transfer' ? normalizeMerchantKey(transaction.label.trim()) : '';
+  const refreshMerchantOverride = useCallback(async () => {
+    if (!merchantKey) {
+      setMerchantOverride(null);
+      return;
+    }
+    const overrides = await getMerchantOverrides();
+    setMerchantOverride(overrides.find((item) => normalizeMerchantKey(item.originalName) === merchantKey) ?? null);
+  }, [merchantKey]);
+  useEffect(() => {
+    void refreshMerchantOverride();
+  }, [refreshMerchantOverride]);
   const [timePickerOpen, setTimePickerOpen] = useState(false);
   // One tap on the logo opens the merchant's logo options.
   const openLogoEditor = async () => {
@@ -2308,7 +2326,10 @@ export default function TransactionDetailScreen() {
             showDelete={false}
             transactionMerchantNames={transaction ? [transaction.label] : []}
             onClose={() => setLogoEditTarget(null)}
-            onSaved={load}
+            onSaved={async () => {
+              await refreshMerchantOverride();
+              await load();
+            }}
           />
           <ScrollView
             ref={scrollRef}
@@ -2342,7 +2363,7 @@ export default function TransactionDetailScreen() {
                         accessibilityLabel="Changer le logo"
                         hitSlop={6}
                       >
-                        <TransactionAvatar transaction={transaction} contactPhotoUri={contactPhotoUri} size={isTransfer ? 46 : 56} />
+                        <TransactionAvatar transaction={transaction} contactPhotoUri={contactPhotoUri} merchantOverride={merchantOverride} size={isTransfer ? 46 : 56} />
                       </Pressable>
                       <View style={styles.heroIdentityCopy}>
                         <EditableField

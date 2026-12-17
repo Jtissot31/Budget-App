@@ -11,30 +11,23 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { DashboardSectionLabel } from '@/components/DashboardSectionLabel';
 import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal';
-import { IconFrame, LogoIconFrame } from '@/components/IconFrame';
+import { LogoIconFrame } from '@/components/IconFrame';
+import { MdiIcon } from '@/components/MdiIcon';
 import { MdiIconPicker } from '@/components/MdiIconPicker';
 import { PrimarySaveButton } from '@/components/PrimarySaveButton';
 import { ThemedFormMessage } from '@/components/ThemedFormMessage';
 import {
   destructiveIconColor,
-  destructiveTextActionStyle,
-  ICON_WELL_SIZE,
   jakartaBoldText,
-  jakartaExtraBoldText,
-  jakartaMediumText,
   jakartaSemiboldText,
   radius,
   spacing,
-  subtleDeleteButtonStyle,
-  typography,
 } from '@/constants/theme';
 import { formValidationError, type FormFeedback } from '@/lib/formFeedback';
 import {
   getMerchantLogoUrl,
   normalizeMerchantKey,
-  POPULAR_MERCHANT_LOGO_OPTIONS,
   searchMerchantNameSuggestions,
 } from '@/lib/merchantLogo';
 import { persistMerchantLogoUri } from '@/lib/merchantLogoStorage';
@@ -43,7 +36,6 @@ import { EXPENSE_MDI_ICON, type MdiIconName } from '@/lib/mdiIconCatalog';
 import { successHaptic, tapHaptic } from '@/lib/haptics';
 import { pickReceiptFromGallery } from '@/lib/receiptCapture';
 import { upsertMerchantOverride } from '@/lib/db';
-import { userPickedIconWellStyle } from '@/lib/userPickedIcon';
 import { useAppTheme } from '@/lib/themeContext';
 import type { MerchantOverride } from '@/types';
 
@@ -94,26 +86,12 @@ export function MerchantEditModal({
   const [selectedLogoUrl, setSelectedLogoUrl] = useState<string | null>(null);
   const [customLogoUri, setCustomLogoUri] = useState<string | null>(null);
   const [selectedIcon, setSelectedIcon] = useState<MdiIconName>(EXPENSE_MDI_ICON);
-  const [showLogoPicker, setShowLogoPicker] = useState(false);
+  const [pickerTab, setPickerTab] = useState<'logo' | 'icon'>('logo');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [feedback, setFeedback] = useState<FormFeedback | null>(null);
   const [importingLogo, setImportingLogo] = useState(false);
   // Name suggestions only once the name is being typed, not on opening the sheet.
   const [nameEditing, setNameEditing] = useState(false);
-  // Logo grid fills the width: measured once, then as many columns as fit.
-  const [pickerWidth, setPickerWidth] = useState(0);
-  const LOGO_GAP = 8;
-  const logoColumns = pickerWidth > 0 ? Math.max(4, Math.floor((pickerWidth + LOGO_GAP) / (60 + LOGO_GAP))) : 5;
-  const logoCell = pickerWidth > 0 ? Math.floor((pickerWidth - LOGO_GAP * (logoColumns - 1)) / logoColumns) : 58;
-  // Pharmaprix and Shoppers share a logo: show each picture once.
-  const popularLogos = useMemo(() => {
-    const seen = new Set<string>();
-    return POPULAR_MERCHANT_LOGO_OPTIONS.filter((option) => {
-      if (!option.logoUrl || seen.has(option.logoUrl) || option.label === 'Shoppers Drug Mart') return false;
-      seen.add(option.logoUrl);
-      return true;
-    });
-  }, []);
 
   useEffect(() => {
     if (!merchant) return;
@@ -123,7 +101,7 @@ export function MerchantEditModal({
     setSelectedLogoUrl(override?.logoUrl ?? null);
     setCustomLogoUri(null);
     setSelectedIcon((override?.icon as MdiIconName | undefined) ?? EXPENSE_MDI_ICON);
-    setShowLogoPicker(false);
+    setPickerTab(resolveInitialLogoMode(override) === 'icon' ? 'icon' : 'logo');
     setShowDeleteConfirm(false);
     setFeedback(null);
     setImportingLogo(false);
@@ -157,26 +135,6 @@ export function MerchantEditModal({
       : logoMode === 'auto'
         ? autoLogoUrl
         : null;
-
-  const createLogoHint = useMemo(() => {
-    if (customLogoUri) return 'Logo importé manuellement.';
-    if (autoLogoUrl) return 'Logo trouvé automatiquement pour ce marchand.';
-    return 'Aucun logo trouvé pour ce marchand.';
-  }, [autoLogoUrl, customLogoUri]);
-
-  const showCreateLogoSection = !isCreate || hasEnteredName;
-  const showCreateNoLogoActions = isCreate && hasEnteredName && !autoLogoUrl && !customLogoUri;
-
-  const logoHint = useMemo(() => {
-    if (isCreate) return createLogoHint;
-    if (logoMode === 'auto') {
-      return autoLogoUrl
-        ? 'Logo automatique trouvé avec le nom.'
-        : 'Automatique utilisera une icône si aucun logo exact existe.';
-    }
-    if (logoMode === 'logo') return customLogoUri && selectedLogoUrl === customLogoUri ? 'Logo importé de ta galerie.' : 'Logo choisi dans la liste.';
-    return 'Icône manuelle sélectionnée.';
-  }, [autoLogoUrl, createLogoHint, customLogoUri, isCreate, logoMode, selectedLogoUrl]);
 
   const importCustomLogo = async () => {
     try {
@@ -299,26 +257,16 @@ export function MerchantEditModal({
         >
           <View style={styles.modalHandle} />
           <View style={styles.modalTitleRow}>
-            <View style={styles.modalTitleCopy}>
-              <Text style={[styles.formTitle, { color: colors.text }]}>
-                {isCreate ? 'Ajouter un marchand' : 'Modifier le marchand'}
-              </Text>
-              {!isCreate ? (
-                <Text style={[styles.formHint, { color: colors.textMuted }]} numberOfLines={2}>
-                  Personnalise le nom, le logo ou l&apos;icône affichés.
-                </Text>
-              ) : null}
-            </View>
+            <Text style={[styles.formTitle, { color: colors.text }]} numberOfLines={1}>
+              {isCreate ? 'Ajouter un marchand' : 'Modifier le marchand'}
+            </Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Fermer"
-              style={[
-                styles.closeBtn,
-                { backgroundColor: colors.surfaceElevated },
-              ]}
+              style={[styles.closeBtn, { backgroundColor: colors.surfaceElevated }]}
               onPress={onClose}
             >
-              <AppIcon family="ionicons" name="close" size={20} color={colors.textSecondary} />
+              <AppIcon family="ionicons" name="close" size={20} color={colors.text} />
             </Pressable>
           </View>
 
@@ -327,239 +275,157 @@ export function MerchantEditModal({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.modalContent}
           >
-            <View style={styles.inputGroup}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>Nom du marchand</Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  { backgroundColor: colors.containerBackground, color: colors.text },
-                ]}
-                value={nameDraft}
-                onChangeText={(value) => {
-                  setNameEditing(true);
-                  setNameDraft(value);
-                  setFeedback(null);
-                }}
-                placeholder="IGA, Metro, Tim Hortons..."
-                placeholderTextColor={colors.textMuted}
-                autoFocus={isCreate}
-                autoCorrect={false}
-                autoCapitalize="words"
-              />
-              {nameEditing && nameSuggestions.length > 0 ? (
-                <View
-                  style={[
-                    styles.suggestionsDropdown,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <ScrollView
-                    nestedScrollEnabled
-                    keyboardShouldPersistTaps="handled"
-                    style={styles.suggestionsList}
-                    showsVerticalScrollIndicator={nameSuggestions.length > 6}
-                  >
-                    {nameSuggestions.map((name, index) => (
-                      <Pressable
-                        key={name}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Sélectionner ${name}`}
-                        onPress={() => selectNameSuggestion(name)}
-                        style={[
-                          styles.suggestionItem,
-                          index < nameSuggestions.length - 1 && {
-                            borderBottomWidth: StyleSheet.hairlineWidth,
-                            borderBottomColor: colors.border,
-                          },
-                        ]}
-                      >
-                        <AppIcon family="ionicons" name="storefront-outline" size={14} color={colors.textMuted} />
-                        <Text style={[styles.suggestionText, { color: colors.text }]} numberOfLines={1}>
-                          {name}
-                        </Text>
-                      </Pressable>
-                    ))}
-                  </ScrollView>
-                </View>
-              ) : null}
-            </View>
-
-            {showCreateLogoSection ? (
-            <View style={[styles.logoSection, { backgroundColor: colors.containerBackground }]}>
-              <View style={styles.logoHeader}>
+            {/* Identity: the current logo next to the name, one tile. */}
+            <View style={[styles.card, { backgroundColor: colors.containerBackground }]}>
+              <View style={[styles.identityTile, { backgroundColor: colors.surfaceElevated }]}>
                 {previewLogoUrl ? (
-                  <LogoIconFrame uri={previewLogoUrl} size={52} />
+                  <LogoIconFrame uri={previewLogoUrl} size={48} />
                 ) : (
-                  <View style={userPickedIconWellStyle(52, isLight)}>
-                    <AppIcon family="ionicons" name="storefront-outline" size={22} color={colors.textMuted} />
+                  <View style={[styles.previewWell, { backgroundColor: colors.containerBackground }]}>
+                    <MdiIcon
+                      name={logoMode === 'icon' || logoMode === 'auto' ? selectedIcon : EXPENSE_MDI_ICON}
+                      size={22}
+                      color={colors.text}
+                    />
                   </View>
                 )}
-                <View style={styles.logoCopy}>
-                  <DashboardSectionLabel>Logo</DashboardSectionLabel>
-                  <Text style={[styles.logoHint, { color: colors.textMuted }]}>{logoHint}</Text>
-                </View>
-                {!isCreate ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={showLogoPicker ? 'Fermer le choix du logo' : 'Changer le logo'}
-                    hitSlop={8}
-                    onPress={() => {
-                      tapHaptic();
-                      setShowLogoPicker((visible) => !visible);
-                    }}
-                    style={[
-                      styles.logoEditButton,
-                      { backgroundColor: colors.surfaceElevated },
-                    ]}
-                  >
-                    <Text style={[styles.logoEditText, { color: colors.text }]}>{showLogoPicker ? 'Fermer' : 'Changer'}</Text>
-                  </Pressable>
-                ) : null}
+                <TextInput
+                  style={[styles.input, { color: colors.text }]}
+                  value={nameDraft}
+                  onChangeText={(value) => {
+                    setNameEditing(true);
+                    setNameDraft(value);
+                    setFeedback(null);
+                  }}
+                  placeholder="Nom du marchand"
+                  placeholderTextColor={colors.textMuted}
+                  autoFocus={isCreate}
+                  autoCorrect={false}
+                  autoCapitalize="words"
+                  accessibilityLabel="Nom du marchand"
+                />
               </View>
-
-              {showCreateNoLogoActions ? (
+              {nameEditing && nameSuggestions.length > 0 ? (
+                <ScrollView
+                  nestedScrollEnabled
+                  keyboardShouldPersistTaps="handled"
+                  style={styles.suggestionsList}
+                  contentContainerStyle={styles.suggestionsContent}
+                  showsVerticalScrollIndicator={nameSuggestions.length > 5}
+                >
+                  {nameSuggestions.map((name) => (
+                    <Pressable
+                      key={name}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Sélectionner ${name}`}
+                      onPress={() => selectNameSuggestion(name)}
+                      style={[styles.suggestionItem, { backgroundColor: colors.surfaceElevated }]}
+                    >
+                      <Text style={[styles.suggestionText, { color: colors.text }]} numberOfLines={1}>
+                        {name}
+                      </Text>
+                      <AppIcon family="ionicons" name="arrow-up-outline" size={15} color={colors.textMuted} style={styles.suggestionArrow} />
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              ) : null}
+              {isCreate && hasEnteredName && !autoLogoUrl ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Importer un logo"
+                  accessibilityLabel={customLogoUri ? 'Retirer le logo importé' : 'Importer un logo'}
                   disabled={importingLogo}
-                  onPress={() => void importCustomLogo()}
-                  style={[
-                    styles.importLogoButton,
-                    {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.borderStrong,
-                      opacity: importingLogo ? 0.56 : 1,
-                    },
-                  ]}
+                  onPress={() => {
+                    if (customLogoUri) {
+                      tapHaptic();
+                      setCustomLogoUri(null);
+                      setSelectedLogoUrl(null);
+                      setLogoMode('auto');
+                    } else {
+                      void importCustomLogo();
+                    }
+                  }}
+                  style={[styles.actionTile, { backgroundColor: colors.surfaceElevated, opacity: importingLogo ? 0.56 : 1 }]}
                 >
-                  <AppIcon family="ionicons" name="image-outline" size={16} color={colors.textSecondary} />
-                  <Text style={[styles.importLogoButtonText, { color: colors.textSecondary }]}>
-                    {importingLogo ? 'Ouverture…' : 'Importer un logo'}
+                  <AppIcon
+                    family="ionicons"
+                    name={customLogoUri ? 'close' : 'images-outline'}
+                    size={18}
+                    color={colors.text}
+                  />
+                  <Text style={[styles.actionText, { color: colors.text }]}>
+                    {importingLogo ? 'Ouverture…' : customLogoUri ? 'Retirer le logo' : 'Importer un logo'}
                   </Text>
                 </Pressable>
               ) : null}
+            </View>
 
-              {isCreate && customLogoUri ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Retirer le logo importé"
-                  onPress={() => {
-                    tapHaptic();
-                    setCustomLogoUri(null);
-                    setSelectedLogoUrl(null);
-                    setLogoMode('auto');
-                  }}
-                >
-                  <Text style={[styles.removeLogoText, { color: colors.textMuted }]}>Retirer le logo importé</Text>
-                </Pressable>
-              ) : null}
-
-              {!isCreate && showLogoPicker ? (
-                <View style={styles.logoPicker} onLayout={(event) => setPickerWidth(event.nativeEvent.layout.width)}>
-                  {/* Own picture first: any logo the lists don't have. */}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Importer un logo depuis la galerie"
-                    disabled={importingLogo}
-                    onPress={() => void importCustomLogo()}
-                    style={[
-                      styles.galleryButton,
-                      { backgroundColor: colors.surfaceElevated, opacity: importingLogo ? 0.56 : 1 },
-                    ]}
-                  >
-                    <AppIcon family="ionicons" name="images-outline" size={18} color={colors.text} />
-                    <Text style={[styles.galleryButtonText, { color: colors.text }]}>
-                      {importingLogo ? 'Ouverture…' : 'Importer un logo de la galerie'}
-                    </Text>
-                  </Pressable>
-
-                  <Text style={[styles.logoPickerHint, { color: colors.textMuted }]}>Choisir un logo</Text>
-                  <View style={[styles.logoOptionRow, { gap: LOGO_GAP }]}>
-                    {customLogoUri ? (
+            {!isCreate ? (
+              <View style={[styles.card, { backgroundColor: colors.containerBackground }]}>
+                <View style={[styles.segment, { backgroundColor: colors.surfaceElevated }]}>
+                  {(['logo', 'icon'] as const).map((tab) => {
+                    const active = pickerTab === tab;
+                    return (
                       <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Utiliser le logo importé"
+                        key={tab}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: active }}
                         onPress={() => {
                           tapHaptic();
-                          setLogoMode('logo');
-                          setSelectedLogoUrl(customLogoUri);
+                          setPickerTab(tab);
                         }}
-                        style={[
-                          styles.logoOption,
-                          { width: logoCell, height: logoCell, backgroundColor: colors.surfaceElevated },
-                          { borderColor: logoMode === 'logo' && selectedLogoUrl === customLogoUri ? colors.text : 'transparent' },
-                        ]}
+                        style={[styles.segmentItem, { backgroundColor: active ? colors.text : 'transparent' }]}
                       >
-                        <LogoIconFrame uri={customLogoUri} size={ICON_WELL_SIZE} />
+                        <Text style={[styles.segmentText, { color: active ? colors.background : colors.textSecondary }]}>
+                          {tab === 'logo' ? 'Logo' : 'Icône'}
+                        </Text>
                       </Pressable>
-                    ) : null}
+                    );
+                  })}
+                </View>
+
+                {pickerTab === 'logo' ? (
+                  // No logo list: an automatic logo would already show above. Import one, or go back to automatic.
+                  <View style={styles.logoActions}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Utiliser le logo automatique"
-                      onPress={() => {
-                        tapHaptic();
-                        setLogoMode('auto');
-                        setSelectedLogoUrl(null);
-                      }}
-                      style={[
-                        styles.logoOption,
-                        { width: logoCell, height: logoCell, backgroundColor: colors.surfaceElevated },
-                        { borderColor: logoMode === 'auto' ? colors.text : 'transparent' },
-                      ]}
+                      accessibilityLabel="Importer un logo depuis la galerie"
+                      disabled={importingLogo}
+                      onPress={() => void importCustomLogo()}
+                      style={[styles.actionTile, { backgroundColor: colors.surfaceElevated, opacity: importingLogo ? 0.56 : 1 }]}
                     >
-                      {autoLogoUrl ? (
-                        <LogoIconFrame uri={autoLogoUrl} size={ICON_WELL_SIZE} />
-                      ) : (
-                        <IconFrame size={ICON_WELL_SIZE}>
-                          <AppIcon family="ionicons" name="sparkles-outline" size={17} color={colors.textMuted} />
-                        </IconFrame>
-                      )}
+                      <AppIcon family="ionicons" name="images-outline" size={18} color={colors.text} />
+                      <Text style={[styles.actionText, { color: colors.text }]}>
+                        {importingLogo ? 'Ouverture…' : 'Importer un logo'}
+                      </Text>
                     </Pressable>
-                    {popularLogos.map((option) => {
-                      const selected = logoMode === 'logo' && selectedLogoUrl === option.logoUrl;
-                      return (
-                        <Pressable
-                          key={option.id}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Choisir le logo ${option.label}`}
-                          onPress={() => {
-                            tapHaptic();
-                            setLogoMode('logo');
-                            setSelectedLogoUrl(option.logoUrl);
-                          }}
-                          style={[
-                            styles.logoOption,
-                            { width: logoCell, height: logoCell, backgroundColor: colors.surfaceElevated },
-                            { borderColor: selected ? colors.text : 'transparent' },
-                          ]}
-                        >
-                          {option.logoUrl ? (
-                            <LogoIconFrame uri={option.logoUrl} size={ICON_WELL_SIZE} />
-                          ) : (
-                            <IconFrame size={ICON_WELL_SIZE}>
-                              <AppIcon family="ionicons" name="storefront-outline" size={17} color={colors.textMuted} />
-                            </IconFrame>
-                          )}
-                        </Pressable>
-                      );
-                    })}
+                    {logoMode !== 'auto' ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Revenir au logo automatique"
+                        onPress={() => {
+                          tapHaptic();
+                          setCustomLogoUri(null);
+                          setSelectedLogoUrl(null);
+                          setLogoMode('auto');
+                        }}
+                        style={[styles.actionTile, { backgroundColor: colors.surfaceElevated }]}
+                      >
+                        <AppIcon family="ionicons" name="refresh" size={17} color={colors.textSecondary} />
+                        <Text style={[styles.actionText, { color: colors.textSecondary }]}>Automatique</Text>
+                      </Pressable>
+                    ) : null}
                   </View>
-
-                  <Text style={[styles.logoPickerHint, { color: colors.textMuted }]}>Ou une icône</Text>
+                ) : (
                   <MdiIconPicker
-                    selectedIcon={logoMode === 'icon' ? selectedIcon : logoMode === 'auto' ? selectedIcon : null}
+                    selectedIcon={logoMode === 'icon' ? selectedIcon : null}
                     onSelect={(icon) => {
                       setLogoMode('icon');
                       setSelectedIcon(icon);
                       setSelectedLogoUrl(null);
                     }}
                   />
-                </View>
-              ) : null}
-            </View>
+                )}
+              </View>
             ) : null}
 
             {feedback ? (
@@ -578,16 +444,14 @@ export function MerchantEditModal({
 
             {showDelete && !isCreate ? (
               <Pressable
-                style={[
-                  subtleDeleteButtonStyle(isLight, { alignSelf: 'stretch' }),
-                ]}
+                accessibilityRole="button"
+                style={styles.deleteLink}
                 onPress={() => {
                   tapHaptic();
                   setShowDeleteConfirm(true);
                 }}
               >
-                <AppIcon family="ionicons" name="trash-outline" size={16} color={destructiveIconColor(isLight)} />
-                <Text style={destructiveTextActionStyle(isLight)}>Supprimer de la liste</Text>
+                <Text style={[styles.deleteText, { color: destructiveIconColor(isLight) }]}>Retirer de la liste</Text>
               </Pressable>
             ) : null}
           </ScrollView>
@@ -618,7 +482,7 @@ const styles = StyleSheet.create({
     maxHeight: '90%',
     borderRadius: 30,
     paddingTop: spacing.sm,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: 16,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.32,
@@ -638,103 +502,55 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    marginBottom: spacing.md,
+    marginBottom: 14,
+    paddingLeft: 4,
   },
-  modalTitleCopy: { flex: 1, minWidth: 0, gap: 3 },
-  closeBtn: {
-    width: 36,
-    height: 36,
+  closeBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  modalContent: { gap: 12, paddingBottom: spacing.md },
+  formTitle: { ...jakartaBoldText, flex: 1, minWidth: 0, fontSize: 20, lineHeight: 26, letterSpacing: -0.3 },
+  card: { borderRadius: 24, padding: 8, gap: 6 },
+  identityTile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     borderRadius: 18,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalContent: { gap: spacing.md, paddingBottom: spacing.lg },
-  formTitle: { ...jakartaExtraBoldText, fontSize: typography.body },
-  formHint: { ...jakartaMediumText, fontSize: typography.meta, lineHeight: 17 },
-  logoSection: {
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    gap: spacing.sm,
-  },
-  logoHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  logoCopy: { flex: 1, minWidth: 0, gap: 4 },
-  logoHint: { ...jakartaMediumText, fontSize: typography.meta, lineHeight: 17 },
-  logoEditButton: {
-    height: 32,
     paddingHorizontal: 12,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingVertical: 12,
   },
-  logoEditText: { ...jakartaSemiboldText, fontSize: 13 },
-  galleryButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    height: 46,
-    borderRadius: 14,
-  },
-  galleryButtonText: { ...jakartaSemiboldText, fontSize: 14 },
-  importLogoButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.lg,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-  },
-  importLogoButtonText: {
-    ...jakartaBoldText,
-    fontSize: typography.meta,
-  },
-  removeLogoText: {
-    ...jakartaSemiboldText,
-    fontSize: typography.micro,
-    textAlign: 'center',
-  },
-  logoPicker: { gap: spacing.sm, marginTop: spacing.xs },
-  logoPickerHint: { ...jakartaSemiboldText, fontSize: typography.micro, letterSpacing: 0.2, marginTop: spacing.xs },
-  logoOptionRow: { flexDirection: 'row', flexWrap: 'wrap' },
-  logoOption: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.lg,
-    borderWidth: 1.5,
-  },
-  inputGroup: { gap: spacing.xs },
-  label: { ...jakartaSemiboldText, fontSize: typography.meta, letterSpacing: 0.2 },
+  previewWell: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   input: {
     ...jakartaBoldText,
-    borderRadius: radius.lg,
-    fontSize: typography.body,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
+    flex: 1,
+    minWidth: 0,
+    fontSize: 18,
+    paddingVertical: 6,
+    includeFontPadding: false,
   },
-  suggestionsDropdown: {
-    marginTop: spacing.xs,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-  },
-  suggestionsList: {
-    maxHeight: 240,
-  },
+  suggestionsList: { maxHeight: 220 },
+  suggestionsContent: { gap: 6 },
   suggestionItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    minHeight: 48,
   },
-  suggestionText: {
-    flex: 1,
-    minWidth: 0,
-    ...jakartaSemiboldText,
-    fontSize: typography.meta,
+  suggestionText: { ...jakartaSemiboldText, flex: 1, minWidth: 0, fontSize: 15 },
+  suggestionArrow: { transform: [{ rotate: '-45deg' }] },
+  actionTile: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 48,
+    borderRadius: 16,
   },
-  pressed: { opacity: 0.78 },
+  actionText: { ...jakartaSemiboldText, fontSize: 15 },
+  segment: { flexDirection: 'row', borderRadius: 18, padding: 4, gap: 4 },
+  segmentItem: { flex: 1, height: 38, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  segmentText: { ...jakartaSemiboldText, fontSize: 14, includeFontPadding: false },
+  logoActions: { gap: 6 },
+  deleteLink: { alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 12 },
+  deleteText: { ...jakartaSemiboldText, fontSize: 14 },
 });

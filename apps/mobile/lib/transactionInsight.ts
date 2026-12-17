@@ -103,6 +103,10 @@ function getIncomeInsight(
 }
 
 /** Matched on `normalizeSearch` text (lowercase, no accents, words split by spaces). */
+/** Public transit, taxis and shared rides: a « Transport » expense that has nothing to do with fuel. */
+export const TRANSIT_MERCHANT = /\b(stm|opus|rtc|rtl|stl|sto|sts|exo|oc transpo|ttc|presto|translink|go transit|via rail|autobus|bus|metro de|train|bixi|communauto|taxi|uber(?! eats)|lyft|eva)\b/i;
+const RIDE_MERCHANT = /\b(taxi|uber(?! eats)|lyft|eva)\b/;
+
 const GAS_MERCHANT = /\b(gas|gaz|essence|shell|esso|petro|ultramar|irving|pioneer|sonic)\b/;
 const IMPULSE_CATEGORY = /magasin|shopping|vetement|mode|electronique/;
 
@@ -149,6 +153,19 @@ function getExpenseInsight(
     return {
       title: 'Conseil IA',
       tip: 'Compare les **produits de marque maison** et planifie tes repas de la semaine — tu peux réduire l’épicerie de **15 à 25 %** sans sacrifier la qualité.',
+    };
+  }
+
+  if (TRANSIT_MERCHANT.test(merchant)) {
+    if (RIDE_MERCHANT.test(merchant)) {
+      return {
+        title: 'Conseil IA',
+        tip: 'Pour les trajets que tu fais souvent, compare avec le **transport en commun** ou le covoiturage — l’écart se compte vite en dizaines de dollars par mois.',
+      };
+    }
+    return {
+      title: 'Conseil IA',
+      tip: 'Si tu achètes souvent des titres à l’unité, compare avec la **passe mensuelle** — dès 2 trajets par jour de semaine, elle revient souvent moins cher. Vérifie aussi si ton employeur en rembourse une partie.',
     };
   }
 

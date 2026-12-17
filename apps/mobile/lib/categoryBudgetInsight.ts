@@ -29,7 +29,7 @@ function getCategorySpecificTip(category: string, remaining: number): Transactio
   if (category.includes('transport') || category.includes('essence')) {
     return {
       title: 'Conseil IA',
-      tip: 'Regroupe tes déplacements et vérifie les **apps de rabais essence** — quelques cents au litre s’accumulent vite sur un mois.',
+      tip: 'Regroupe tes déplacements et compare la **passe mensuelle** ou les **apps de rabais essence** selon ce que tu utilises le plus.',
     };
   }
 
