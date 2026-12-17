@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AppIcon } from '@/components/icons/AppIcon';
 import { FitText, PressScale } from '@/components/kit';
 import { CountdownTag, ShortfallChip, countdownLabel } from '@/components/payments/PaymentTags';
 import { jakartaMediumText, jakartaSemiboldText, moneyAmountTypography } from '@/constants/theme';
@@ -52,7 +53,9 @@ export function PaymentTile({
   const { colors } = useAppTheme();
   const hero = size === 'hero';
   const showTag = days !== undefined;
-  const showTags = showTag || shortfall > 0;
+  // A shortfall only matters when the payment is close: 7 days or less.
+  const warn = shortfall > 0 && days !== undefined && days <= 7;
+  const showTags = showTag || warn;
 
   return (
     <PressScale
@@ -68,7 +71,7 @@ export function PaymentTile({
       {eyebrow ? <Text style={[styles.eyebrow, { color: colors.textMuted }]}>{eyebrow}</Text> : null}
       {hero && showTags ? (
         <View style={[styles.tags, hero ? styles.tagsHero : null]}>
-          {shortfall > 0 ? <ShortfallChip amount={shortfall} /> : <View />}
+          {warn ? <ShortfallChip amount={shortfall} /> : <View />}
           {days !== undefined ? <CountdownTag days={days} dateKey={dateKey} /> : null}
         </View>
       ) : null}
@@ -83,15 +86,9 @@ export function PaymentTile({
           >
             {name}
           </FitText>
-          {/* Compact rows all keep two lines: a shortfall joins the method line, in amber. */}
-          {subtitle || (!hero && shortfall > 0) ? (
+          {subtitle ? (
             <Text style={[styles.sub, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
               {subtitle}
-              {!hero && shortfall > 0 ? (
-                <Text style={[jakartaSemiboldText, { color: SHORTFALL_AMBER }]}>
-                  {`${subtitle ? ' · ' : ''}Manque ${formatDisplayMoneyAbsolute(Math.ceil(shortfall))}`}
-                </Text>
-              ) : null}
             </Text>
           ) : null}
         </View>
@@ -109,9 +106,20 @@ export function PaymentTile({
         ) : (
           <View style={styles.rowRight}>
             {showTag ? (
-              <Text style={[styles.rowDay, { color: colors.textSecondary }]} numberOfLines={1}>
-                {countdownLabel(days, dateKey)}
-              </Text>
+              <View style={styles.rowDayLine}>
+                {/* Compact rows: only the triangle, the amount missing is in the detail. */}
+                {warn ? (
+                  <AppIcon
+                    family="ionicons"
+                    name="warning"
+                    size={13}
+                    color={SHORTFALL_AMBER}
+                  />
+                ) : null}
+                <Text style={[styles.rowDay, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {countdownLabel(days, dateKey)}
+                </Text>
+              </View>
             ) : null}
             <Text
               style={[
@@ -133,7 +141,8 @@ const styles = StyleSheet.create({
   hero: { padding: 16 },
   row: { paddingVertical: 12, paddingHorizontal: 14 },
   rowRight: { flexShrink: 0, alignItems: 'flex-end' },
-  rowDay: { ...jakartaSemiboldText, fontSize: 12.5, lineHeight: 16, marginBottom: 2 },
+  rowDayLine: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 2 },
+  rowDay: { ...jakartaSemiboldText, fontSize: 12.5, lineHeight: 16 },
   eyebrow: { ...jakartaSemiboldText, fontSize: 12, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 10 },
   tags: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 },
   tagsHero: { marginBottom: 12 },
