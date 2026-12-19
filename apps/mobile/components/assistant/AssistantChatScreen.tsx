@@ -115,7 +115,8 @@ export function AssistantChatScreen() {
   const messagesRef = useRef(messages);
   const [input, setInput] = useState('');
   const [attachment, setAttachment] = useState<Attachment | null>(null);
-  const [voiceOn, setVoiceOn] = useState(true);
+  /** Discussion vocale en cours. On arrive en mode écrit : le micro ne s'ouvre que sur demande. */
+  const [voiceOn, setVoiceOn] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [thinking, setThinking] = useState(false);
   const [focused, setFocused] = useState(true);
@@ -548,6 +549,7 @@ export function AssistantChatScreen() {
       return;
     }
     if (!voiceOn) {
+      Keyboard.dismiss();
       setVoiceOn(true);
       return;
     }
@@ -561,11 +563,16 @@ export function AssistantChatScreen() {
     retry();
   }, [interrupt, retry, speaking, speechDetected, status, stop, voiceOn]);
 
-  /** Appui long : couper ou remettre la voix. */
-  const toggleVoiceOff = useCallback(() => {
-    tapHaptic();
-    setVoiceOn((on) => !on);
-  }, []);
+  /** Fin de la discussion vocale : micro fermé, lecture coupée. Les réponses restent écrites. */
+  const endVoice = useCallback(() => {
+    cancelSpeechRef.current?.();
+    cancelSpeechRef.current = null;
+    stopSpeaking();
+    setSpeaking(false);
+    setPlayingId(null);
+    stop();
+    setVoiceOn(false);
+  }, [stop]);
 
   const listening = voiceOn && status === 'listening' && !speaking && !thinking;
   const transcribing = voiceOn && status === 'transcribing' && !speaking && !thinking;
@@ -701,7 +708,7 @@ export function AssistantChatScreen() {
                     ? 'À l’écoute'
                     : voiceOn
                       ? 'En pause'
-                      : 'Voix coupée'}
+                      : 'Prêt'}
             </Text>
           </View>
         </View>
@@ -801,6 +808,21 @@ export function AssistantChatScreen() {
                 {voiceHint}
               </Text>
             ) : null}
+            {voiceOn ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Terminer la discussion vocale"
+                hitSlop={8}
+                onPress={() => {
+                  tapHaptic();
+                  endVoice();
+                }}
+                style={[styles.endVoice, { backgroundColor: colors.surfaceElevated }]}
+              >
+                <AppIcon family="ionicons" name="close" size={15} color={colors.text} />
+                <Text style={[styles.endVoiceText, { color: colors.text }]}>Terminer</Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
         {attachment ? (
@@ -853,7 +875,8 @@ export function AssistantChatScreen() {
                 }, 900);
               }}
               onFocus={() => {
-                if (listening) stop();
+                // Tu écris : la discussion passe en mode écrit, sans réponse à voix haute.
+                if (voiceOn) endVoice();
               }}
               onBlur={() => {
                 if (!Keyboard.isVisible()) setKeyboardHeight(0);
@@ -870,25 +893,24 @@ export function AssistantChatScreen() {
             <PressScale
               accessibilityRole="button"
               accessibilityLabel={
-                speaking ? 'Interrompre et parler' : voiceOn ? (heard ? 'Envoyer ce que j’ai dit' : 'Parler') : 'Activer la voix'
+                speaking
+                  ? 'Interrompre et parler'
+                  : voiceOn
+                    ? heard
+                      ? 'Envoyer ce que j’ai dit'
+                      : 'Parler'
+                    : 'Démarrer une discussion vocale'
               }
-              // Toucher : parler, ou envoyer tout de suite. Appui long : couper ou remettre la voix.
+              // Mode écrit : démarre la discussion vocale. En vocal : parler, ou envoyer tout de suite.
               onPress={toggleVoice}
-              onLongPress={toggleVoiceOff}
               scaleTo={0.92}
             >
-              <View
-                style={[
-                  styles.roundButton,
-                  { backgroundColor: voiceOn ? colors.text : colors.surfaceElevated },
-                ]}
-              >
-                <AppIcon
-                  family="ionicons"
-                  name={voiceOn ? 'mic' : 'mic-off'}
-                  size={20}
-                  color={voiceOn ? colors.background : colors.text}
-                />
+              <View style={[styles.roundButton, { backgroundColor: colors.text }]}>
+                {voiceOn ? (
+                  <AppIcon family="ionicons" name="mic" size={20} color={colors.background} />
+                ) : (
+                  <AppIcon family="material-community" name="waveform" size={22} color={colors.background} />
+                )}
               </View>
             </PressScale>
           )}
@@ -953,6 +975,17 @@ const styles = StyleSheet.create({
   composerWrap: { paddingHorizontal: PAGE_PADDING_HORIZONTAL, paddingTop: spacing.sm, gap: spacing.sm },
   voiceStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.md, minHeight: 44 },
   voiceHint: { ...jakartaMediumText, fontSize: 13.5, lineHeight: 18, flexShrink: 1, textAlign: 'center' },
+  endVoice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 32,
+    paddingLeft: 10,
+    paddingRight: 12,
+    borderRadius: 16,
+    flexShrink: 0,
+  },
+  endVoiceText: { ...jakartaSemiboldText, fontSize: 13, lineHeight: 17 },
   edgeFade: { position: 'absolute', left: 0, right: 0, height: 22 },
   edgeFadeTop: { top: 0 },
   edgeFadeBottom: { bottom: 0 },
