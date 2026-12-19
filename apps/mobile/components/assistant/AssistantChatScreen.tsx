@@ -120,6 +120,8 @@ export function AssistantChatScreen() {
   const [thinking, setThinking] = useState(false);
   const [focused, setFocused] = useState(true);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  /** Place réservée au toucher du champ : retirée si le clavier ne s'ouvre finalement pas. */
+  const reserveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Message en cours de lecture via le bouton play (pas la lecture automatique). */
   const [playingId, setPlayingId] = useState<string | null>(null);
   const { height: windowHeight } = useWindowDimensions();
@@ -216,6 +218,7 @@ export function AssistantChatScreen() {
     return () => {
       show.remove();
       hide.remove();
+      if (reserveTimerRef.current) clearTimeout(reserveTimerRef.current);
     };
   }, []);
 
@@ -448,7 +451,7 @@ export function AssistantChatScreen() {
   useEffect(() => {
     const timer = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 60);
     return () => clearTimeout(timer);
-  }, [messages.length, liveTranscript, thinking]);
+  }, [messages.length, liveTranscript, thinking, keyboardHeight]);
 
   const interrupt = useCallback(() => {
     tapHaptic();
@@ -586,7 +589,7 @@ export function AssistantChatScreen() {
   const voiceHint = !voiceOn
     ? null
     : speaking
-      ? 'Je réponds · touche le micro pour me couper'
+      ? 'Touche le micro pour me couper'
       : thinking
         ? 'Je réfléchis…'
         : transcribing
@@ -709,6 +712,7 @@ export function AssistantChatScreen() {
         </PressScale>
       </View>
 
+      <View style={styles.flex}>
       <ScrollView
         ref={scrollRef}
         style={styles.flex}
@@ -767,6 +771,18 @@ export function AssistantChatScreen() {
           </View>
         ) : null}
       </ScrollView>
+        {/* Fondu doux aux bords : le texte ne se coupe pas net sous l'en-tête ni sur le champ. */}
+        <LinearGradient
+          pointerEvents="none"
+          colors={[colors.background, withAlpha(colors.background, 0)]}
+          style={[styles.edgeFade, styles.edgeFadeTop]}
+        />
+        <LinearGradient
+          pointerEvents="none"
+          colors={[withAlpha(colors.background, 0), colors.background]}
+          style={[styles.edgeFade, styles.edgeFadeBottom]}
+        />
+      </View>
 
       <View style={[styles.composerWrap, { paddingBottom: bottomGap }]}>
         {/* Ce que tu dis s'écrit ici, au-dessus de l'onde, tant que la phrase n'est pas finie. */}
@@ -781,7 +797,7 @@ export function AssistantChatScreen() {
               <VoiceOrb mode="listening" level={listening ? level : 0} silenceProgress={0} />
             ) : null}
             {voiceHint ? (
-              <Text style={[styles.voiceHint, { color: listening ? colors.text : colors.textMuted }]} numberOfLines={1}>
+              <Text style={[styles.voiceHint, { color: listening ? colors.text : colors.textMuted }]} numberOfLines={2}>
                 {voiceHint}
               </Text>
             ) : null}
@@ -822,7 +838,19 @@ export function AssistantChatScreen() {
               multiline
               onPressIn={() => {
                 // Réserve la place avant que le clavier s'ouvre (voir rememberedKeyboardHeight).
-                if (keyboardHeight === 0) setKeyboardHeight(rememberedKeyboardHeight || Math.round(windowHeight * 0.42));
+                // Un peu plus haut que la dernière fois (barre d'outils du clavier) : si le champ est
+                // déjà au-dessus, Android ne fait pas glisser tout l'écran sous la barre d'état.
+                if (keyboardHeight === 0) {
+                  setKeyboardHeight(
+                    rememberedKeyboardHeight
+                      ? rememberedKeyboardHeight + 56
+                      : Math.round(windowHeight * 0.5),
+                  );
+                }
+                if (reserveTimerRef.current) clearTimeout(reserveTimerRef.current);
+                reserveTimerRef.current = setTimeout(() => {
+                  if (!Keyboard.isVisible()) setKeyboardHeight(0);
+                }, 900);
               }}
               onFocus={() => {
                 if (listening) stop();
@@ -895,7 +923,7 @@ const styles = StyleSheet.create({
   headerCopy: { flexShrink: 1, minWidth: 0 },
   headerTitle: { ...jakartaBoldText, fontSize: 17, lineHeight: 22 },
   headerStatus: { ...jakartaMediumText, fontSize: 12.5, lineHeight: 16 },
-  thread: { paddingHorizontal: PAGE_PADDING_HORIZONTAL, paddingTop: spacing.md, paddingBottom: spacing.lg, gap: spacing.md + 2 },
+  thread: { paddingHorizontal: PAGE_PADDING_HORIZONTAL, paddingTop: spacing.lg, paddingBottom: spacing.xl, gap: spacing.md + 2 },
   userRow: { alignItems: 'flex-end' },
   // Bulles : coin « queue » resserré du côté de l'auteur, comme une messagerie, sans couleur.
   userBubble: {
@@ -924,7 +952,10 @@ const styles = StyleSheet.create({
   secondaryPillText: { ...jakartaSemiboldText, fontSize: 14.5, lineHeight: 19 },
   composerWrap: { paddingHorizontal: PAGE_PADDING_HORIZONTAL, paddingTop: spacing.sm, gap: spacing.sm },
   voiceStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.md, minHeight: 44 },
-  voiceHint: { ...jakartaMediumText, fontSize: 13.5, lineHeight: 18 },
+  voiceHint: { ...jakartaMediumText, fontSize: 13.5, lineHeight: 18, flexShrink: 1, textAlign: 'center' },
+  edgeFade: { position: 'absolute', left: 0, right: 0, height: 22 },
+  edgeFadeTop: { top: 0 },
+  edgeFadeBottom: { bottom: 0 },
   liveText: { ...jakartaSemiboldText, fontSize: 21, lineHeight: 28, textAlign: 'center', paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
   attachmentRow: { flexDirection: 'row', alignItems: 'flex-start' },
   attachmentThumb: { width: 64, height: 64, borderRadius: 14 },
