@@ -7,14 +7,14 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { IconWell } from '@/components/kit';
+import { IconWell, withAlpha } from '@/components/kit';
 import type { Ionicons } from '@expo/vector-icons';
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
 import { DraggableSheetScrollView, DraggableSheetSurface } from '@/components/DraggableSheetSurface';
 import { NumericAmountInput } from '@/components/NumericAmountInput';
 import { PrimarySaveButton } from '@/components/PrimarySaveButton';
-import { FORM_SECTION_LABEL_STYLE, jakartaMediumText, jakartaSemiboldText, radius, spacing } from '@/constants/theme';
+import { jakartaBoldText, jakartaMediumText, jakartaSemiboldText, radius, spacing } from '@/constants/theme';
 import { upsertLoan } from '@/lib/db';
 import { dataEvents } from '@/lib/events';
 import { parseFormattedNumber } from '@/lib/formatNumber';
@@ -198,7 +198,8 @@ export function LoanFormSheet({
     !saving;
   // Type tiles stay on top: one tap picks (or switches) the type, its fields appear right below.
   const back = onClose;
-  const fieldSurface = { backgroundColor: colors.containerBackground, borderColor: colors.containerBorder };
+  const tileSurface = { backgroundColor: colors.surfaceElevated };
+  const cardSurface = { backgroundColor: colors.containerBackground };
 
   const save = async () => {
     if (!canSave || !spec) return;
@@ -247,19 +248,20 @@ export function LoanFormSheet({
     onClose();
   };
 
+  // Bento: each field is a tile one tone lighter than its card, its label inside, no border.
   const amountField = (label: string, value: string, onChange: (next: string) => void, suffix: string, placeholder = '0') => (
-    <View key={label} style={styles.half}>
-      <Text style={[styles.label, { color: colors.textMuted }]} numberOfLines={1}>
+    <View key={label} style={[styles.tile, styles.half, tileSurface]}>
+      <Text style={[styles.tileLabel, { color: colors.textMuted }]} numberOfLines={1}>
         {label}
       </Text>
-      <View style={[styles.inputShell, fieldSurface]}>
+      <View style={styles.amountLine}>
         <NumericAmountInput
           value={value}
           onChangeText={onChange}
           placeholder={placeholder}
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor={withAlpha(colors.text, 0.28)}
           keyboardType="decimal-pad"
-          style={[styles.input, { color: colors.text }]}
+          style={[styles.amountInput, { color: colors.text }]}
           accessibilityLabel={label}
         />
         <Text style={[styles.suffix, { color: colors.textMuted }]}>{suffix}</Text>
@@ -334,41 +336,40 @@ export function LoanFormSheet({
                 ) : (
                   <>
 
-                    <View style={styles.field}>
-                      <Text style={[styles.label, { color: colors.textMuted }]}>{spec.nameLabel}</Text>
-                      <View style={[styles.inputShell, fieldSurface]}>
+                    <View style={[styles.card, cardSurface]}>
+                    <View style={[styles.tile, tileSurface]}>
+                      <Text style={[styles.tileLabel, { color: colors.textMuted }]}>{spec.nameLabel}</Text>
                         <TextInput
                           ref={nameInputRef}
                           value={name}
                           onChangeText={setName}
                           placeholder={spec.namePlaceholder}
-                          placeholderTextColor={colors.textMuted}
+                          placeholderTextColor={withAlpha(colors.text, 0.28)}
                           maxLength={40}
                           returnKeyType="done"
                           style={[styles.input, { color: colors.text }]}
                           accessibilityLabel={spec.nameLabel}
                         />
-                      </View>
                     </View>
 
                     {spec.lender ? (
-                      <View style={styles.field}>
-                        <Text style={[styles.label, { color: colors.textMuted }]}>Prêteur</Text>
-                        <View style={[styles.inputShell, fieldSurface]}>
+                      <View style={[styles.tile, tileSurface]}>
+                        <Text style={[styles.tileLabel, { color: colors.textMuted }]}>Prêteur · facultatif</Text>
                           <TextInput
                             value={lender}
                             onChangeText={setLender}
-                            placeholder="Ex. : Desjardins (facultatif)"
-                            placeholderTextColor={colors.textMuted}
+                            placeholder="Ex. : Desjardins"
+                            placeholderTextColor={withAlpha(colors.text, 0.28)}
                             maxLength={40}
                             returnKeyType="done"
                             style={[styles.input, { color: colors.text }]}
                             accessibilityLabel="Prêteur"
                           />
-                        </View>
                       </View>
                     ) : null}
+                    </View>
 
+                    <View style={[styles.card, cardSurface]}>
                     {spec.principalLabel && spec.balanceLabel ? (
                       <View style={styles.row}>
                         {amountField(spec.principalLabel, principal, setPrincipal, '$')}
@@ -388,6 +389,7 @@ export function LoanFormSheet({
                     {spec.amortization ? (
                       <View style={styles.row}>{amountField('Amortissement', amortization, setAmortization, 'ans', '25')}</View>
                     ) : null}
+                    </View>
 
                     <PrimarySaveButton label="Créer" onPress={() => void save()} loading={saving} disabled={!canSave} />
                   </>
@@ -410,20 +412,25 @@ const styles = StyleSheet.create({
   },
   headerPad: { paddingHorizontal: spacing.lg, marginBottom: spacing.md },
   content: { paddingHorizontal: spacing.lg, gap: spacing.lg },
-  field: { gap: 8 },
-  row: { flexDirection: 'row', gap: spacing.md },
-  half: { flexGrow: 1, flexBasis: 0, minWidth: 0, gap: 8 },
-  label: { ...FORM_SECTION_LABEL_STYLE },
-  inputShell: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 52,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
+  // A card (one tone up from the sheet) holding field tiles (one more tone up).
+  card: { borderRadius: 24, padding: 8, gap: 6 },
+  tile: { borderRadius: 16, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, gap: 2 },
+  tileLabel: { ...jakartaMediumText, fontSize: 12.5, lineHeight: 16 },
+  row: { flexDirection: 'row', gap: 6 },
+  half: { flexGrow: 1, flexBasis: 0, minWidth: 0 },
+  input: { ...jakartaSemiboldText, fontSize: 17, lineHeight: 22, minHeight: 30, paddingVertical: 4, paddingHorizontal: 0 },
+  amountLine: { flexDirection: 'row', alignItems: 'baseline' },
+  amountInput: {
+    ...jakartaBoldText,
+    flexGrow: 1,
+    flexShrink: 1,
+    fontSize: 22,
+    lineHeight: 28,
+    minHeight: 34,
+    paddingVertical: 2,
+    paddingHorizontal: 0,
   },
-  input: { ...jakartaSemiboldText, flexGrow: 1, flexShrink: 1, fontSize: 16, paddingVertical: 0 },
-  suffix: { ...jakartaMediumText, fontSize: 16, lineHeight: 20, marginLeft: 8 },
+  suffix: { ...jakartaMediumText, fontSize: 16, lineHeight: 20, marginLeft: 6 },
   // Five tiles in one bento card: 3 on the first row, 2 on the second (each a third wide).
   typeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 8, borderRadius: 22 },
   typeTile: {
