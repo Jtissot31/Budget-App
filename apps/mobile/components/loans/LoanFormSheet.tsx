@@ -4,7 +4,7 @@
  * person, child support only for the payment). Duration comes from the balance and the payment.
  */
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconWell, withAlpha } from '@/components/kit';
@@ -16,9 +16,16 @@ import { NumericAmountInput } from '@/components/NumericAmountInput';
 import { PrimarySaveButton } from '@/components/PrimarySaveButton';
 import { jakartaMediumText, jakartaSemiboldText, radius, spacing } from '@/constants/theme';
 import { upsertLoan } from '@/lib/db';
+import { RemoteLogoImage } from '@/components/IconFrame';
+import {
+  BANK_INSTITUTIONS,
+  faviconUrlsForDomain,
+  normalizeInstitutionKey,
+  type BankInstitution,
+} from '@/lib/bankInstitutions';
 import { dataEvents } from '@/lib/events';
 import { parseFormattedNumber } from '@/lib/formatNumber';
-import { successHaptic } from '@/lib/haptics';
+import { successHaptic, tapHaptic } from '@/lib/haptics';
 import { defaultLoanIcon } from '@/lib/loanIcons';
 import {
   FORM_SHEET_CONTENT_PADDING_TOP,
@@ -122,6 +129,46 @@ export const LOAN_TYPES: TypeSpec[] = [
   },
 ];
 
+const LENDER_POOL = BANK_INSTITUTIONS.filter((entry) => entry.kind !== 'card_network');
+const MAX_LENDER_SUGGESTIONS = 8;
+
+/** Banks that match what is typed (the Québec / Canada ones first, as in the catalog). Empty: the usual ones. */
+function lenderSuggestions(text: string): BankInstitution[] {
+  const query = normalizeInstitutionKey(text);
+  if (!query) return LENDER_POOL.slice(0, MAX_LENDER_SUGGESTIONS);
+  if (LENDER_POOL.some((entry) => normalizeInstitutionKey(entry.displayName) === query)) return [];
+  return LENDER_POOL.filter(
+    (entry) =>
+      normalizeInstitutionKey(entry.displayName).includes(query) ||
+      entry.aliases.some((alias) => normalizeInstitutionKey(alias).startsWith(query)),
+  ).slice(0, MAX_LENDER_SUGGESTIONS);
+}
+
+/** Small bank mark: bundled asset, else the favicon chain, else the initial. */
+function LenderLogo({ institution, size, textColor }: { institution: BankInstitution; size: number; textColor: string }) {
+  const [attempt, setAttempt] = useState(0);
+  const urls = faviconUrlsForDomain(institution.domain);
+  const uri = urls[attempt];
+  if (institution.localAsset == null && !uri) {
+    return (
+      <Text style={[styles.lenderInitial, { color: textColor, width: size, lineHeight: size }]}>
+        {institution.displayName.charAt(0)}
+      </Text>
+    );
+  }
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 4, overflow: 'hidden' }}>
+      <RemoteLogoImage
+        asset={institution.localAsset ?? null}
+        uri={uri}
+        size={size}
+        fullSize
+        onError={() => setAttempt((value) => value + 1)}
+      />
+    </View>
+  );
+}
+
 /** Lets the Modal's slide-in finish; Android ignores a focus request made before that. */
 const FOCUS_DELAY_MS = 320;
 const DEFAULT_DURATION_MONTHS = 60;
@@ -155,6 +202,10 @@ export function LoanFormSheet({
   const sheetHeight = useFormSheetHeight(0.92);
   const keyboardInset = useFormSheetKeyboardInset();
   const nameInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const principalInputRef = useRef<ComponentRef<typeof NumericAmountInput>>(null);
+  const [lenderFocused, setLenderFocused] = useState(false);
+  // RN 0.88 types the forwarded TextInput without focus(); the instance has it.
+  const focusPrincipal = () => (principalInputRef.current as unknown as { focus?: () => void } | null)?.focus?.();
   // null = step 1, « Quel type ? ».
   const [type, setType] = useState<LoanType | null>(null);
   const [name, setName] = useState('');
@@ -256,7 +307,14 @@ export function LoanFormSheet({
     </View>
   );
   const placeholderColor = withAlpha(colors.text, 0.3);
-  const amountField = (label: string, value: string, onChange: (next: string) => void, suffix: string, placeholder = '0') =>
+  const suggestions = spec?.lender ? lenderSuggestions(lender) : [];
+  const amountField = (
+    label: string,
+    value: string,
+    onChange: (next: string) => void,
+    suffix: string,
+    placeholder = '0',
+  ) =>
     row(
       label,
       label,
@@ -371,10 +429,59 @@ export function LoanFormSheet({
                               returnKeyType="done"
                               style={[styles.input, { color: colors.text }]}
                               accessibilityLabel="Prêteur"
+                              onFocus={() => setLenderFocused(true)}
+                              onBlur={() => setLenderFocused(false)}
+                              onSubmitEditing={() => focusPrincipal()}
                             />,
                           )
                         : null}
-                      {spec.principalLabel ? amountField(spec.principalLabel, principal, setPrincipal, '$') : null}
+                      {spec.lender && lenderFocused && suggestions.length > 0 ? (
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          keyboardShouldPersistTaps="always"
+                          contentContainerStyle={styles.lenderChips}
+                          style={styles.lenderStrip}
+                        >
+                          {suggestions.map((institution) => (
+                            <Pressable
+                              key={institution.id}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Prêteur : ${institution.displayName}`}
+                              onPress={() => {
+                                tapHaptic();
+                                setLender(institution.displayName);
+                                focusPrincipal();
+                              }}
+                              style={[styles.lenderChip, { backgroundColor: colors.surfaceElevated }]}
+                            >
+                              <LenderLogo institution={institution} size={18} textColor={colors.text} />
+                              <Text style={[styles.lenderChipText, { color: colors.text }]} numberOfLines={1}>
+                                {institution.displayName}
+                              </Text>
+                            </Pressable>
+                          ))}
+                        </ScrollView>
+                      ) : null}
+                      {spec.principalLabel
+                        ? row(
+                            'principal',
+                            spec.principalLabel,
+                            <>
+                              <NumericAmountInput
+                                ref={principalInputRef}
+                                value={principal}
+                                onChangeText={setPrincipal}
+                                placeholder="0"
+                                placeholderTextColor={placeholderColor}
+                                keyboardType="decimal-pad"
+                                style={[styles.input, { color: colors.text }]}
+                                accessibilityLabel={spec.principalLabel}
+                              />
+                              <Text style={[styles.suffix, { color: colors.textMuted }]}>$</Text>
+                            </>,
+                          )
+                        : null}
                       {spec.balanceLabel
                         ? amountField(
                             spec.balanceLabel,
@@ -389,7 +496,7 @@ export function LoanFormSheet({
                       {spec.amortization ? amountField('Amortissement', amortization, setAmortization, 'ans', '25') : null}
                     </View>
 
-                    <PrimarySaveButton label="Créer" onPress={() => void save()} loading={saving} disabled={!canSave} />
+                    <PrimarySaveButton label="Ajouter" onPress={() => void save()} loading={saving} disabled={!canSave} />
                   </>
                 )}
               </DraggableSheetScrollView>
@@ -411,6 +518,12 @@ const styles = StyleSheet.create({
   headerPad: { paddingHorizontal: spacing.lg, marginBottom: spacing.md },
   content: { paddingHorizontal: spacing.lg, gap: spacing.lg },
   card: { borderRadius: 20, paddingHorizontal: 16 },
+  // Bank suggestions under « Prêteur »: a quiet strip of small logo chips, edge to edge in the card.
+  lenderStrip: { marginHorizontal: -16, marginBottom: 12 },
+  lenderChips: { paddingHorizontal: 16, gap: 6 },
+  lenderChip: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 34, paddingLeft: 8, paddingRight: 12, borderRadius: 17 },
+  lenderChipText: { ...jakartaSemiboldText, fontSize: 13.5, lineHeight: 18 },
+  lenderInitial: { ...jakartaSemiboldText, fontSize: 12, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 54, gap: spacing.md },
   rowLabel: { ...jakartaMediumText, fontSize: 15, lineHeight: 20, flexShrink: 0, maxWidth: '55%' },
   rowValue: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
