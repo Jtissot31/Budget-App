@@ -205,6 +205,13 @@ function amountFrom(text: string): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
+function monthsBetween(fromKey: string, toKey: string): number {
+  const [fy, fm, fd] = fromKey.split('-').map(Number);
+  const [ty, tm, td] = toKey.split('-').map(Number);
+  if (!fy || !ty) return 0;
+  return (ty - fy) * 12 + ((tm ?? 1) - (fm ?? 1)) - ((td ?? 1) < (fd ?? 1) ? 1 : 0);
+}
+
 function dateKeyPlusMonths(from: Date, months: number): string {
   const next = new Date(from);
   next.setMonth(next.getMonth() + months);
@@ -253,7 +260,11 @@ export function LoanFormSheet({
   const [frequency, setFrequency] = useState<LoanPaymentFrequency>('monthly');
   const [nextDate, setNextDate] = useState('');
   const [accountId, setAccountId] = useState('');
-  const [dateOpen, setDateOpen] = useState(false);
+  const [startDate, setStartDate] = useState('');
+  /** Empty = worked out from the balance and the payment (or the amortization). */
+  const [endDate, setEndDate] = useState('');
+  /** Which date the calendar is editing. */
+  const [dateTarget, setDateTarget] = useState<'start' | 'end' | 'next' | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -269,7 +280,9 @@ export function LoanFormSheet({
     setFrequency('monthly');
     setNextDate(dateKeyPlusMonths(new Date(), 1));
     setAccountId(defaultPaymentAccountId(accounts));
-    setDateOpen(false);
+    setStartDate(dateKeyPlusMonths(new Date(), 0));
+    setEndDate('');
+    setDateTarget(null);
     setSaving(false);
     // Accounts are read once per opening; a reload while the sheet is open must not wipe the form.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -306,12 +319,19 @@ export function LoanFormSheet({
     const balanceValue = isSupport ? 0 : balance.trim() ? amountFrom(balance) : isCredit ? 0 : principalValue;
     const paymentValue = paymentEntered;
     const amortizationYears = spec.amortization ? Math.round(amountFrom(amortization)) : 0;
-    const durationMonths =
-      amortizationYears > 0
-        ? amortizationYears * 12
-        : paymentValue > 0 && balanceValue > 0
-          ? Math.max(1, Math.round((Math.ceil(balanceValue / paymentValue) * 12) / getPaymentsPerYear(frequency)))
-          : DEFAULT_DURATION_MONTHS;
+    const startKey = startDate || dateKeyPlusMonths(now, 0);
+    // No end date given: amortization runs from the start; otherwise the balance runs out from today.
+    const endKey =
+      endDate ||
+      (amortizationYears > 0
+        ? dateKeyPlusMonths(new Date(`${startKey}T12:00:00`), amortizationYears * 12)
+        : dateKeyPlusMonths(
+            now,
+            paymentValue > 0 && balanceValue > 0
+              ? Math.max(1, Math.round((Math.ceil(balanceValue / paymentValue) * 12) / getPaymentsPerYear(frequency)))
+              : DEFAULT_DURATION_MONTHS,
+          ));
+    const durationMonths = Math.max(1, monthsBetween(startKey, endKey));
     const reason = name.trim();
     const loan: Loan = {
       id: `loan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -326,8 +346,8 @@ export function LoanFormSheet({
       balanceRemaining: balanceValue,
       interestRate: spec.rate ? amountFrom(rate) : 0,
       monthlyPayment: paymentValue,
-      startDate: dateKeyPlusMonths(now, 0),
-      endDate: dateKeyPlusMonths(now, durationMonths),
+      startDate: startKey,
+      endDate: endKey,
       durationAmount: durationMonths,
       durationUnit: 'months',
       paymentFrequency: frequency,
@@ -352,6 +372,25 @@ export function LoanFormSheet({
     </View>
   );
   const placeholderColor = withAlpha(colors.text, 0.3);
+  const dateRow = (key: 'start' | 'end' | 'next', label: string, value: string, emptyLabel: string) =>
+    row(
+      key,
+      label,
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${label} : ${value ? shortDateLabel(value) : emptyLabel}`}
+        onPress={() => {
+          tapHaptic();
+          setDateTarget(key);
+        }}
+        style={styles.valueButton}
+      >
+        <Text style={[styles.valueText, { color: value ? colors.text : placeholderColor }]} numberOfLines={1}>
+          {value ? shortDateLabel(value) : emptyLabel}
+        </Text>
+        <AppIcon family="ionicons" name="chevron-forward" size={15} color={colors.textMuted} />
+      </Pressable>,
+    );
   // Same rows as « Compte de paiement » in the transaction detail: logo or icon, name, ••last4.
   const accountOptions: SettingsPickerOption<string>[] = accounts
     .filter((account) => !account.hidden)
@@ -561,6 +600,8 @@ export function LoanFormSheet({
                         : null}
                       {spec.rate ? amountField('Taux', rate, setRate, '%') : null}
                       {spec.amortization ? amountField('Amortissement', amortization, setAmortization, 'ans', '25') : null}
+                      {dateRow('start', 'Début', startDate, 'Aujourd’hui')}
+                      {dateRow('end', 'Fin', endDate, 'Automatique')}
                     </View>
 
                     {/* Payments: how much, how often, when next, from which account. */}
@@ -597,24 +638,7 @@ export function LoanFormSheet({
                         setPayment,
                         '$',
                       )}
-                      {row(
-                        'next',
-                        'Prochain paiement',
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Choisir la date du prochain paiement"
-                          onPress={() => {
-                            tapHaptic();
-                            setDateOpen(true);
-                          }}
-                          style={styles.valueButton}
-                        >
-                          <Text style={[styles.valueText, { color: colors.text }]} numberOfLines={1}>
-                            {nextDate ? shortDateLabel(nextDate) : 'Choisir'}
-                          </Text>
-                          <AppIcon family="ionicons" name="chevron-forward" size={15} color={colors.textMuted} />
-                        </Pressable>,
-                      )}
+                      {dateRow('next', 'Prochain paiement', nextDate, 'Choisir')}
                       {accounts.length > 0
                         ? row(
                             'account',
@@ -642,13 +666,18 @@ export function LoanFormSheet({
             </DraggableSheetSurface>
           </FormSheetModalBody>
           <MinimalDatePicker
-            visible={dateOpen}
-            value={nextDate}
-            allowClear={false}
-            onCancel={() => setDateOpen(false)}
+            visible={dateTarget != null}
+            value={(dateTarget === 'start' ? startDate : dateTarget === 'end' ? endDate : nextDate) || dateKeyPlusMonths(new Date(), 0)}
+            // The end date can go back to automatic.
+            allowClear={dateTarget === 'end'}
+            onCancel={() => setDateTarget(null)}
             onConfirm={(value) => {
-              setDateOpen(false);
-              if (value) setNextDate(value);
+              const target = dateTarget;
+              setDateTarget(null);
+              if (target === 'end') setEndDate(value);
+              else if (!value) return;
+              else if (target === 'start') setStartDate(value);
+              else setNextDate(value);
             }}
           />
         </View>
