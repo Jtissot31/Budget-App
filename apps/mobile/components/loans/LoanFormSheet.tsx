@@ -343,6 +343,14 @@ export function LoanFormSheet({
     </View>
   );
   const placeholderColor = withAlpha(colors.text, 0.3);
+  const pickLender = (institution: BankInstitution) => {
+    console.log(`[LoanForm] preteur choisi : ${institution.displayName}`);
+    if (lenderBlurTimerRef.current) clearTimeout(lenderBlurTimerRef.current);
+    tapHaptic();
+    setLender(institution.displayName);
+    setLenderFocused(false);
+    focusPrincipal();
+  };
   const suggestions = spec?.lender ? lenderSuggestions(lender) : [];
   const amountField = (
     label: string,
@@ -466,10 +474,12 @@ export function LoanFormSheet({
                               style={[styles.input, { color: colors.text }]}
                               accessibilityLabel="Prêteur"
                               onFocus={() => {
+                                console.log('[LoanForm] preteur focus');
                                 if (lenderBlurTimerRef.current) clearTimeout(lenderBlurTimerRef.current);
                                 setLenderFocused(true);
                               }}
                               onBlur={() => {
+                                console.log('[LoanForm] preteur blur');
                                 if (lenderBlurTimerRef.current) clearTimeout(lenderBlurTimerRef.current);
                                 lenderBlurTimerRef.current = setTimeout(() => setLenderFocused(false), 400);
                               }}
@@ -480,20 +490,19 @@ export function LoanFormSheet({
                       {spec.lender && lenderFocused && suggestions.length > 0 ? (
                         // Plain wrapped rows, no nested scroller: a horizontal ScrollView inside the
                         // sheet took the touch and dismissed the keyboard before the chip got it.
-                        <View style={styles.lenderWrap}>
+                        <View
+                          style={styles.lenderWrap}
+                          onTouchStart={() => console.log('[LoanForm] toucher sur les pastilles')}
+                        >
                           {suggestions.map((institution) => (
                             <Pressable
                               key={institution.id}
                               accessibilityRole="button"
                               accessibilityLabel={`Prêteur : ${institution.displayName}`}
-                              // On touch-down: the field blurs right after, before a normal press would land.
-                              onPressIn={() => {
-                                tapHaptic();
-                                if (lenderBlurTimerRef.current) clearTimeout(lenderBlurTimerRef.current);
-                                setLender(institution.displayName);
-                                setLenderFocused(false);
-                                focusPrincipal();
-                              }}
+                              // Raw touch-down on the native view: it fires before the sheet's scroller or the
+                              // field's blur can take the touch away. onPress stays for accessibility.
+                              onTouchStart={() => pickLender(institution)}
+                              onPress={() => pickLender(institution)}
                               style={[styles.lenderChip, { backgroundColor: colors.surfaceElevated }]}
                             >
                               <LenderLogo institution={institution} size={18} textColor={colors.text} />
