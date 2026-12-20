@@ -2,7 +2,8 @@
  * Budget « Tarte » view — a bold donut of this month's spending by category.
  * Tap a slice or a legend row: it pops out, the others fade, and the centre shows
  * that category. Tap it again to open the category. Segments sweep in on mount.
- * Colours match the category glyphs (lib/categoryVividColor).
+ * Monochrome: the biggest slice is full text colour, each next one a step lighter, and the
+ * legend glyphs take the same shade so each row maps to its slice.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -11,7 +12,7 @@ import Svg, { Circle, G } from 'react-native-svg';
 import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
 import { jakartaMediumText, jakartaRegularText, jakartaSemiboldText, moneyAmountTypography } from '@/constants/theme';
 import type { BudgetCategoryUiModel } from '@/lib/budgetCategoryModel';
-import { categoryVividColor } from '@/lib/categoryVividColor';
+import { withAlpha } from '@/components/kit';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
 import { useAppTheme } from '@/lib/themeContext';
@@ -21,6 +22,9 @@ const STROKE = 30;
 const STROKE_SELECTED = 40;
 const RADIUS = (SIZE - STROKE_SELECTED) / 2;
 const CIRC = 2 * Math.PI * RADIUS;
+/** Shade of the biggest and of the smallest slice (alpha on the text colour). */
+const SHADE_MAX = 1;
+const SHADE_MIN = 0.16;
 /** Gap between slices, in px along the ring. */
 const GAP = 4;
 
@@ -53,10 +57,13 @@ export function BudgetPieView({ categories, onOpenCategory }: Props) {
       spent: c.spent,
       share: shares[index]!,
       start: shares.slice(0, index).reduce((acc, value) => acc + value, 0),
-      color: categoryVividColor(c.name, c.id),
+      color: withAlpha(
+        colors.text,
+        spending.length > 1 ? SHADE_MAX - ((SHADE_MAX - SHADE_MIN) * index) / (spending.length - 1) : SHADE_MAX,
+      ),
     }));
     return { slices: list, total: sum };
-  }, [categories]);
+  }, [categories, colors.text]);
 
   const selected = slices.find((s) => s.id === selectedId) ?? null;
 
@@ -110,7 +117,7 @@ export function BudgetPieView({ categories, onOpenCategory }: Props) {
               <Text style={[moneyAmountTypography({ tier: 'stat', fontSize: 30 }), { color: colors.text }]} numberOfLines={1}>
                 {formatDisplayMoneyAbsolute(Math.round(selected.spent))}
               </Text>
-              <Text style={[styles.centerSub, jakartaSemiboldText, { color: selected.color }]} numberOfLines={1}>
+              <Text style={[styles.centerSub, jakartaSemiboldText, { color: colors.textSecondary }]} numberOfLines={1}>
                 {`${Math.round(selected.share * 100)} % · ${selected.name}`}
               </Text>
             </>
