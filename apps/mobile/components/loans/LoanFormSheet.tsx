@@ -38,7 +38,12 @@ import {
   useFormSheetKeyboardInset,
 } from '@/lib/sheet/formSheetScroll';
 import { useAppTheme } from '@/lib/themeContext';
-import type { Loan, LoanType, SimulatedAccount } from '@/types';
+import type { Loan, LoanPaymentFrequency, LoanType, SimulatedAccount } from '@/types';
+import { MinimalDatePicker } from '@/components/MinimalDatePicker';
+import { AppIcon } from '@/components/icons/AppIcon';
+import { formatFriendlyDateLabel } from '@/lib/formatFriendlyDateLabel';
+import { formatPaymentAccountLabel } from '@/lib/accountTransactionFlow';
+import { getPaymentsPerYear } from '@/lib/mortgageAmortization';
 
 type TypeSpec = {
   id: LoanType;
@@ -169,6 +174,17 @@ function LenderLogo({ institution, size, textColor }: { institution: BankInstitu
   );
 }
 
+const FREQUENCY_CHOICES: { id: LoanPaymentFrequency; short: string; paymentLabel: string }[] = [
+  { id: 'weekly', short: 'Sem.', paymentLabel: 'Paiement hebdo' },
+  { id: 'biweekly', short: '2 sem.', paymentLabel: 'Paiement aux 2 sem.' },
+  { id: 'monthly', short: 'Mois', paymentLabel: 'Paiement mensuel' },
+];
+
+function defaultPaymentAccountId(accounts: readonly SimulatedAccount[]): string {
+  const visible = accounts.filter((account) => !account.hidden);
+  return visible.find((account) => account.kind === 'checking')?.id ?? visible[0]?.id ?? accounts[0]?.id ?? '';
+}
+
 /** Lets the Modal's slide-in finish; Android ignores a focus request made before that. */
 const FOCUS_DELAY_MS = 320;
 const DEFAULT_DURATION_MONTHS = 60;
@@ -215,6 +231,11 @@ export function LoanFormSheet({
   const [balance, setBalance] = useState('');
   const [payment, setPayment] = useState('');
   const [rate, setRate] = useState('');
+  const [frequency, setFrequency] = useState<LoanPaymentFrequency>('monthly');
+  const [nextDate, setNextDate] = useState('');
+  const [accountId, setAccountId] = useState('');
+  const [dateOpen, setDateOpen] = useState(false);
+  const [accountsOpen, setAccountsOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -227,7 +248,14 @@ export function LoanFormSheet({
     setBalance('');
     setPayment('');
     setRate('');
+    setFrequency('monthly');
+    setNextDate(dateKeyPlusMonths(new Date(), 1));
+    setAccountId(defaultPaymentAccountId(accounts));
+    setDateOpen(false);
+    setAccountsOpen(false);
     setSaving(false);
+    // Accounts are read once per opening; a reload while the sheet is open must not wipe the form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, initialType]);
 
   // The keyboard opens on the name only once a type is chosen, not on the type list.
@@ -265,7 +293,7 @@ export function LoanFormSheet({
       amortizationYears > 0
         ? amortizationYears * 12
         : paymentValue > 0 && balanceValue > 0
-          ? Math.max(1, Math.ceil(balanceValue / paymentValue))
+          ? Math.max(1, Math.round((Math.ceil(balanceValue / paymentValue) * 12) / getPaymentsPerYear(frequency)))
           : DEFAULT_DURATION_MONTHS;
     const reason = name.trim();
     const loan: Loan = {
@@ -285,9 +313,9 @@ export function LoanFormSheet({
       endDate: dateKeyPlusMonths(now, durationMonths),
       durationAmount: durationMonths,
       durationUnit: 'months',
-      paymentFrequency: 'monthly',
-      paymentAccountId: accounts.find((account) => account.kind === 'checking')?.id ?? accounts[0]?.id ?? '',
-      nextPaymentDate: dateKeyPlusMonths(now, 1),
+      paymentFrequency: frequency,
+      paymentAccountId: accountId || defaultPaymentAccountId(accounts),
+      nextPaymentDate: nextDate || dateKeyPlusMonths(now, 1),
       icon: defaultLoanIcon(loanType),
       createdAt: now.toISOString(),
     };
@@ -491,9 +519,129 @@ export function LoanFormSheet({
                             spec.id === 'line_of_credit' ? '0' : principal || '0',
                           )
                         : null}
-                      {amountField('Paiement mensuel', payment, setPayment, '$')}
                       {spec.rate ? amountField('Taux', rate, setRate, '%') : null}
                       {spec.amortization ? amountField('Amortissement', amortization, setAmortization, 'ans', '25') : null}
+                    </View>
+
+                    {/* Payments: how much, how often, when next, from which account. */}
+                    <View style={[styles.card, { backgroundColor: colors.containerBackground }]}>
+                      {row(
+                        'frequency',
+                        'Fréquence',
+                        <View style={[styles.segment, { backgroundColor: colors.surfaceElevated }]}>
+                          {FREQUENCY_CHOICES.map((choice) => {
+                            const active = choice.id === frequency;
+                            return (
+                              <Pressable
+                                key={choice.id}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: active }}
+                                onPress={() => {
+                                  tapHaptic();
+                                  setFrequency(choice.id);
+                                }}
+                                style={[styles.segmentItem, active && { backgroundColor: colors.text }]}
+                              >
+                                <Text style={[styles.segmentText, { color: active ? colors.background : colors.textSecondary }]}>
+                                  {choice.short}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>,
+                        true,
+                      )}
+                      {amountField(
+                        FREQUENCY_CHOICES.find((choice) => choice.id === frequency)?.paymentLabel ?? 'Paiement',
+                        payment,
+                        setPayment,
+                        '$',
+                      )}
+                      {row(
+                        'next',
+                        'Prochain paiement',
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Choisir la date du prochain paiement"
+                          onPress={() => {
+                            tapHaptic();
+                            setDateOpen(true);
+                          }}
+                          style={styles.valueButton}
+                        >
+                          <Text style={[styles.valueText, { color: colors.text }]} numberOfLines={1}>
+                            {nextDate ? formatFriendlyDateLabel(nextDate) : 'Choisir'}
+                          </Text>
+                          <AppIcon family="ionicons" name="chevron-forward" size={15} color={colors.textMuted} />
+                        </Pressable>,
+                      )}
+                      {accounts.length > 0
+                        ? row(
+                            'account',
+                            'Prélevé sur',
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel="Choisir le compte prélevé"
+                              onPress={() => {
+                                tapHaptic();
+                                setAccountsOpen((open) => !open);
+                              }}
+                              style={styles.valueButton}
+                            >
+                              <Text style={[styles.valueText, { color: colors.text }]} numberOfLines={1}>
+                                {(() => {
+                                  const account = accounts.find((item) => item.id === accountId);
+                                  return account ? formatPaymentAccountLabel(account.name, account.last4) : 'Choisir';
+                                })()}
+                              </Text>
+                              <AppIcon
+                                family="ionicons"
+                                name={accountsOpen ? 'chevron-up' : 'chevron-down'}
+                                size={15}
+                                color={colors.textMuted}
+                              />
+                            </Pressable>,
+                          )
+                        : null}
+                      {accountsOpen ? (
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          keyboardShouldPersistTaps="always"
+                          contentContainerStyle={styles.lenderChips}
+                          style={styles.lenderStrip}
+                        >
+                          {accounts
+                            .filter((account) => !account.hidden)
+                            .map((account) => {
+                              const active = account.id === accountId;
+                              return (
+                                <Pressable
+                                  key={account.id}
+                                  accessibilityRole="button"
+                                  accessibilityState={{ selected: active }}
+                                  onPress={() => {
+                                    tapHaptic();
+                                    setAccountId(account.id);
+                                    setAccountsOpen(false);
+                                  }}
+                                  style={[
+                                    styles.lenderChip,
+                                    styles.accountChip,
+                                    { backgroundColor: active ? colors.text : colors.surfaceElevated },
+                                  ]}
+                                >
+                                  <Text
+                                    style={[styles.lenderChipText, { color: active ? colors.background : colors.text }]}
+                                    numberOfLines={1}
+                                  >
+                                    {formatPaymentAccountLabel(account.name, account.last4)}
+                                  </Text>
+                                </Pressable>
+                              );
+                            })}
+                        </ScrollView>
+                      ) : null}
                     </View>
 
                     <PrimarySaveButton label="Ajouter" onPress={() => void save()} loading={saving} disabled={!canSave} />
@@ -502,6 +650,16 @@ export function LoanFormSheet({
               </DraggableSheetScrollView>
             </DraggableSheetSurface>
           </FormSheetModalBody>
+          <MinimalDatePicker
+            visible={dateOpen}
+            value={nextDate}
+            allowClear={false}
+            onCancel={() => setDateOpen(false)}
+            onConfirm={(value) => {
+              setDateOpen(false);
+              if (value) setNextDate(value);
+            }}
+          />
         </View>
       </GestureHandlerRootView>
     </Modal>
@@ -523,6 +681,12 @@ const styles = StyleSheet.create({
   lenderChips: { paddingHorizontal: 16, gap: 6 },
   lenderChip: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 34, paddingLeft: 8, paddingRight: 12, borderRadius: 17 },
   lenderChipText: { ...jakartaSemiboldText, fontSize: 13.5, lineHeight: 18 },
+  accountChip: { paddingLeft: 14, paddingRight: 14 },
+  segment: { flexDirection: 'row', borderRadius: 16, padding: 3 },
+  segmentItem: { height: 28, paddingHorizontal: 11, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  segmentText: { ...jakartaSemiboldText, fontSize: 13, lineHeight: 17 },
+  valueButton: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 14, minWidth: 0, flexShrink: 1 },
+  valueText: { ...jakartaSemiboldText, fontSize: 16, lineHeight: 21, flexShrink: 1, textAlign: 'right' },
   lenderInitial: { ...jakartaSemiboldText, fontSize: 12, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 54, gap: spacing.md },
   rowLabel: { ...jakartaMediumText, fontSize: 15, lineHeight: 20, flexShrink: 0, maxWidth: '55%' },
