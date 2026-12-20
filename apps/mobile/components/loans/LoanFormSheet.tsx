@@ -41,7 +41,6 @@ import { useAppTheme } from '@/lib/themeContext';
 import type { Loan, LoanPaymentFrequency, LoanType, SimulatedAccount } from '@/types';
 import { MinimalDatePicker } from '@/components/MinimalDatePicker';
 import { AppIcon } from '@/components/icons/AppIcon';
-import { formatFriendlyDateLabel } from '@/lib/formatFriendlyDateLabel';
 import { formatPaymentAccountLabel } from '@/lib/accountTransactionFlow';
 import { getPaymentsPerYear } from '@/lib/mortgageAmortization';
 
@@ -179,6 +178,16 @@ const FREQUENCY_CHOICES: { id: LoanPaymentFrequency; short: string; paymentLabel
   { id: 'biweekly', short: '2 sem.', paymentLabel: 'Paiement aux 2 sem.' },
   { id: 'monthly', short: 'Mois', paymentLabel: 'Paiement mensuel' },
 ];
+
+const SHORT_MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+
+/** « 31 déc. », with the year only when it is not this year (« 20 janv. 2027 »): fits the row. */
+function shortDateLabel(dateKey: string): string {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  if (!year || !month || !day) return dateKey;
+  const label = `${day} ${SHORT_MONTHS[month - 1]}`;
+  return year === new Date().getFullYear() ? label : `${label} ${year}`;
+}
 
 function defaultPaymentAccountId(accounts: readonly SimulatedAccount[]): string {
   const visible = accounts.filter((account) => !account.hidden);
@@ -592,7 +601,7 @@ export function LoanFormSheet({
                           style={styles.valueButton}
                         >
                           <Text style={[styles.valueText, { color: colors.text }]} numberOfLines={1}>
-                            {nextDate ? formatFriendlyDateLabel(nextDate) : 'Choisir'}
+                            {nextDate ? shortDateLabel(nextDate) : 'Choisir'}
                           </Text>
                           <AppIcon family="ionicons" name="chevron-forward" size={15} color={colors.textMuted} />
                         </Pressable>,
