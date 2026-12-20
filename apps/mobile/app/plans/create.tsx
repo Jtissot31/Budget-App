@@ -29,6 +29,7 @@ import {
   type SettingsPickerOption,
 } from '@/components/SettingsPickerSheet';
 import { MANUAL_ENTRY_ACCOUNTS } from '@/constants/manualEntryAccounts';
+import { AccountPickerMark } from '@/components/wallet/AccountCardPrototypes';
 import {
   planFinanceEyebrowStyle,
   planFinanceFonts,
@@ -145,6 +146,7 @@ export default function PlanCreateScreen() {
           icon: row.icon,
           logoUrl: row.logoUrl,
           logoAsset: row.logoAsset,
+          leading: <AccountPickerMark account={account} />,
         };
       });
     }

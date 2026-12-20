@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -62,6 +62,8 @@ export type SettingsPickerOption<T extends string> = {
   logoUrl?: string | null;
   /** Bundled require() module — preferred over logoUrl in release APKs. */
   logoAsset?: number | null;
+  /** Custom leading mark (e.g. the wallet's account logo) — wins over icon/logo fields. */
+  leading?: ReactNode;
   /** Renders a budget category glyph (tinted with the category accent). */
   budgetCategoryIcon?: {
     icon?: string | null;
@@ -214,7 +216,7 @@ export function SettingsPickerSheet<T extends string>({
   const renderRow = (option: SettingsPickerOption<T>) => {
     const selected = option.id === activeId;
     // No glyph, no empty gutter: the label starts at the tile's edge.
-    const hasLeading = Boolean(option.budgetCategoryIcon || option.icon || option.logoUrl || option.logoAsset);
+    const hasLeading = Boolean(option.leading || option.budgetCategoryIcon || option.icon || option.logoUrl || option.logoAsset);
     // Category hint text is redundant once it has its own « Suggestion » header.
     const description = isCategoryList ? undefined : option.description;
     return (
@@ -229,7 +231,9 @@ export function SettingsPickerSheet<T extends string>({
       >
         {hasLeading ? (
         <View style={styles.leading}>
-          {option.budgetCategoryIcon ? (
+          {option.leading ? (
+            option.leading
+          ) : option.budgetCategoryIcon ? (
             <BudgetCategoryIcon
               icon={option.budgetCategoryIcon.icon}
               name={option.budgetCategoryIcon.name ?? option.label}

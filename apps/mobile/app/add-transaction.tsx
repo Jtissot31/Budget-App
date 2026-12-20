@@ -80,6 +80,7 @@ import {
 import { EXPENSE_DEFAULT_ICON, isExpenseDefaultIcon } from '@/lib/expenseIcon';
 import { EXPENSE_MDI_ICON } from '@/lib/mdiIconCatalog';
 import { MANUAL_ENTRY_ACCOUNTS } from '@/constants/manualEntryAccounts';
+import { AccountPickerMark } from '@/components/wallet/AccountCardPrototypes';
 import {
   accountBalanceIconForKind,
   accountPickerRowPresentation,
@@ -729,6 +730,7 @@ export default function AddTransactionScreen() {
               icon: row.icon,
               logoUrl: row.logoUrl,
               logoAsset: row.logoAsset,
+              leading: <AccountPickerMark account={account} />,
             };
           })
         : (() => {

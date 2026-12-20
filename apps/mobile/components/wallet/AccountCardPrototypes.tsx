@@ -233,6 +233,14 @@ export function InstitutionMark({
   );
 }
 
+const PICKER_CARD_NETWORK_RE = /visa|mastercard|amex|american express|discover/i;
+
+/** Same mark as the Portefeuille account list, sized for « Compte de paiement » sheet rows. */
+export function AccountPickerMark({ account }: { account: SimulatedAccount }) {
+  const network = PICKER_CARD_NETWORK_RE.test(`${account.institution ?? ''} ${account.name}`);
+  return <InstitutionMark account={account} size={network ? 36 : 32} tile />;
+}
+
 /** Thin utilization track — credit only. */
 function UtilizationTrack({ percent, tone }: { percent: number; tone: string }) {
   const { colors } = useAppTheme();

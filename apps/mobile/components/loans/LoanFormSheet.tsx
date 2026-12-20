@@ -42,6 +42,7 @@ import type { Loan, LoanPaymentFrequency, LoanType, SimulatedAccount } from '@/t
 import { MinimalDatePicker } from '@/components/MinimalDatePicker';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { accountPickerRowPresentation } from '@/lib/accountBalancePresentation';
+import { AccountPickerMark } from '@/components/wallet/AccountCardPrototypes';
 import { EditableField } from '@/components/EditableField';
 import type { SettingsPickerOption } from '@/components/SettingsPickerSheet';
 import { getPaymentsPerYear } from '@/lib/mortgageAmortization';
@@ -404,6 +405,7 @@ export function LoanFormSheet({
         icon: presentation.icon,
         logoUrl: presentation.logoUrl,
         logoAsset: presentation.logoAsset,
+        leading: <AccountPickerMark account={account} />,
       };
     });
   const pickLender = (institution: BankInstitution) => {

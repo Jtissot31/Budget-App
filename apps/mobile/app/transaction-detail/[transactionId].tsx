@@ -121,6 +121,7 @@ import { dataEvents } from '@/lib/events';
 import { useAppTheme } from '@/lib/themeContext';
 import { useContactPhotoMap } from '@/hooks/useContactPhotoMap';
 import { accountPickerRowPresentation } from '@/lib/accountBalancePresentation';
+import { AccountPickerMark } from '@/components/wallet/AccountCardPrototypes';
 import {
   countPaymentAccountUsage,
   sortByPaymentAccountUsage,
@@ -250,6 +251,7 @@ function buildPaymentAccountOptions(
             icon: row.icon,
             logoUrl: row.logoUrl,
             logoAsset: row.logoAsset,
+            leading: <AccountPickerMark account={account} />,
           };
         })
       : (() => {
