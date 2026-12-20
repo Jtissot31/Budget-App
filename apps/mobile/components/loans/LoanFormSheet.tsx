@@ -4,7 +4,7 @@
  * person, child support only for the payment). Duration comes from the balance and the payment.
  */
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconWell, withAlpha } from '@/components/kit';
@@ -135,7 +135,7 @@ export const LOAN_TYPES: TypeSpec[] = [
 ];
 
 const LENDER_POOL = BANK_INSTITUTIONS.filter((entry) => entry.kind !== 'card_network');
-const MAX_LENDER_SUGGESTIONS = 8;
+const MAX_LENDER_SUGGESTIONS = 6;
 
 /** Banks that match what is typed (the Québec / Canada ones first, as in the catalog). Empty: the usual ones. */
 function lenderSuggestions(text: string): BankInstitution[] {
@@ -478,19 +478,16 @@ export function LoanFormSheet({
                           )
                         : null}
                       {spec.lender && lenderFocused && suggestions.length > 0 ? (
-                        <ScrollView
-                          horizontal
-                          showsHorizontalScrollIndicator={false}
-                          keyboardShouldPersistTaps="always"
-                          contentContainerStyle={styles.lenderChips}
-                          style={styles.lenderStrip}
-                        >
+                        // Plain wrapped rows, no nested scroller: a horizontal ScrollView inside the
+                        // sheet took the touch and dismissed the keyboard before the chip got it.
+                        <View style={styles.lenderWrap}>
                           {suggestions.map((institution) => (
                             <Pressable
                               key={institution.id}
                               accessibilityRole="button"
                               accessibilityLabel={`Prêteur : ${institution.displayName}`}
-                              onPress={() => {
+                              // On touch-down: the field blurs right after, before a normal press would land.
+                              onPressIn={() => {
                                 tapHaptic();
                                 if (lenderBlurTimerRef.current) clearTimeout(lenderBlurTimerRef.current);
                                 setLender(institution.displayName);
@@ -505,7 +502,7 @@ export function LoanFormSheet({
                               </Text>
                             </Pressable>
                           ))}
-                        </ScrollView>
+                        </View>
                       ) : null}
                       {spec.principalLabel
                         ? row(
@@ -620,13 +617,7 @@ export function LoanFormSheet({
                           )
                         : null}
                       {accountsOpen ? (
-                        <ScrollView
-                          horizontal
-                          showsHorizontalScrollIndicator={false}
-                          keyboardShouldPersistTaps="always"
-                          contentContainerStyle={styles.lenderChips}
-                          style={styles.lenderStrip}
-                        >
+                        <View style={styles.lenderWrap}>
                           {accounts
                             .filter((account) => !account.hidden)
                             .map((account) => {
@@ -656,7 +647,7 @@ export function LoanFormSheet({
                                 </Pressable>
                               );
                             })}
-                        </ScrollView>
+                        </View>
                       ) : null}
                     </View>
 
@@ -693,8 +684,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: spacing.lg, gap: spacing.lg },
   card: { borderRadius: 20, paddingHorizontal: 16 },
   // Bank suggestions under « Prêteur »: a quiet strip of small logo chips, edge to edge in the card.
-  lenderStrip: { marginHorizontal: -16, marginBottom: 12 },
-  lenderChips: { paddingHorizontal: 16, gap: 6 },
+  lenderWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingBottom: 12 },
   lenderChip: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 34, paddingLeft: 8, paddingRight: 12, borderRadius: 17 },
   lenderChipText: { ...jakartaSemiboldText, fontSize: 13.5, lineHeight: 18 },
   accountChip: { paddingLeft: 14, paddingRight: 14 },
