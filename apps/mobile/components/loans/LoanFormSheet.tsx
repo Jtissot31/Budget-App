@@ -14,7 +14,7 @@ type IoniconName = keyof typeof Ionicons.glyphMap;
 import { DraggableSheetScrollView, DraggableSheetSurface } from '@/components/DraggableSheetSurface';
 import { NumericAmountInput } from '@/components/NumericAmountInput';
 import { PrimarySaveButton } from '@/components/PrimarySaveButton';
-import { jakartaBoldText, jakartaMediumText, jakartaSemiboldText, radius, spacing } from '@/constants/theme';
+import { jakartaMediumText, jakartaSemiboldText, radius, spacing } from '@/constants/theme';
 import { upsertLoan } from '@/lib/db';
 import { dataEvents } from '@/lib/events';
 import { parseFormattedNumber } from '@/lib/formatNumber';
@@ -198,8 +198,6 @@ export function LoanFormSheet({
     !saving;
   // Type tiles stay on top: one tap picks (or switches) the type, its fields appear right below.
   const back = onClose;
-  const tileSurface = { backgroundColor: colors.surfaceElevated };
-  const cardSurface = { backgroundColor: colors.containerBackground };
 
   const save = async () => {
     if (!canSave || !spec) return;
@@ -248,26 +246,33 @@ export function LoanFormSheet({
     onClose();
   };
 
-  // Bento: each field is a tile one tone lighter than its card, its label inside, no border.
-  const amountField = (label: string, value: string, onChange: (next: string) => void, suffix: string, placeholder = '0') => (
-    <View key={label} style={[styles.tile, styles.half, tileSurface]}>
-      <Text style={[styles.tileLabel, { color: colors.textMuted }]} numberOfLines={1}>
+  // One quiet card, one line per field: label on the left, value on the right, a hairline between.
+  const row = (key: string, label: string, input: React.ReactNode, first = false) => (
+    <View key={key} style={[styles.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.borderSubtle }]}>
+      <Text style={[styles.rowLabel, { color: colors.textSecondary }]} numberOfLines={1}>
         {label}
       </Text>
-      <View style={styles.amountLine}>
+      <View style={styles.rowValue}>{input}</View>
+    </View>
+  );
+  const placeholderColor = withAlpha(colors.text, 0.3);
+  const amountField = (label: string, value: string, onChange: (next: string) => void, suffix: string, placeholder = '0') =>
+    row(
+      label,
+      label,
+      <>
         <NumericAmountInput
           value={value}
           onChangeText={onChange}
           placeholder={placeholder}
-          placeholderTextColor={withAlpha(colors.text, 0.28)}
+          placeholderTextColor={placeholderColor}
           keyboardType="decimal-pad"
-          style={[styles.amountInput, { color: colors.text }]}
+          style={[styles.input, { color: colors.text }]}
           accessibilityLabel={label}
         />
         <Text style={[styles.suffix, { color: colors.textMuted }]}>{suffix}</Text>
-      </View>
-    </View>
-  );
+      </>,
+    );
 
   return (
     <Modal visible animationType="slide" transparent onRequestClose={back}>
@@ -336,59 +341,52 @@ export function LoanFormSheet({
                 ) : (
                   <>
 
-                    <View style={[styles.card, cardSurface]}>
-                    <View style={[styles.tile, tileSurface]}>
-                      <Text style={[styles.tileLabel, { color: colors.textMuted }]}>{spec.nameLabel}</Text>
+                    <View style={[styles.card, { backgroundColor: colors.containerBackground }]}>
+                      {row(
+                        'name',
+                        spec.nameLabel,
                         <TextInput
                           ref={nameInputRef}
                           value={name}
                           onChangeText={setName}
                           placeholder={spec.namePlaceholder}
-                          placeholderTextColor={withAlpha(colors.text, 0.28)}
+                          placeholderTextColor={placeholderColor}
                           maxLength={40}
                           returnKeyType="done"
                           style={[styles.input, { color: colors.text }]}
                           accessibilityLabel={spec.nameLabel}
-                        />
-                    </View>
-
-                    {spec.lender ? (
-                      <View style={[styles.tile, tileSurface]}>
-                        <Text style={[styles.tileLabel, { color: colors.textMuted }]}>Prêteur · facultatif</Text>
-                          <TextInput
-                            value={lender}
-                            onChangeText={setLender}
-                            placeholder="Ex. : Desjardins"
-                            placeholderTextColor={withAlpha(colors.text, 0.28)}
-                            maxLength={40}
-                            returnKeyType="done"
-                            style={[styles.input, { color: colors.text }]}
-                            accessibilityLabel="Prêteur"
-                          />
-                      </View>
-                    ) : null}
-                    </View>
-
-                    <View style={[styles.card, cardSurface]}>
-                    {spec.principalLabel && spec.balanceLabel ? (
-                      <View style={styles.row}>
-                        {amountField(spec.principalLabel, principal, setPrincipal, '$')}
-                        {amountField(
-                          spec.balanceLabel,
-                          balance,
-                          setBalance,
-                          '$',
-                          spec.id === 'line_of_credit' ? '0' : principal || '0',
-                        )}
-                      </View>
-                    ) : null}
-                    <View style={styles.row}>
+                        />,
+                        true,
+                      )}
+                      {spec.lender
+                        ? row(
+                            'lender',
+                            'Prêteur',
+                            <TextInput
+                              value={lender}
+                              onChangeText={setLender}
+                              placeholder="Facultatif"
+                              placeholderTextColor={placeholderColor}
+                              maxLength={40}
+                              returnKeyType="done"
+                              style={[styles.input, { color: colors.text }]}
+                              accessibilityLabel="Prêteur"
+                            />,
+                          )
+                        : null}
+                      {spec.principalLabel ? amountField(spec.principalLabel, principal, setPrincipal, '$') : null}
+                      {spec.balanceLabel
+                        ? amountField(
+                            spec.balanceLabel,
+                            balance,
+                            setBalance,
+                            '$',
+                            spec.id === 'line_of_credit' ? '0' : principal || '0',
+                          )
+                        : null}
                       {amountField('Paiement mensuel', payment, setPayment, '$')}
                       {spec.rate ? amountField('Taux', rate, setRate, '%') : null}
-                    </View>
-                    {spec.amortization ? (
-                      <View style={styles.row}>{amountField('Amortissement', amortization, setAmortization, 'ans', '25')}</View>
-                    ) : null}
+                      {spec.amortization ? amountField('Amortissement', amortization, setAmortization, 'ans', '25') : null}
                     </View>
 
                     <PrimarySaveButton label="Créer" onPress={() => void save()} loading={saving} disabled={!canSave} />
@@ -412,25 +410,21 @@ const styles = StyleSheet.create({
   },
   headerPad: { paddingHorizontal: spacing.lg, marginBottom: spacing.md },
   content: { paddingHorizontal: spacing.lg, gap: spacing.lg },
-  // A card (one tone up from the sheet) holding field tiles (one more tone up).
-  card: { borderRadius: 24, padding: 8, gap: 6 },
-  tile: { borderRadius: 16, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, gap: 2 },
-  tileLabel: { ...jakartaMediumText, fontSize: 12.5, lineHeight: 16 },
-  row: { flexDirection: 'row', gap: 6 },
-  half: { flexGrow: 1, flexBasis: 0, minWidth: 0 },
-  input: { ...jakartaSemiboldText, fontSize: 17, lineHeight: 22, minHeight: 30, paddingVertical: 4, paddingHorizontal: 0 },
-  amountLine: { flexDirection: 'row', alignItems: 'baseline' },
-  amountInput: {
-    ...jakartaBoldText,
-    flexGrow: 1,
-    flexShrink: 1,
-    fontSize: 22,
-    lineHeight: 28,
-    minHeight: 34,
-    paddingVertical: 2,
+  card: { borderRadius: 20, paddingHorizontal: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 54, gap: spacing.md },
+  rowLabel: { ...jakartaMediumText, fontSize: 15, lineHeight: 20, flexShrink: 0, maxWidth: '55%' },
+  rowValue: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
+  input: {
+    ...jakartaSemiboldText,
+    flex: 1,
+    minWidth: 0,
+    fontSize: 16,
+    lineHeight: 21,
+    textAlign: 'right',
+    paddingVertical: 14,
     paddingHorizontal: 0,
   },
-  suffix: { ...jakartaMediumText, fontSize: 16, lineHeight: 20, marginLeft: 6 },
+  suffix: { ...jakartaMediumText, fontSize: 15, lineHeight: 20, marginLeft: 4 },
   // Five tiles in one bento card: 3 on the first row, 2 on the second (each a third wide).
   typeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 8, borderRadius: 22 },
   typeTile: {
