@@ -557,7 +557,7 @@ export default function TransactionsInsightsScreen() {
                 value={`−${formatDisplayMoneyAbsolute(row.total)}`}
                 valueSub={showCategoryShare ? `${Math.round(row.share * 100)} %` : undefined}
                 progress={showCategoryShare ? row.share : undefined}
-                progressColor={colors.primary}
+                progressColor={colors.text}
                 isLast={index === visibleCategories.length - 1}
                 onPress={() => {
                   tapHaptic();

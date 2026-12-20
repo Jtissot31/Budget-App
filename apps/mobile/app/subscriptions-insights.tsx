@@ -237,7 +237,7 @@ export default function SubscriptionsInsightsScreen() {
                     value={formatDisplayMoneyAbsolute(category.monthlyTotal)}
                     valueSub="/ mois"
                     progress={analysis.monthlyTotal > 0 ? category.monthlyTotal / analysis.monthlyTotal : 0}
-                    progressColor={colors.primary}
+                    progressColor={colors.text}
                     isLast={index === analysis.topCategories.length - 1}
                   />
                 ))}

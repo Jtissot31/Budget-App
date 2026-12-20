@@ -326,6 +326,7 @@ export function ListRow({
           progress={progress}
           color={progressColor ?? colors.accentGreen}
           trackColor={colors.borderSubtle}
+          height={5}
           style={[styles.progress, { marginLeft: leading ? ROW_TEXT_INSET : ROW_PAD_H }]}
         />
       ) : null}
