@@ -353,7 +353,6 @@ export function LoanFormSheet({
   );
   const placeholderColor = withAlpha(colors.text, 0.3);
   const pickLender = (institution: BankInstitution) => {
-    console.log(`[LoanForm] preteur choisi : ${institution.displayName}`);
     if (lenderBlurTimerRef.current) clearTimeout(lenderBlurTimerRef.current);
     tapHaptic();
     setLender(institution.displayName);
@@ -483,12 +482,10 @@ export function LoanFormSheet({
                               style={[styles.input, { color: colors.text }]}
                               accessibilityLabel="Prêteur"
                               onFocus={() => {
-                                console.log('[LoanForm] preteur focus');
                                 if (lenderBlurTimerRef.current) clearTimeout(lenderBlurTimerRef.current);
                                 setLenderFocused(true);
                               }}
                               onBlur={() => {
-                                console.log('[LoanForm] preteur blur');
                                 if (lenderBlurTimerRef.current) clearTimeout(lenderBlurTimerRef.current);
                                 lenderBlurTimerRef.current = setTimeout(() => setLenderFocused(false), 400);
                               }}
@@ -499,10 +496,7 @@ export function LoanFormSheet({
                       {spec.lender && lenderFocused && suggestions.length > 0 ? (
                         // Plain wrapped rows, no nested scroller: a horizontal ScrollView inside the
                         // sheet took the touch and dismissed the keyboard before the chip got it.
-                        <View
-                          style={styles.lenderWrap}
-                          onTouchStart={() => console.log('[LoanForm] toucher sur les pastilles')}
-                        >
+                        <View style={styles.lenderWrap}>
                           {suggestions.map((institution) => (
                             <Pressable
                               key={institution.id}
