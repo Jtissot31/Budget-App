@@ -220,6 +220,14 @@ export function LoanFormSheet({
   const nameInputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const principalInputRef = useRef<ComponentRef<typeof NumericAmountInput>>(null);
   const [lenderFocused, setLenderFocused] = useState(false);
+  /** The field blurs as soon as a chip is touched: keep the chips a moment so the tap lands. */
+  const lenderBlurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (lenderBlurTimerRef.current) clearTimeout(lenderBlurTimerRef.current);
+    },
+    [],
+  );
   // RN 0.88 types the forwarded TextInput without focus(); the instance has it.
   const focusPrincipal = () => (principalInputRef.current as unknown as { focus?: () => void } | null)?.focus?.();
   // null = step 1, « Quel type ? ».
@@ -457,8 +465,14 @@ export function LoanFormSheet({
                               returnKeyType="done"
                               style={[styles.input, { color: colors.text }]}
                               accessibilityLabel="Prêteur"
-                              onFocus={() => setLenderFocused(true)}
-                              onBlur={() => setLenderFocused(false)}
+                              onFocus={() => {
+                                if (lenderBlurTimerRef.current) clearTimeout(lenderBlurTimerRef.current);
+                                setLenderFocused(true);
+                              }}
+                              onBlur={() => {
+                                if (lenderBlurTimerRef.current) clearTimeout(lenderBlurTimerRef.current);
+                                lenderBlurTimerRef.current = setTimeout(() => setLenderFocused(false), 400);
+                              }}
                               onSubmitEditing={() => focusPrincipal()}
                             />,
                           )
@@ -478,7 +492,9 @@ export function LoanFormSheet({
                               accessibilityLabel={`Prêteur : ${institution.displayName}`}
                               onPress={() => {
                                 tapHaptic();
+                                if (lenderBlurTimerRef.current) clearTimeout(lenderBlurTimerRef.current);
                                 setLender(institution.displayName);
+                                setLenderFocused(false);
                                 focusPrincipal();
                               }}
                               style={[styles.lenderChip, { backgroundColor: colors.surfaceElevated }]}
