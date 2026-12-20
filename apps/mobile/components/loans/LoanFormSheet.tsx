@@ -41,7 +41,9 @@ import { useAppTheme } from '@/lib/themeContext';
 import type { Loan, LoanPaymentFrequency, LoanType, SimulatedAccount } from '@/types';
 import { MinimalDatePicker } from '@/components/MinimalDatePicker';
 import { AppIcon } from '@/components/icons/AppIcon';
-import { formatPaymentAccountLabel } from '@/lib/accountTransactionFlow';
+import { accountPickerRowPresentation } from '@/lib/accountBalancePresentation';
+import { EditableField } from '@/components/EditableField';
+import type { SettingsPickerOption } from '@/components/SettingsPickerSheet';
 import { getPaymentsPerYear } from '@/lib/mortgageAmortization';
 
 type TypeSpec = {
@@ -252,7 +254,6 @@ export function LoanFormSheet({
   const [nextDate, setNextDate] = useState('');
   const [accountId, setAccountId] = useState('');
   const [dateOpen, setDateOpen] = useState(false);
-  const [accountsOpen, setAccountsOpen] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -269,7 +270,6 @@ export function LoanFormSheet({
     setNextDate(dateKeyPlusMonths(new Date(), 1));
     setAccountId(defaultPaymentAccountId(accounts));
     setDateOpen(false);
-    setAccountsOpen(false);
     setSaving(false);
     // Accounts are read once per opening; a reload while the sheet is open must not wipe the form.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -352,6 +352,21 @@ export function LoanFormSheet({
     </View>
   );
   const placeholderColor = withAlpha(colors.text, 0.3);
+  // Same rows as « Compte de paiement » in the transaction detail: logo or icon, name, ••last4.
+  const accountOptions: SettingsPickerOption<string>[] = accounts
+    .filter((account) => !account.hidden)
+    .map((account) => {
+      const presentation = accountPickerRowPresentation(account);
+      return {
+        id: account.id,
+        label: presentation.label,
+        description: presentation.description,
+        fieldLabel: presentation.fieldLabel,
+        icon: presentation.icon,
+        logoUrl: presentation.logoUrl,
+        logoAsset: presentation.logoAsset,
+      };
+    });
   const pickLender = (institution: BankInstitution) => {
     if (lenderBlurTimerRef.current) clearTimeout(lenderBlurTimerRef.current);
     tapHaptic();
@@ -604,63 +619,20 @@ export function LoanFormSheet({
                         ? row(
                             'account',
                             'Prélevé sur',
-                            <Pressable
-                              accessibilityRole="button"
+                            <EditableField
+                              type="select"
+                              value={accountOptions.find((option) => option.id === accountId)?.fieldLabel ?? ''}
+                              selectedId={accountId}
+                              selectOptions={accountOptions}
+                              pickerTitle="Compte de paiement"
+                              onSave={(id) => setAccountId(id)}
+                              align="right"
                               accessibilityLabel="Choisir le compte prélevé"
-                              onPress={() => {
-                                tapHaptic();
-                                setAccountsOpen((open) => !open);
-                              }}
-                              style={styles.valueButton}
-                            >
-                              <Text style={[styles.valueText, { color: colors.text }]} numberOfLines={1}>
-                                {(() => {
-                                  const account = accounts.find((item) => item.id === accountId);
-                                  return account ? formatPaymentAccountLabel(account.name, account.last4) : 'Choisir';
-                                })()}
-                              </Text>
-                              <AppIcon
-                                family="ionicons"
-                                name={accountsOpen ? 'chevron-up' : 'chevron-down'}
-                                size={15}
-                                color={colors.textMuted}
-                              />
-                            </Pressable>,
+                              containerStyle={styles.selectContainer}
+                              textStyle={styles.valueText}
+                            />,
                           )
                         : null}
-                      {accountsOpen ? (
-                        <View style={styles.lenderWrap}>
-                          {accounts
-                            .filter((account) => !account.hidden)
-                            .map((account) => {
-                              const active = account.id === accountId;
-                              return (
-                                <Pressable
-                                  key={account.id}
-                                  accessibilityRole="button"
-                                  accessibilityState={{ selected: active }}
-                                  onPress={() => {
-                                    tapHaptic();
-                                    setAccountId(account.id);
-                                    setAccountsOpen(false);
-                                  }}
-                                  style={[
-                                    styles.lenderChip,
-                                    styles.accountChip,
-                                    { backgroundColor: active ? colors.text : colors.surfaceElevated },
-                                  ]}
-                                >
-                                  <Text
-                                    style={[styles.lenderChipText, { color: active ? colors.background : colors.text }]}
-                                    numberOfLines={1}
-                                  >
-                                    {formatPaymentAccountLabel(account.name, account.last4)}
-                                  </Text>
-                                </Pressable>
-                              );
-                            })}
-                        </View>
-                      ) : null}
                     </View>
 
                     <PrimarySaveButton label="Ajouter" onPress={() => void save()} loading={saving} disabled={!canSave} />
@@ -716,10 +688,15 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 21,
     textAlign: 'right',
-    paddingVertical: 14,
+    // Fixed height, centred, no Android font padding: the figure sits on the same line as its $.
+    height: 54,
+    paddingVertical: 0,
     paddingHorizontal: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
-  suffix: { ...jakartaMediumText, fontSize: 15, lineHeight: 20, marginLeft: 4 },
+  suffix: { ...jakartaMediumText, fontSize: 15, lineHeight: 21, marginLeft: 4, includeFontPadding: false },
+  selectContainer: { flex: 1, minWidth: 0, minHeight: 54, justifyContent: 'center' },
   // Five tiles in one bento card: 3 on the first row, 2 on the second (each a third wide).
   typeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 8, borderRadius: 22 },
   typeTile: {
