@@ -18,13 +18,21 @@ export function daysUntil(dateKey: string, now = new Date()): number {
   return Math.max(0, Math.round((due.getTime() - today.getTime()) / 86_400_000));
 }
 
-/** « Aujourd'hui », « Demain », the weekday within the week (« Jeudi »), then « Dans N j ». */
+const SHORT_MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+
+/** « Aujourd'hui », « Demain », the weekday within the week (« Jeudi »), then the date (« Lundi 28 déc. »). */
 export function countdownLabel(days: number, dateKey?: string): string {
   if (days === 0) return 'Aujourd’hui';
   if (days === 1) return 'Demain';
   if (dateKey && days > 1 && days < 7) {
     const day = new Date(`${dateKey}T12:00:00`).toLocaleDateString('fr-CA', { weekday: 'long' });
     return day.charAt(0).toUpperCase() + day.slice(1);
+  }
+  if (dateKey) {
+    const due = new Date(`${dateKey}T12:00:00`);
+    const day = due.toLocaleDateString('fr-CA', { weekday: 'long' });
+    const year = due.getFullYear() !== new Date().getFullYear() ? ` ${due.getFullYear()}` : '';
+    return `${day.charAt(0).toUpperCase()}${day.slice(1)} ${due.getDate()} ${SHORT_MONTHS[due.getMonth()]}${year}`;
   }
   return `Dans ${days} j`;
 }
