@@ -89,3 +89,7 @@ apps/mobile/expo-env.d.ts
 
 # Git metadata (shallow clone noise)
 .git/
+
+# Native folders are regenerated on EAS (prebuild): the local ones go stale (Gradle 8.14 vs 9.4 on SDK 58).
+apps/mobile/android/
+apps/mobile/ios/

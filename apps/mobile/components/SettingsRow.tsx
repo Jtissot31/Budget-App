@@ -13,6 +13,7 @@ import {
 } from '@/constants/theme';
 import { pressableRowMotionStyle } from '@/constants/motionKit';
 import { tapHaptic } from '@/lib/haptics';
+import { useInNestedCard } from '@/components/proto/ProtoGlassCard';
 import { useAppTheme } from '@/lib/themeContext';
 import { UNIFORM_ROW_MIN_HEIGHT } from '@/lib/uniformGroupStyles';
 import {
@@ -57,6 +58,7 @@ function RowShell({
   accessibilityLabel?: string;
   alignItems?: 'center' | 'flex-start';
 }) {
+  const nested = useInNestedCard();
   const { colors } = useAppTheme();
 
   const content = (
@@ -64,7 +66,7 @@ function RowShell({
       style={[
         styles.row,
         { alignItems },
-        !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+        !isLast && !nested && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
       ]}
     >
       {children}
@@ -94,6 +96,7 @@ function RowCopy({
   icon,
   destructive,
 }: Pick<BaseProps, 'label' | 'hint' | 'icon' | 'destructive'>) {
+  const nested = useInNestedCard();
   const { colors } = useAppTheme();
 
   return (
@@ -102,7 +105,7 @@ function RowCopy({
         <View
           style={[
             styles.iconWell,
-            { backgroundColor: colors.surfaceElevated },
+            { backgroundColor: nested ? colors.containerBackground : colors.surfaceElevated },
           ]}
         >
           <AppIcon
@@ -114,14 +117,10 @@ function RowCopy({
         </View>
       ) : null}
       <View style={styles.textBlock}>
+        {/* Plain Text with a set line height: FitText shrank long labels (« Clavier… ») and sat them low. */}
         <Text
-          style={[
-            styles.label,
-            singleLineLabelStyle,
-            { color: destructive ? colors.danger : colors.text },
-          ]}
-          numberOfLines={1}
-          ellipsizeMode="tail"
+          style={[styles.label, { color: destructive ? colors.danger : colors.text }]}
+          numberOfLines={2}
         >
           {label}
         </Text>
@@ -258,6 +257,9 @@ const styles = StyleSheet.create({
   label: {
     ...jakartaSemiboldText,
     fontSize: typography.body,
+    lineHeight: Math.round(typography.body * 1.3),
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   hint: {
     ...jakartaMediumText,

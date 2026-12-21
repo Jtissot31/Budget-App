@@ -1,7 +1,7 @@
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 
 /** Placeholder for missing detail fields across detail screens. */
-export const EMPTY_DETAIL_VALUE = 'N/A';
+export const EMPTY_DETAIL_VALUE = '—';
 
 export function detailValueOrEmpty(value: string | null | undefined): string {
   const trimmed = value?.trim();

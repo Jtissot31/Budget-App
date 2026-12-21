@@ -12,7 +12,9 @@ export const BUDGET_CATEGORY_OUTLINE_STROKE_WIDTH = 2.3;
 /** Lucide PascalCase names stored on mock budget categories → filled Ionicons. */
 const LUCIDE_BUDGET_ICON_TO_IONICONS: Record<string, IconName> = {
   House: 'home',
-  ShoppingBag: 'basket',
+  // Épicerie = cart, Shopping = bag: distinct glyphs (both showed the basket before).
+  ShoppingCart: 'cart',
+  ShoppingBag: 'bag-handle',
   Car: 'car-sport',
   Smartphone: 'phone-portrait',
   Utensils: 'restaurant',

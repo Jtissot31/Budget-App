@@ -24,6 +24,15 @@ export type SpokenTransactionContext = {
   merchants?: readonly string[];
 };
 
+export type SpokenAccountChoice = { id: string; name: string };
+
+type ResolvedAccount = {
+  accountId: string | null;
+  accountLabel: string | null;
+  choices: SpokenAccountChoice[];
+  kind: AccountKind | null;
+};
+
 export type ParsedSpokenTransaction = {
   transcript: string;
   type: SpokenTransactionType;
@@ -33,6 +42,13 @@ export type ParsedSpokenTransaction = {
   accountId: string | null;
   /** Libellé du compte reconnu — pour le récapitulatif de confirmation. */
   accountLabel: string | null;
+  /**
+   * « la carte de crédit » quand il y en a plusieurs : les comptes de ce type, à proposer
+   * dans la question (« Laquelle : Visa Desjardins ou Mastercard BMO ? »).
+   */
+  accountChoices: SpokenAccountChoice[];
+  /** Type de compte dit (« carte de crédit », « compte chèque »…), même sans compte précis. */
+  accountKind: AccountKind | null;
   /** Champs non reconnus, à compléter à la main. */
   missing: SpokenTransactionField[];
 };
@@ -44,6 +60,8 @@ const EMPTY_RESULT: Omit<ParsedSpokenTransaction, 'transcript'> = {
   categoryId: null,
   accountId: null,
   accountLabel: null,
+  accountChoices: [],
+  accountKind: null,
   missing: ['amount', 'merchant', 'category', 'account'],
 };
 
@@ -358,8 +376,9 @@ const ACCOUNT_MATCH_MIN_SCORE = 5;
 function resolveAccount(
   accountWords: string,
   accounts: readonly SimulatedAccount[],
-): { accountId: string | null; accountLabel: string | null } {
-  if (!accountWords) return { accountId: null, accountLabel: null };
+): ResolvedAccount {
+  const none: ResolvedAccount = { accountId: null, accountLabel: null, choices: [], kind: null };
+  if (!accountWords) return none;
 
   const kindHint = detectAccountKind(accountWords);
   const digits: string[] = accountWords.match(/\b\d{4}\b/g) ?? [];
@@ -390,16 +409,33 @@ function resolveAccount(
   }
 
   if (best && best.score >= ACCOUNT_MATCH_MIN_SCORE) {
-    return { accountId: best.account.id, accountLabel: best.account.name };
+    return { accountId: best.account.id, accountLabel: best.account.name, choices: [], kind: kindHint };
+  }
+
+  // Seulement le type (« la carte de crédit ») : un seul compte de ce type → c'est lui ;
+  // plusieurs → on les propose dans la question.
+  if (kindHint) {
+    const sameKind = accounts.filter((account) => !account.hidden && account.kind === kindHint);
+    if (sameKind.length === 1) {
+      return { accountId: sameKind[0].id, accountLabel: sameKind[0].name, choices: [], kind: kindHint };
+    }
+    if (sameKind.length > 1) {
+      return {
+        accountId: null,
+        accountLabel: null,
+        choices: sameKind.map((account) => ({ id: account.id, name: account.name })),
+        kind: kindHint,
+      };
+    }
   }
 
   // Aucun compte enregistré : retomber sur le sélecteur manuel du formulaire.
   if (accounts.length === 0 && kindHint) {
     const manualId = MANUAL_ACCOUNT_ID_BY_KIND[kindHint];
-    if (manualId) return { accountId: manualId, accountLabel: null };
+    if (manualId) return { accountId: manualId, accountLabel: null, choices: [], kind: kindHint };
   }
 
-  return { accountId: null, accountLabel: null };
+  return { ...none, kind: kindHint };
 }
 
 // ---------------------------------------------------------------------------
@@ -504,6 +540,14 @@ function extractMerchantAfterPreposition(spendWords: string): string | null {
   return null;
 }
 
+/** Réponse courte à « Avec quel compte ? » (ex. « la Visa », « Desjardins chèque »). */
+export function resolveSpokenAccount(
+  answer: string,
+  accounts: readonly SimulatedAccount[],
+): ResolvedAccount {
+  return resolveAccount(normalizeWords(answer), accounts);
+}
+
 // ---------------------------------------------------------------------------
 // Entrée publique
 // ---------------------------------------------------------------------------
@@ -535,7 +579,12 @@ export function parseSpokenTransaction(
       ? null
       : inferCategoryId([merchant ?? '', spendWords].join(' ').trim(), [...categories], null);
 
-  const { accountId, accountLabel } = resolveAccount(accountWords, context.accounts ?? []);
+  const {
+    accountId,
+    accountLabel,
+    choices: accountChoices,
+    kind: accountKind,
+  } = resolveAccount(accountWords, context.accounts ?? []);
 
   const missing: SpokenTransactionField[] = [];
   if (amount === null) missing.push('amount');
@@ -543,7 +592,18 @@ export function parseSpokenTransaction(
   if (type === 'expense' && !categoryId) missing.push('category');
   if (!accountId) missing.push('account');
 
-  return { transcript: trimmed, type, amount, merchant, categoryId, accountId, accountLabel, missing };
+  return {
+    transcript: trimmed,
+    type,
+    amount,
+    merchant,
+    categoryId,
+    accountId,
+    accountLabel,
+    accountChoices,
+    accountKind,
+    missing,
+  };
 }
 
 /**

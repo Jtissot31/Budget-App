@@ -72,7 +72,8 @@ export default function TabLayout() {
           // Default is already lazy; keep explicit so adjacent heavy hubs
           // (SQLite + charts) do not mount until first visit.
           lazy: true,
-          animation: 'fade',
+          // Every tab shifts the same way, in the direction of the tab bar and the swipe.
+          animation: 'shift',
           transitionSpec: {
             animation: 'timing',
             config: { duration: 180 },
@@ -101,7 +102,7 @@ export default function TabLayout() {
         <Tabs.Screen name="goals" options={{ title: 'Agenda' }} />
         <Tabs.Screen
           name="accounts"
-          options={{ title: 'Wallet', animation: 'none' }}
+          options={{ title: 'Portefeuille' }}
         />
         <Tabs.Screen name="settings" />
       </Tabs>

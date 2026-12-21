@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppIcon } from '@/components/icons/AppIcon';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DashboardCard } from '@/components/DashboardCard';
@@ -11,15 +10,19 @@ import {
   fixedHeaderScreenStyle,
 } from '@/components/FixedScreenHeader';
 import { MonthSelector } from '@/components/MonthSelector';
+import { MerchantLogo } from '@/components/MerchantLogo';
 import { PageTransition } from '@/components/PageTransition';
 import { EmptyRow, IconWell, ListCard, ListRow, SectionLabel } from '@/components/kit';
+import { SpendIncomeRatioCard } from '@/components/transactions/SpendIncomeRatioCard';
+import { getLocalDayKey } from '@/lib/transactionListUtils';
+import { startOfWeekMonday } from '@/lib/buildMonthSpendSeries';
+import { BUDGET_NEAR } from '@/lib/budgetTone';
 import { SegmentedTabs } from '@/components/SegmentedTabs';
 import { TransactionRow } from '@/components/TransactionRow';
-import { UserPickedIconWell } from '@/components/UserPickedIconWell';
+import { BudgetCategoryIcon } from '@/components/budget/BudgetCategoryIcon';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { CumulativeSpendStepChart } from '@/components/transactions/CumulativeSpendStepChart';
 import { SCREEN_TOP_GUTTER } from '@/constants/ghostUi';
-import { ONYX_CONTAINER } from '@/constants/planFinanceKit';
 import {
   FLOATING_NAV_CONTENT_PADDING,
   PAGE_PADDING_HORIZONTAL,
@@ -45,7 +48,6 @@ import {
   type SpendTrendGranularity,
 } from '@/lib/buildMonthSpendSeries';
 import {
-  getDashboard,
   getEarliestExpenseMonthStart,
   getSimulatedAccounts,
   getTransactions,
@@ -54,6 +56,7 @@ import { dataEvents } from '@/lib/events';
 import { tapHaptic } from '@/lib/haptics';
 import { openTransactionDetail } from '@/lib/openTransactionDetail';
 import { ensureDbReady } from '@/lib/init';
+import { normalizeMerchantKey } from '@/lib/merchantLogo';
 import {
   getTransactionValidationIssues,
   REVIEW_TRANSACTION_WINDOW,
@@ -62,10 +65,13 @@ import {
 import { useAppTheme } from '@/lib/themeContext';
 import type { SimulatedAccount, Transaction } from '@/types';
 
+const TOP_MERCHANTS = 5;
+const TOP_CATEGORIES = 5;
+
 const SPEND_TREND_TABS: { id: SpendTrendGranularity; label: string }[] = [
-  { id: 'week', label: '1S' },
-  { id: 'month', label: '1M' },
-  { id: 'year', label: '1A' },
+  { id: 'week', label: 'Semaine' },
+  { id: 'month', label: 'Mois' },
+  { id: 'year', label: 'Année' },
 ];
 
 function currentPeriodAnchor(granularity: SpendTrendGranularity): Date {
@@ -96,7 +102,7 @@ export default function TransactionsInsightsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ validate?: string | string[] }>();
   const insets = useSafeAreaInsets();
-  const { colors, isLight } = useAppTheme();
+  const { colors } = useAppTheme();
   const savingsGoals = useSavingsGoals();
   const contactPhotoByKey = useContactPhotoMap();
   const openValidationOnFocus = shouldOpenValidation(params.validate);
@@ -104,7 +110,7 @@ export default function TransactionsInsightsScreen() {
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [accounts, setAccounts] = useState<SimulatedAccount[]>([]);
-  const [monthlyBudgetLimit, setMonthlyBudgetLimit] = useState(0);
+  const [showAllCategories, setShowAllCategories] = useState(false);
   const [granularity, setGranularity] = useState<SpendTrendGranularity>('month');
   const [displayAnchor, setDisplayAnchor] = useState(() => currentPeriodAnchor('month'));
   const [pendingAnchor, setPendingAnchor] = useState(() => currentPeriodAnchor('month'));
@@ -127,14 +133,12 @@ export default function TransactionsInsightsScreen() {
       do {
         needsReloadRef.current = false;
         await ensureDbReady();
-        const [txs, simulatedAccounts, dashboard] = await Promise.all([
+        const [txs, simulatedAccounts] = await Promise.all([
           getTransactions(),
           getSimulatedAccounts(),
-          getDashboard(),
         ]);
         setTransactions(txs);
         setAccounts(simulatedAccounts);
-        setMonthlyBudgetLimit(dashboard.monthlyBudgetLimit ?? 0);
       } while (needsReloadRef.current);
     })();
 
@@ -213,6 +217,55 @@ export default function TransactionsInsightsScreen() {
   const showValidationList = isReviewMode;
 
   const budgetAnchor = snapSpendTrendAnchor(pendingAnchor, granularity);
+
+  // Income vs expenses card for the period on screen (same card as Activité).
+  const ratioPeriod = useMemo(() => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const keyOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const year = budgetAnchor.getFullYear();
+    if (granularity === 'year') {
+      return { label: 'Solde de l’année', monthKey: String(year), includes: (key: string) => key.startsWith(`${year}-`) };
+    }
+    if (granularity === 'week') {
+      const start = startOfWeekMonday(budgetAnchor);
+      const end = new Date(start);
+      end.setDate(end.getDate() + 6);
+      const from = keyOf(start);
+      const to = keyOf(end);
+      return { label: 'Solde de la semaine', monthKey: from.slice(0, 7), includes: (key: string) => key >= from && key <= to };
+    }
+    const monthKey = `${year}-${pad(budgetAnchor.getMonth() + 1)}`;
+    return { label: 'Solde du mois', monthKey, includes: undefined };
+  }, [budgetAnchor, granularity]);
+
+  const periodFacts = useMemo(() => {
+    const inPeriod = (tx: Transaction) => {
+      const key = getLocalDayKey(tx.date);
+      return ratioPeriod.includes ? ratioPeriod.includes(key) : key.startsWith(ratioPeriod.monthKey);
+    };
+    const expenses = transactions.filter((tx) => tx.type === 'expense' && inPeriod(tx));
+    const incomeCount = transactions.filter((tx) => tx.type === 'income' && inPeriod(tx)).length;
+    const spent = expenses.reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
+    const biggest = expenses.reduce<Transaction | null>(
+      (best, tx) => (!best || Math.abs(tx.amount) > Math.abs(best.amount) ? tx : best),
+      null,
+    );
+    // Days so far in the current period, every day of a past one.
+    const start = new Date(budgetAnchor);
+    start.setHours(0, 0, 0, 0);
+    const length =
+      granularity === 'week'
+        ? 7
+        : granularity === 'year'
+          ? (new Date(start.getFullYear() + 1, 0, 1).getTime() - new Date(start.getFullYear(), 0, 1).getTime()) / 86_400_000
+          : new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+    const periodStart = granularity === 'week' ? startOfWeekMonday(start) : granularity === 'year' ? new Date(start.getFullYear(), 0, 1) : new Date(start.getFullYear(), start.getMonth(), 1);
+    const elapsed = Math.floor((Date.now() - periodStart.getTime()) / 86_400_000) + 1;
+    const days = Math.max(1, Math.min(length, elapsed));
+    const prior = priorSpendSeries.reduce<number>((max, value) => Math.max(max, value ?? 0), 0);
+    const change = prior > 0 ? Math.round(((spent - prior) / prior) * 100) : null;
+    return { spent, biggest, perDay: spent / days, expenseCount: expenses.length, incomeCount, change };
+  }, [budgetAnchor, granularity, priorSpendSeries, ratioPeriod, transactions]);
   const canGoPrevious = isSpendTrendAnchorAfter(budgetAnchor, earliestAnchor, granularity);
   const canGoNext = isSpendTrendAnchorBefore(budgetAnchor, latestAnchor, granularity);
 
@@ -268,15 +321,13 @@ export default function TransactionsInsightsScreen() {
         {
           key: 'analyze-subscriptions',
           label: 'Abonnements',
-          subtitle: 'Ce que tu paies chaque mois',
           icon: 'repeat-outline',
           accessibilityLabel: 'Analyser mes abonnements',
           onPress: () => router.push('/subscriptions-insights'),
         },
         {
           key: 'categories',
-          label: 'Budget par catégorie',
-          subtitle: 'Limites et dépassements du mois',
+          label: 'Budget',
           icon: 'pie-chart-outline',
           accessibilityLabel: 'Voir le budget par catégorie',
           onPress: () => router.push('/budgets'),
@@ -319,6 +370,26 @@ export default function TransactionsInsightsScreen() {
     return { rows, grand };
   }, [displayAnchor, granularity, transactions]);
 
+  /** Where the money went, by merchant, for the same period. */
+  const merchantBreakdown = useMemo(() => {
+    const start = snapSpendTrendAnchor(displayAnchor, granularity);
+    const end = shiftSpendTrendAnchor(start, granularity, 1);
+    const byKey = new Map<string, { key: string; name: string; total: number; count: number }>();
+    for (const tx of transactions) {
+      if (tx.type !== 'expense') continue;
+      const when = new Date(tx.date);
+      if (when < start || when >= end) continue;
+      const name = tx.label?.trim();
+      if (!name) continue;
+      const key = normalizeMerchantKey(name);
+      const entry = byKey.get(key) ?? { key, name, total: 0, count: 0 };
+      entry.total += Math.abs(tx.amount);
+      entry.count += 1;
+      byKey.set(key, entry);
+    }
+    return [...byKey.values()].sort((a, b) => b.total - a.total).slice(0, TOP_MERCHANTS);
+  }, [displayAnchor, granularity, transactions]);
+
   const fixedPageHeader = isReviewMode ? (
     <View
       style={[
@@ -350,14 +421,28 @@ export default function TransactionsInsightsScreen() {
       </Text>
     </View>
   ) : (
-    <FixedScreenHeader title="Analyse des dépenses" onBack={() => router.back()} />
+    <FixedScreenHeader title="Analyse des transactions" onBack={() => router.back()} />
   );
+
+  const visibleCategories = showAllCategories
+    ? categoryBreakdown.rows
+    : categoryBreakdown.rows.slice(0, TOP_CATEGORIES);
+  // A single row is always 100 %: its bar and share say nothing.
+  const showCategoryShare = categoryBreakdown.rows.length > 1;
 
   const listHeader = isReviewMode ? null : (
     <View>
-      <View style={styles.monthSection}>
+      <View style={styles.periodSection}>
+        <SegmentedTabs
+          tabs={SPEND_TREND_TABS}
+          active={granularity}
+          onChange={handleGranularityChange}
+          size="section"
+          showDivider={false}
+        />
         <MonthSelector
           appearance="compact"
+          centered
           month={budgetAnchor}
           onPrevious={goPrevious}
           onNext={goNext}
@@ -371,72 +456,146 @@ export default function TransactionsInsightsScreen() {
         />
       </View>
       <View style={styles.chartCardSection}>
-        <ListCard style={styles.chartCard}>
+        <SpendIncomeRatioCard
+          transactions={transactions}
+          monthKey={ratioPeriod.monthKey}
+          includes={ratioPeriod.includes}
+          label={ratioPeriod.label}
+          dayKeyOf={getLocalDayKey}
+          pressable={false}
+        />
+      </View>
+      {periodFacts.expenseCount + periodFacts.incomeCount > 0 ? (
+        <View style={styles.actionSection}>
+          <SectionLabel title="En bref" />
+          <ListCard>
+            <ListRow
+              leading={<IconWell icon="swap-vertical-outline" />}
+              title="Transactions"
+              subtitle={`${periodFacts.expenseCount} dépense${periodFacts.expenseCount > 1 ? 's' : ''} · ${periodFacts.incomeCount} revenu${periodFacts.incomeCount > 1 ? 's' : ''}`}
+              value={String(periodFacts.expenseCount + periodFacts.incomeCount)}
+            />
+            <ListRow
+              leading={<IconWell icon="calendar-outline" />}
+              title="Dépensé par jour"
+              subtitle="En moyenne sur la période"
+              value={formatDisplayMoneyAbsolute(periodFacts.perDay)}
+            />
+            {periodFacts.change != null ? (
+              <ListRow
+                leading={
+                  <IconWell
+                    icon={periodFacts.change > 0 ? 'trending-up-outline' : 'trending-down-outline'}
+                    color={periodFacts.change > 0 ? BUDGET_NEAR : colors.accentGreen}
+                  />
+                }
+                title={periodFacts.change > 0 ? 'Plus que la période d’avant' : 'Moins que la période d’avant'}
+                subtitle={spendTrendPriorPeriodLabel(granularity)}
+                value={`${periodFacts.change > 0 ? '+' : '−'}${Math.abs(periodFacts.change)} %`}
+                valueColor={periodFacts.change > 0 ? BUDGET_NEAR : colors.accentGreen}
+                isLast={!periodFacts.biggest}
+              />
+            ) : null}
+            {periodFacts.biggest ? (
+              <ListRow
+                leading={<IconWell icon="flash-outline" />}
+                title={periodFacts.biggest.label}
+                subtitle="Plus grosse dépense"
+                value={`−${formatDisplayMoneyAbsolute(Math.abs(periodFacts.biggest.amount))}`}
+                isLast
+                onPress={() => openTransactionDetail(periodFacts.biggest!.id)}
+              />
+            ) : null}
+          </ListCard>
+        </View>
+      ) : null}
+      <View style={styles.actionSection}>
+        <SectionLabel title="Évolution des dépenses" />
+        <ListCard padding={spacing.lg}>
           <CumulativeSpendStepChart
             series={spendSeries}
             comparisonSeries={priorSpendSeries}
             periodTotal={spendPeriodTotal}
             activeIndex={spendActiveIndex}
-            budgetLimit={
-              granularity === 'month' && monthlyBudgetLimit > 0
-                ? monthlyBudgetLimit
-                : undefined
-            }
             granularity={granularity}
             getScrubLabel={getScrubLabel}
             priorPeriodPhrase={spendTrendPriorPeriodLabel(granularity)}
-          />
-          <SegmentedTabs
-            tabs={SPEND_TREND_TABS}
-            active={granularity}
-            onChange={handleGranularityChange}
-            size="section"
-            variant="bare"
-            showDivider={false}
           />
         </ListCard>
       </View>
       <View style={styles.actionSection}>
         <SectionLabel
-          title={`Par catégorie · ${navLabels.primary}`}
-          actionLabel="Budget"
-          onAction={() => router.push('/budgets')}
+          title="Catégories"
+          actionLabel={
+            categoryBreakdown.rows.length > TOP_CATEGORIES
+              ? showAllCategories
+                ? 'Réduire'
+                : `Tout voir (${categoryBreakdown.rows.length})`
+              : undefined
+          }
+          onAction={() => setShowAllCategories((all) => !all)}
         />
         <ListCard>
-          {categoryBreakdown.rows.length === 0 ? (
+          {visibleCategories.length === 0 ? (
             <EmptyRow label="Aucune dépense sur cette période" />
           ) : (
-            categoryBreakdown.rows.map((row, index) => (
+            visibleCategories.map((row, index) => (
               <ListRow
                 key={row.key}
                 leading={
-                  <UserPickedIconWell
+                  // Category icons may be Lucide names (« Utensils »); BudgetCategoryIcon resolves every format.
+                  <BudgetCategoryIcon
                     icon={row.icon}
-                    color={row.color}
-                    size={40}
+                    name={row.name}
+                    id={row.key}
+                    wellSize={40}
+                    glyphSize={18}
                   />
                 }
                 title={row.name}
                 subtitle={`${row.count} transaction${row.count > 1 ? 's' : ''}`}
                 value={`−${formatDisplayMoneyAbsolute(row.total)}`}
-                valueSub={`${Math.round(row.share * 100)} %`}
-                progress={row.share}
-                progressColor={colors.primary}
-                isLast={index === categoryBreakdown.rows.length - 1}
+                valueSub={showCategoryShare ? `${Math.round(row.share * 100)} %` : undefined}
+                progress={showCategoryShare ? row.share : undefined}
+                progressColor={colors.text}
+                isLast={index === visibleCategories.length - 1}
+                onPress={() => {
+                  tapHaptic();
+                  router.push({ pathname: '/budget-category', params: { id: row.key, name: row.name } });
+                }}
               />
             ))
           )}
         </ListCard>
       </View>
+      {merchantBreakdown.length > 0 ? (
+        <View style={styles.actionSection}>
+          <SectionLabel title="Marchands" />
+          <ListCard>
+            {merchantBreakdown.map((row, index) => (
+              <ListRow
+                key={row.key}
+                leading={<MerchantLogo name={row.name} size={40} />}
+                title={row.name}
+                subtitle={`${row.count} achat${row.count > 1 ? 's' : ''}`}
+                value={`−${formatDisplayMoneyAbsolute(row.total)}`}
+                isLast={index === merchantBreakdown.length - 1}
+                onPress={() => {
+                  tapHaptic();
+                  router.push({ pathname: '/merchant-detail', params: { merchant: row.name } });
+                }}
+              />
+            ))}
+          </ListCard>
+        </View>
+      ) : null}
       <View style={styles.actionSection}>
-        <SectionLabel title="Aller plus loin" />
         <ListCard>
           {actionTiles.map((tile, index) => (
             <ListRow
               key={tile.key}
               leading={<IconWell icon={tile.icon} />}
               title={tile.label}
-              subtitle={tile.subtitle}
               chevron
               isLast={index === actionTiles.length - 1}
               accessibilityLabel={tile.accessibilityLabel}
@@ -472,26 +631,13 @@ export default function TransactionsInsightsScreen() {
   return (
     <PageTransition>
       <View style={[fixedHeaderScreenStyle, styles.screen, { backgroundColor: colors.background }]}>
-        {!isReviewMode ? (
-          <LinearGradient
-            colors={
-              isLight
-                ? ['rgba(0,168,84,0.06)', 'transparent']
-                : ['rgba(0,230,100,0.055)', 'transparent']
-            }
-            style={styles.ambientGlow}
-            pointerEvents="none"
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-          />
-        ) : null}
-
         {fixedPageHeader}
 
         <FlatList
           style={fixedHeaderScrollStyle}
           data={showValidationList ? pendingValidation : []}
           keyExtractor={(item) => item.id}
+          removeClippedSubviews={false}
           ListHeaderComponent={listHeader}
           ListEmptyComponent={listEmpty}
           contentContainerStyle={{
@@ -571,14 +717,6 @@ export default function TransactionsInsightsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  ambientGlow: {
-    position: 'absolute',
-    top: -100,
-    alignSelf: 'center',
-    width: 420,
-    height: 260,
-    zIndex: 0,
-  },
   reviewPageHeader: {
     paddingHorizontal: PAGE_PADDING_HORIZONTAL,
     marginBottom: spacing.lg,
@@ -602,23 +740,19 @@ const styles = StyleSheet.create({
   reviewScope: {
     lineHeight: 18,
   },
-  monthSection: {
+  periodSection: {
     marginTop: spacing.sm,
     paddingHorizontal: PAGE_PADDING_HORIZONTAL,
+    gap: spacing.sm,
     zIndex: 1,
   },
   chartCardSection: {
     marginTop: spacing.md,
     paddingHorizontal: PAGE_PADDING_HORIZONTAL,
   },
-  chartCard: {
-    padding: ONYX_CONTAINER.padding.card,
-    gap: spacing.md,
-  },
   actionSection: {
     paddingHorizontal: PAGE_PADDING_HORIZONTAL,
     marginTop: PORTFOLIO_SECTION_GAP,
-    marginBottom: PORTFOLIO_SECTION_GAP,
   },
   rowGap: {
     height: spacing.md,

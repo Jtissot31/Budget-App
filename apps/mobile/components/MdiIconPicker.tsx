@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { MdiIconGlyph } from '@/components/MdiIconGlyph';
-import { ICON_WELL_SIZE, radius, spacing, typography } from '@/constants/theme';
+import { ICON_WELL_SIZE, jakartaMediumText, radius, spacing, typography } from '@/constants/theme';
 import { searchMdiIcons, type MdiIconName } from '@/lib/mdiIconCatalog';
 import { tapHaptic } from '@/lib/haptics';
 import { userPickedIconWellStyle } from '@/lib/userPickedIcon';
@@ -18,10 +18,15 @@ export function MdiIconPicker({ selectedIcon, onSelect, maxHeight = 220 }: Props
   const { colors, isLight } = useAppTheme();
   const [query, setQuery] = useState('');
   const icons = useMemo(() => searchMdiIcons(query), [query]);
+  // Cells share the full width (no empty strip on the right): as many ≥ well-size columns as fit.
+  const [width, setWidth] = useState(0);
+  const gap = spacing.sm;
+  const columns = width > 0 ? Math.max(4, Math.floor((width + gap) / (ICON_WELL_SIZE + 12 + gap))) : 5;
+  const cell = width > 0 ? Math.floor((width - gap * (columns - 1)) / columns) : ICON_WELL_SIZE;
 
   return (
-    <View style={styles.wrap}>
-      <View style={[styles.searchRow, { backgroundColor: colors.surface, borderColor: colors.borderStrong }]}>
+    <View style={styles.wrap} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      <View style={[styles.searchRow, { backgroundColor: colors.surfaceElevated }]}>
         <Ionicons name="search-outline" size={16} color={colors.textMuted} />
         <TextInput
           style={[styles.searchInput, { color: colors.text }]}
@@ -50,7 +55,9 @@ export function MdiIconPicker({ selectedIcon, onSelect, maxHeight = 220 }: Props
         keyExtractor={(item) => item.name}
         keyboardShouldPersistTaps="handled"
         style={{ maxHeight }}
-        numColumns={5}
+        nestedScrollEnabled
+        key={`cols-${columns}`}
+        numColumns={columns}
         columnWrapperStyle={styles.iconRow}
         contentContainerStyle={styles.iconGrid}
         ListEmptyComponent={
@@ -70,8 +77,12 @@ export function MdiIconPicker({ selectedIcon, onSelect, maxHeight = 220 }: Props
                 userPickedIconWellStyle(ICON_WELL_SIZE, isLight),
                 styles.iconCell,
                 {
-                  borderColor: selected ? colors.primary : colors.border,
-                  backgroundColor: selected ? colors.successMuted : undefined,
+                  width: cell,
+                  height: cell,
+                  borderRadius: Math.round(cell * 0.3),
+                  // Monochrome: the chosen one is a white outline on a lighter well.
+                  borderColor: selected ? colors.text : 'transparent',
+                  backgroundColor: selected ? colors.surfaceElevated : undefined,
                 },
               ]}
             >
@@ -90,12 +101,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.lg,
     paddingHorizontal: spacing.md,
     minHeight: 40,
   },
   searchInput: {
+    ...jakartaMediumText,
     flex: 1,
     fontSize: typography.caption,
     paddingVertical: spacing.sm,
@@ -103,9 +114,10 @@ const styles = StyleSheet.create({
   iconGrid: { gap: spacing.sm, paddingBottom: spacing.xs },
   iconRow: { gap: spacing.sm, justifyContent: 'flex-start' },
   iconCell: {
-    borderWidth: StyleSheet.hairlineWidth,
+    borderWidth: 1.5,
   },
   empty: {
+    ...jakartaMediumText,
     textAlign: 'center',
     fontSize: typography.meta,
     paddingVertical: spacing.lg,

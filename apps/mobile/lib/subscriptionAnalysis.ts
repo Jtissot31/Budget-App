@@ -81,7 +81,7 @@ function buildInsights(items: SubscriptionListItem[], monthlyTotal: number): str
   const insights: string[] = [];
   const mostExpensive = items[0]!;
   insights.push(
-    `${items.length} abonnement${items.length > 1 ? 's' : ''} actif${items.length > 1 ? 's' : ''} — environ ${formatInsightMoney(monthlyTotal)} / mois.`,
+    `${items.length} abonnement${items.length > 1 ? 's' : ''} actif${items.length > 1 ? 's' : ''} — ${formatInsightMoney(monthlyTotal)} / mois, soit ${formatInsightMoney(monthlyTotal * 12)} par année.`,
   );
   insights.push(
     `${mostExpensive.payment.name} est le plus coûteux (${formatInsightMoney(mostExpensive.monthlyEquivalent)} / mois).`,
@@ -96,6 +96,12 @@ function buildInsights(items: SubscriptionListItem[], monthlyTotal: number): str
   } else if (monthlyTotal >= 50) {
     insights.push(
       'Une revue trimestrielle des services peu utilisés peut facilement économiser 20–50 $ / mois.',
+    );
+  }
+  if (items.length >= 2) {
+    const smallest = items[items.length - 1]!;
+    insights.push(
+      `Un service que tu n’utilises plus, comme ${smallest.payment.name}, c’est ${formatInsightMoney(smallest.monthlyEquivalent * 12)} par année que tu pourrais garder.`,
     );
   }
 

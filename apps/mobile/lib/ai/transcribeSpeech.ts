@@ -13,11 +13,12 @@ import { GeminiApiError, generateGeminiFromAudio, isGeminiAvailable } from './ge
 const NO_SPEECH_MARKER = 'aucune parole';
 
 const TRANSCRIPTION_PROMPT = [
-  'Transcris mot à mot cet enregistrement en français québécois.',
+  'Transcris mot à mot cet enregistrement en français québécois. Ce peut être une question, une demande ou une dépense.',
   'Réponds UNIQUEMENT avec la transcription : aucun préambule, aucun guillemet, aucun commentaire.',
   'Écris les montants en chiffres avec le symbole dollar (ex. « 50$ », « 12,50$ »).',
-  'Conserve les noms de commerces et de cartes tels que prononcés (ex. « Petro-Canada », « Visa Desjardins »).',
-  `Si l'audio ne contient aucune parole compréhensible, réponds exactement : ${NO_SPEECH_MARKER}`,
+  'Conserve les noms propres tels que prononcés.',
+  `Si l'audio ne contient aucune parole claire adressée au micro (silence, bruit, souffle, musique, télé ou voix lointaine), réponds exactement : ${NO_SPEECH_MARKER}`,
+  "N'invente jamais de mots : transcris seulement ce qui est clairement dit, même si c'est un seul mot.",
 ].join('\n');
 
 /**
@@ -26,7 +27,7 @@ const TRANSCRIPTION_PROMPT = [
  */
 const AUDIO_MIME_CANDIDATES = ['audio/mp4', 'audio/aac'] as const;
 
-export type TranscriptionFailureKind = 'no-api-key' | 'no-speech' | 'network';
+export type TranscriptionFailureKind = 'no-api-key' | 'no-speech' | 'quota' | 'network';
 
 export class TranscriptionError extends Error {
   readonly kind: TranscriptionFailureKind;
@@ -74,7 +75,11 @@ export function isSpeechTranscriptionAvailable(): boolean {
  * Transcrit un fichier audio local. Lance `TranscriptionError` :
  * `no-api-key` (clé absente), `no-speech` (silence), `network` (appel échoué).
  */
-export async function transcribeSpeechFromFile(uri: string, signal?: AbortSignal): Promise<string> {
+export async function transcribeSpeechFromFile(
+  uri: string,
+  signal?: AbortSignal,
+  mimeTypes: readonly string[] = AUDIO_MIME_CANDIDATES,
+): Promise<string> {
   if (!isGeminiAvailable()) {
     throw new TranscriptionError('no-api-key', 'Clé API Gemini absente');
   }
@@ -93,7 +98,7 @@ export async function transcribeSpeechFromFile(uri: string, signal?: AbortSignal
 
   let lastError: unknown = null;
 
-  for (const mimeType of AUDIO_MIME_CANDIDATES) {
+  for (const mimeType of mimeTypes) {
     try {
       const raw = await generateGeminiFromAudio({
         base64,
@@ -121,5 +126,9 @@ export async function transcribeSpeechFromFile(uri: string, signal?: AbortSignal
       : lastError instanceof Error
         ? lastError.message
         : 'erreur inconnue';
+  // 402 = crédits prépayés épuisés, 429 = quota : ce n'est pas la connexion du téléphone.
+  if (lastError instanceof GeminiApiError && (lastError.status === 402 || lastError.status === 429)) {
+    throw new TranscriptionError('quota', `Crédits Gemini épuisés : ${detail}`);
+  }
   throw new TranscriptionError('network', `Transcription impossible : ${detail}`);
 }

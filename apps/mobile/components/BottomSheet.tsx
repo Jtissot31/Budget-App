@@ -15,6 +15,7 @@ import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-ha
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { radius, spacing, typography, type AppColors } from '@/constants/theme';
 import { useAppTheme } from '@/lib/themeContext';
+import { TabBarDynamicBlur } from '@/components/tabbar/TabBarDynamicBlur';
 import {
   FORM_SHEET_HANDLE_HIT_HEIGHT,
   formSheetKeyboardClampedHeight,
@@ -39,6 +40,8 @@ type SharedProps = {
   header?: ReactNode;
   children: ReactNode;
   sheetStyle?: StyleProp<ViewStyle>;
+  /** Liquid glass: the page shows blurred through the sheet (same blur as the tab bar). */
+  glass?: boolean;
   /** Merged after default scroll `content` padding (e.g. tighter gutters, safe-area-aware). */
   scrollContentContainerStyle?: StyleProp<ViewStyle>;
   /**
@@ -90,6 +93,7 @@ export function BottomSheet(props: BottomSheetProps) {
     header,
     children,
     sheetStyle,
+    glass = false,
     scrollContentContainerStyle,
     scrollable = true,
     initialSnap = 'expanded',
@@ -100,7 +104,7 @@ export function BottomSheet(props: BottomSheetProps) {
   const visible = props.embedded ? true : props.visible;
   const embedded = props.embedded === true;
 
-  const { colors } = useAppTheme();
+  const { colors, isLight } = useAppTheme();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const screenHeight = Dimensions.get('screen').height;
@@ -181,10 +185,14 @@ export function BottomSheet(props: BottomSheetProps) {
           // Callers may override via `sheetStyle` (ex. voice sheet → 0 + content padding).
           { paddingBottom: spacing.xl + bottomInset },
           heightAnimatedStyle,
+          glass && styles.sheetGlass,
           sheetStyle,
           sheetAnimatedStyle,
         ]}
       >
+        {glass ? (
+          <TabBarDynamicBlur isLight={isLight} cornerRadius={radius.xxl} style={StyleSheet.absoluteFill} />
+        ) : null}
         <View style={styles.handleHitArea}>
           {handle ?? <View style={styles.handle} />}
         </View>
@@ -279,6 +287,10 @@ function createStyles(colors: AppColors) {
       borderTopWidth: 1,
       borderColor: colors.containerBorder,
       overflow: 'hidden',
+    },
+    sheetGlass: {
+      backgroundColor: 'transparent',
+      elevation: 0,
     },
     handleHitArea: {
       alignSelf: 'stretch',

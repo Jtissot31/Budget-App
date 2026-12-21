@@ -42,7 +42,7 @@ export type DetailSection = {
   rows: DetailSectionRow[];
 };
 
-type DetailColors = Pick<AppColors, 'text' | 'textMuted' | 'border'>;
+type DetailColors = Pick<AppColors, 'text' | 'textMuted' | 'border'> & { textSecondary?: string };
 
 export { detailSectionLabelStyle } from '@/constants/theme';
 
@@ -195,14 +195,14 @@ export function DetailSingleLineRow({
         <AppIcon family="ionicons" 
           name={row.icon}
           size={17}
-          color={colors.textMuted}
+          color={colors.textSecondary ?? colors.textMuted}
           style={[styles.rowIcon, row.valueLayout === 'amount' && styles.amountRowIcon]}
         />
       ) : (
         <View style={styles.rowIconSpacer} />
       )}
       <View style={detailRowLabelSlot}>
-        <Text style={[styles.rowLabel, detailRowLabelText, { color: colors.textMuted }]}>
+        <Text style={[styles.rowLabel, detailRowLabelText, { color: colors.textSecondary ?? colors.textMuted }]}>
           {row.label}
         </Text>
       </View>

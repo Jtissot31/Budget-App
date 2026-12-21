@@ -57,6 +57,8 @@ type Props = {
   onEditStart?: () => void;
   /** Called when the text input receives focus (e.g. after keyboard opens). */
   onFocusEdit?: () => void;
+  /** Keyboard for single-line text fields (e.g. 'decimal-pad' for litres). */
+  keyboardType?: 'default' | 'decimal-pad' | 'numeric';
 };
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -83,6 +85,7 @@ export function EditableField({
   editHandleRef,
   onEditStart,
   onFocusEdit,
+  keyboardType = 'default',
 }: Props) {
   const { colors, isLight } = useAppTheme();
   const inputRef = useRef<TextInput>(null);
@@ -91,6 +94,7 @@ export function EditableField({
   const commitSaveRef = useRef<(() => Promise<void>) | null>(null);
   const [editing, setEditing] = useState(false);
   const [pickerVisible, setPickerVisible] = useState(false);
+  const [displayPressed, setDisplayPressed] = useState(false);
   const [draft, setDraft] = useState(value);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [errorHint, setErrorHint] = useState<string | null>(null);
@@ -347,7 +351,7 @@ export function EditableField({
             blurOnSubmit={!multiline}
             multiline={multiline}
             textAlignVertical={multiline ? 'top' : 'center'}
-            keyboardType="default"
+            keyboardType={multiline ? 'default' : keyboardType}
             style={inputStyles}
             placeholder={placeholder}
             placeholderTextColor={colors.textMuted}
@@ -360,16 +364,24 @@ export function EditableField({
           accessibilityLabel={accessibilityLabel ?? `Modifier ${displayValue || placeholder || ''}`}
           disabled={disabled}
           onPress={startEditing}
-          style={({ pressed }) => [
-            styles.displayPressable,
+          onPressIn={() => setDisplayPressed(true)}
+          onPressOut={() => setDisplayPressed(false)}
+          // Static sizing only — Android does not reliably apply Pressable style functions,
+          // which used to drop the row layout and push the chevron onto its own line.
+          style={[
             (type === 'text' || multiline || type === 'select' || type === 'date' || align === 'right')
               && styles.displayPressableStretch,
             (type === 'select' || type === 'date' || align === 'right') && styles.displayPressableRight,
-            type === 'select' && styles.displayPressableSelect,
-            { backgroundColor: pressed || saveState === 'saved' ? affordanceBg : 'transparent' },
             disabled && styles.disabled,
           ]}
         >
+          <View
+            style={[
+              styles.displayPressable,
+              (type === 'select' || type === 'date' || align === 'right') && styles.displayRowRight,
+              { backgroundColor: displayPressed || saveState === 'saved' ? affordanceBg : 'transparent' },
+            ]}
+          >
           <Text
             style={[
               type === 'money' ? moneyAmountTypography() : null,
@@ -399,6 +411,7 @@ export function EditableField({
           ) : saveState === 'saved' ? (
             <AppIcon family="ionicons" name="checkmark" size={14} color={colors.accentGreen} style={styles.indicator} />
           ) : null}
+          </View>
         </Pressable>
       )}
       {errorHint ? (
@@ -445,15 +458,19 @@ const styles = StyleSheet.create({
   displayPressableStretch: {
     alignSelf: 'stretch',
   },
+  // Column Pressable: 'flex-end' here pushed the value to the bottom of tall rows
+  // (Limite mensuelle). Centre vertically; the inner row (displayRowRight) right-aligns.
   displayPressableRight: {
     alignSelf: 'stretch',
     flex: 1,
     minWidth: 0,
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
   },
-  displayPressableSelect: {
-    alignItems: 'flex-start',
-    width: '100%',
+  // Hug the value so the tap highlight covers only what is being edited, not the whole row.
+  displayRowRight: {
+    alignSelf: 'flex-end',
+    maxWidth: '100%',
+    justifyContent: 'flex-end',
   },
   selectValueText: {
     flexGrow: 1,
@@ -484,7 +501,6 @@ const styles = StyleSheet.create({
   selectIndicator: {
     flexShrink: 0,
     width: 14,
-    marginTop: 3,
   },
   errorHint: {
     fontSize: 11,

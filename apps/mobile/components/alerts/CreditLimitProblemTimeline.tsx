@@ -191,7 +191,7 @@ export function CreditLimitProblemTimeline({ data, warning, accountLabel, accoun
       <View style={[styles.triggerRow, { borderTopColor: colors.borderSubtle }]}>
         <View style={styles.triggerCopy}>
           <Text style={[styles.triggerLabel, { color: colors.textMuted }]}>Paiement</Text>
-          <Text style={[styles.triggerName, { color: colors.textMuted }]} numberOfLines={1}>
+          <Text style={[styles.triggerName, { color: colors.text }]} numberOfLines={1}>
             {data.paymentLabel}
           </Text>
         </View>

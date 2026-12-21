@@ -18,6 +18,7 @@ import {
 import { FormSheetModalBody, formSheetScrollViewStyle, useFormSheetHeight } from '@/lib/sheet/formSheetScroll';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BudgetCategoryPicker } from '@/components/BudgetCategoryPicker';
+import { AppIcon } from '@/components/icons/AppIcon';
 import { DetailSubSection } from '@/components/DetailSectionRows';
 import { EditableField } from '@/components/EditableField';
 import { GhostNumpad } from '@/components/GhostNumpad';
@@ -27,6 +28,7 @@ import {
   containerSurfaceStyle,
   detailSectionLabelStyle,
   detailSubSectionHeaderStyle,
+  jakartaSemiboldText,
   moneyAmountTypography,
   radius,
   spacing,
@@ -102,6 +104,7 @@ export function AddArticleSheet({
   const [categoryManuallySelected, setCategoryManuallySelected] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const nameInputRef = useRef<TextInput>(null);
+  const priceInputRef = useRef<TextInput>(null);
   const nameInputFocusedRef = useRef(false);
   const sheetScrollRef = useRef<Animated.ScrollView>(null);
   const nameSectionY = useRef(0);
@@ -413,9 +416,9 @@ export function AddArticleSheet({
     </View>
   );
 
-  const inlineNameAmountRow = (
+  const inlineEntryRow = (
     <View
-      style={styles.inlineNameAmountRow}
+      style={[styles.inlineEntryRow, { backgroundColor: inputSurface.backgroundColor, borderColor: inputSurface.borderColor }]}
       onLayout={(event) => {
         const { y, height } = event.nativeEvent.layout;
         nameSectionY.current = y;
@@ -423,49 +426,57 @@ export function AddArticleSheet({
         notifyInlineContentLayout();
       }}
     >
-      <View
+      <TextInput
+        key="article-name-input"
+        ref={nameInputRef}
+        style={[styles.inlineNameInput, { color: colors.text }]}
+        placeholder="Article"
+        placeholderTextColor={colors.textMuted}
+        value={name}
+        autoCorrect={false}
+        autoComplete="off"
+        autoCapitalize="sentences"
+        onChangeText={(text) => {
+          setName(text);
+          if (!text.trim()) {
+            setCategoryId(null);
+            setCategoryManuallySelected(false);
+          }
+        }}
+        onFocus={() => {
+          nameInputFocusedRef.current = true;
+          notifyInlineContentLayout(true);
+          onNameFocusChange?.(true);
+        }}
+        onPressIn={() => onNameFocusChange?.(true)}
+        onBlur={() => {
+          nameInputFocusedRef.current = false;
+          onNameFocusChange?.(false);
+        }}
+        returnKeyType="next"
+        blurOnSubmit={false}
+        onSubmitEditing={() => priceInputRef.current?.focus()}
+        accessibilityLabel="Nom de l'article"
+      />
+      <View style={[styles.inlineEntryDivider, { backgroundColor: inputSurface.borderColor }]} />
+      <NumericAmountInput
+        ref={priceInputRef}
         style={[
-          styles.inlineNameShell,
-          {
-            backgroundColor: inputSurface.backgroundColor,
-            borderColor: inputSurface.borderColor,
-            borderWidth: inputSurface.borderWidth,
-          },
+          styles.inlinePriceInput,
+          moneyAmountTypography({ tier: 'row' }),
+          { color: price.length > 0 ? colors.text : colors.textMuted },
         ]}
-      >
-        <TextInput
-          key="article-name-input"
-          ref={nameInputRef}
-          style={[styles.inlineNameInput, { color: colors.text }]}
-          placeholder="Nom article…"
-          placeholderTextColor={colors.textMuted}
-          value={name}
-          autoCorrect={false}
-          autoComplete="off"
-          onChangeText={(text) => {
-            setName(text);
-            if (!text.trim()) {
-              setCategoryId(null);
-              setCategoryManuallySelected(false);
-            }
-          }}
-          onFocus={() => {
-            nameInputFocusedRef.current = true;
-            notifyInlineContentLayout(true);
-            onNameFocusChange?.(true);
-          }}
-          onBlur={() => {
-            nameInputFocusedRef.current = false;
-            onNameFocusChange?.(false);
-          }}
-          returnKeyType="done"
-          blurOnSubmit={false}
-          onSubmitEditing={() => {
-            Keyboard.dismiss();
-            nameInputRef.current?.blur();
-          }}
-        />
-      </View>
+        placeholder="0,00"
+        placeholderTextColor={colors.textMuted}
+        value={price}
+        onChangeText={handlePriceChange}
+        keyboardType="decimal-pad"
+        returnKeyType="done"
+        blurOnSubmit={false}
+        onSubmitEditing={handleSave}
+        accessibilityLabel="Montant de l'article"
+      />
+      <Text style={[moneyAmountTypography({ tier: 'row' }), styles.inlineCurrency, { color: colors.textMuted }]}>$</Text>
     </View>
   );
 
@@ -473,62 +484,6 @@ export function AddArticleSheet({
     styles.nestedFieldLabel,
     { color: colors.textMuted },
   ];
-
-  const inlinePriceField = (
-    <View style={styles.inlinePriceBlock}>
-      <Text style={nestedFieldLabelStyle}>Prix</Text>
-      <View
-        style={[
-          styles.inlinePriceShell,
-          {
-            backgroundColor: inputSurface.backgroundColor,
-            borderColor: inputSurface.borderColor,
-            borderWidth: inputSurface.borderWidth,
-          },
-        ]}
-      >
-        <Text
-          style={[
-            styles.inlinePriceCurrency,
-            moneyAmountTypography({ tier: 'row' }),
-            { color: colors.textMuted },
-          ]}
-        >
-          $
-        </Text>
-        <NumericAmountInput
-          style={[
-            styles.inlinePriceInput,
-            moneyAmountTypography({ tier: 'row' }),
-            { color: price.length > 0 ? colors.text : colors.textMuted },
-          ]}
-          placeholder="0,00"
-          placeholderTextColor={colors.textMuted}
-          value={price}
-          onChangeText={handlePriceChange}
-          keyboardType="decimal-pad"
-          accessibilityLabel="Montant de l'article"
-        />
-      </View>
-      {softBudgetCap != null ? (
-        <Text style={[styles.inlineBudgetHint, typographyKit.microMedium, { color: colors.textMuted }]}>
-          Max. {formatDisplayMoneyAbsolute(softBudgetCap)}
-        </Text>
-      ) : null}
-    </View>
-  );
-
-  const inlineCancelLink = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Annuler"
-      onPress={handleClose}
-      hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
-      style={({ pressed }) => [styles.inlineCancelLink, pressed && styles.pressed]}
-    >
-      <Text style={[typographyKit.microMedium, { color: colors.textMuted }]}>Annuler</Text>
-    </Pressable>
-  );
 
   const sheetCategoryField = (
     <View
@@ -555,45 +510,53 @@ export function AddArticleSheet({
 
   const inlineCategoryField = (
     <View
-      style={styles.inlineCategoryBlock}
       onLayout={() => {
         notifyInlineContentLayout();
       }}
     >
       <BudgetCategoryPicker
+        variant="chips"
+        showLabel={false}
         categories={categories}
         searchText={trimmedName}
         selectedId={effectiveCategoryId}
         onSelect={onCategorySelect}
-        labelStyle={nestedFieldLabelStyle}
       />
     </View>
   );
 
   const inlineFooterActions = (
-    <View style={[styles.inlineFooterActions, { borderTopColor: colors.border }]}>
-      {inlineCancelLink}
+    <View style={styles.inlineFooterActions}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Annuler"
+        onPress={handleClose}
+        hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+        style={({ pressed }) => pressed && styles.pressed}
+      >
+        <Text style={[styles.inlineFooterText, { color: colors.textMuted }]}>Annuler</Text>
+      </Pressable>
+      <View style={styles.inlineFooterSpacer} />
+      {softBudgetCap != null ? (
+        <Text style={[styles.inlineFooterText, { color: colors.textMuted }]} numberOfLines={1}>
+          {`Reste ${formatDisplayMoneyAbsolute(softBudgetCap)}`}
+        </Text>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Ajouter l'article"
         disabled={!canSave}
         onPress={handleSave}
-        style={({ pressed }) => [
-          styles.inlineAddButton,
-          { backgroundColor: colors.primary },
-          !canSave && styles.inlineAddButtonDisabled,
-          pressed && canSave && styles.pressed,
-        ]}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        style={({ pressed }) => pressed && canSave && styles.pressed}
       >
-        <Text
-          style={[
-            typographyKit.caption,
-            styles.inlineAddButtonLabel,
-            { color: canSave ? '#000000' : colors.textMuted },
-          ]}
-        >
-          Ajouter
-        </Text>
+        {/* Fill on a plain View: Android drops it from a Pressable style function. */}
+        <View style={[styles.inlineAddButton, { backgroundColor: canSave ? colors.text : colors.surfaceElevated }]}>
+          <AppIcon family="ionicons" name="add" size={16} color={canSave ? colors.background : colors.textMuted} />
+          <Text style={[styles.inlineAddButtonLabel, jakartaSemiboldText, { color: canSave ? colors.background : colors.textMuted }]}>
+            Ajouter
+          </Text>
+        </View>
       </Pressable>
     </View>
   );
@@ -661,12 +624,12 @@ export function AddArticleSheet({
         onPress={handlePrimaryAction}
         style={({ pressed }) => [
           styles.articleSaveButton,
-          { backgroundColor: colors.primary },
+          { backgroundColor: colors.text },
           primaryDisabled && styles.articleSaveButtonDisabled,
           pressed && !primaryDisabled && styles.pressed,
         ]}
       >
-        <Text style={styles.articleSaveButtonText}>{primaryLabel}</Text>
+        <Text style={[styles.articleSaveButtonText, jakartaSemiboldText, { color: colors.background }]}>{primaryLabel}</Text>
       </Pressable>
     </View>
   );
@@ -679,8 +642,7 @@ export function AddArticleSheet({
         notifyInlineContentLayout();
       }}
     >
-      {inlineNameAmountRow}
-      {inlinePriceField}
+      {inlineEntryRow}
       {inlineCategoryField}
       {inlineFooterActions}
     </View>
@@ -786,75 +748,54 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     textTransform: 'uppercase' as const,
   },
-  inlineNameAmountRow: {
-    paddingBottom: spacing.xs,
-  },
-  inlineNameShell: {
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    minHeight: 48,
-    justifyContent: 'center' as const,
+  inlineEntryRow: {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.md,
+    minHeight: 52,
   },
   inlineNameInput: {
     ...typographyKit.bodyMedium,
+    flex: 1,
+    minWidth: 0,
     paddingVertical: spacing.sm,
     backgroundColor: 'transparent',
   },
-  inlinePriceBlock: {
-    gap: spacing.sm,
-  },
-  inlinePriceShell: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: spacing.sm,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    minHeight: 50,
-  },
-  inlinePriceCurrency: {
-    flexShrink: 0,
+  inlineEntryDivider: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: 'stretch' as const,
+    marginVertical: 12,
+    marginHorizontal: spacing.sm,
   },
   inlinePriceInput: {
-    flex: 1,
-    minWidth: 96,
+    width: 84,
     paddingVertical: spacing.sm,
-    textAlign: 'left' as const,
+    textAlign: 'right' as const,
     backgroundColor: 'transparent',
   },
-  inlineBudgetHint: {
-    textAlign: 'right' as const,
-    paddingRight: spacing.xs,
-  },
-  inlineCategoryBlock: {
-    gap: spacing.sm,
+  inlineCurrency: {
+    marginLeft: 4,
   },
   inlineFooterActions: {
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    gap: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    marginTop: spacing.xs,
-    paddingTop: spacing.md + 2,
+    gap: spacing.md,
   },
-  inlineCancelLink: {
-    flexShrink: 0,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.xs,
-  },
+  inlineFooterSpacer: { flex: 1 },
+  inlineFooterText: { fontSize: 13, lineHeight: 18 },
   inlineAddButton: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: radius.lg,
+    flexDirection: 'row' as const,
     alignItems: 'center' as const,
-    justifyContent: 'center' as const,
+    gap: 4,
+    height: 36,
+    borderRadius: 18,
+    paddingLeft: 12,
+    paddingRight: 16,
   },
-  inlineAddButtonDisabled: {
-    opacity: 0.35,
-    backgroundColor: 'transparent',
-  },
-  inlineAddButtonLabel: {
-    letterSpacing: 0.1,
-  },
+  inlineAddButtonLabel: { fontSize: 14, lineHeight: 18 },
   articleSheetFixedTop: {
     gap: spacing.md,
   },
@@ -929,7 +870,7 @@ const styles = StyleSheet.create({
   articleSaveButton: {
     flex: 1.35,
     minHeight: 48,
-    borderRadius: radius.lg,
+    borderRadius: 24,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },

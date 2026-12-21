@@ -4,7 +4,7 @@
  * Comptes : liste groupée (liquidités puis crédit). « Modifier » active la sélection
  * et le glisser-déposer pour réordonner.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,26 +13,23 @@ import { ConfirmDeleteModal } from '@/components/ConfirmDeleteModal';
 import { AppIcon } from '@/components/icons/AppIcon';
 import {
   HeaderIconButton,
-  GoalTile,
   IconWell,
   ListCard,
   ListRow,
   PageHeader,
   SECTION_GAP,
   SectionLabel,
-  AreaSparkline,
-  SummaryCard,
   PillButton,
+  Reveal,
 } from '@/components/kit';
 import { PageTransition } from '@/components/PageTransition';
 import {
-  ACCOUNT_KIND_OPTIONS,
   createNewAccountForm,
   saveSimulatedAccountForm,
   SimulatedAccountFormModal,
   type AccountForm,
 } from '@/components/SimulatedAccountForm';
-import { SettingsPickerSheet, type SettingsPickerOption } from '@/components/SettingsPickerSheet';
+import { AddAccountSheet } from '@/components/wallet/AddAccountSheet';
 import {
   createNewGoalForm,
   SavingsGoalFormModal,
@@ -40,6 +37,8 @@ import {
   type GoalForm,
 } from '@/components/SavingsGoalsForm';
 import { UserPickedIconWell } from '@/components/UserPickedIconWell';
+import { AddWideCard, GoalWideCard, GoalsOverview, LoanWideCard, LoansOverview, NetWorthOverview } from '@/components/dashboard/HomeUpcoming';
+import { AddLoanInline } from '@/components/loans/AddLoanInline';
 import { InstitutionMark } from '@/components/wallet/AccountCardPrototypes';
 import {
   destructiveIconColor,
@@ -47,10 +46,11 @@ import {
   FLOATING_NAV_CONTENT_PADDING,
   PAGE_PADDING_HORIZONTAL,
   spacing,
+  jakartaSemiboldText,
   subtleDeleteButtonStyle,
   typographyKit,
 } from '@/constants/theme';
-import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus';
+import { useRefreshOnFocus, useScrollToTopOnTabSwitch } from '@/hooks/useRefreshOnFocus';
 import { accountBalanceDisplayName, accountKindTypeLabel } from '@/lib/accountBalancePresentation';
 import { ensureDbReady } from '@/lib/init';
 import {
@@ -73,9 +73,10 @@ import { formatCompactCurrency } from '@/lib/formatCompactGainDollars';
 import { buildNetWorthDailySeries } from '@/lib/buildNetWorthTrendSeries';
 import { formatNumberDisplay } from '@/lib/formatNumber';
 import { resolveSavingsGoalDisplayIcon } from '@/lib/getAutomaticGoalIcon';
+import { buildGoalProgressions } from '@/lib/savingsGamification';
 import { successHaptic, tapHaptic } from '@/lib/haptics';
 import { resolveLoanIcon } from '@/lib/loanIcons';
-import { formatLoanObligationName, formatWalletLoanGoalRow } from '@/lib/loanPresentation';
+import { formatLoanObligationName } from '@/lib/loanPresentation';
 import { useAppTheme } from '@/lib/themeContext';
 import type {
   AccountKind,
@@ -87,10 +88,6 @@ import type {
   SimulatedAccount,
   Transaction,
 } from '@/types';
-
-const ACCOUNT_TYPE_PICKER_OPTIONS: SettingsPickerOption<AccountKind>[] = ACCOUNT_KIND_OPTIONS.map(
-  ({ id, label, description, icon }) => ({ id, label, description, icon }),
-);
 
 const ACCOUNT_DRAG_ACTIVATION_MS = 220;
 const MASK = '••••';
@@ -104,6 +101,9 @@ function accountMeta(account: SimulatedAccount): string {
   const digits = (account.last4 ?? '').replace(/\D/g, '').slice(-4);
   return digits ? `${kind} ··${digits}` : kind;
 }
+
+/** Wide card-network wordmarks (Visa…) get the whole 40 px slot so they read as large as the bank marks. */
+const CARD_NETWORK_RE = /visa|mastercard|amex|american express|discover/i;
 
 function signedMoney(value: number): string {
   return `${value < 0 ? '−' : ''}${formatDisplayMoneyAbsolute(Math.abs(value))}`;
@@ -134,11 +134,21 @@ export function ProtoWalletHub() {
   const [accounts, setAccounts] = useState<SimulatedAccount[]>([]);
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [loans, setLoans] = useState<Loan[]>([]);
+  // Prêts en cours, le plus petit solde d'abord (le prochain remboursé en haut).
+  const activeLoans = useMemo(
+    () =>
+      loans
+        .filter((loan) => !(loan.principal > 0 && loan.balanceRemaining <= 0.005))
+        .sort((a, b) => a.balanceRemaining - b.balanceRemaining),
+    [loans],
+  );
   const [trendTx, setTrendTx] = useState<Transaction[]>([]);
   const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
   const [categoryBudgets, setCategoryBudgets] = useState<CategoryBudget[]>([]);
   const [recurringPayments, setRecurringPayments] = useState<RecurringPayment[]>([]);
   const [hideBalances, setHideBalances] = useState(false);
+  /** False until the first load: the page shows only its title, never « 0 $ » placeholders. */
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const [managingAccounts, setManagingAccounts] = useState(false);
@@ -183,6 +193,7 @@ export function ProtoWalletHub() {
     setRecurringPayments(nextPayments);
     setLoans(nextLoans);
     setTrendTx(nextTrend);
+    setHasLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -193,6 +204,11 @@ export function ProtoWalletHub() {
   }, [load]);
 
   useRefreshOnFocus(load, { minIntervalMs: 5_000 });
+  const pageScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTopOnTabSwitch(
+    '/accounts',
+    useCallback(() => pageScrollRef.current?.scrollTo({ y: 0, animated: false }), []),
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -218,6 +234,12 @@ export function ProtoWalletHub() {
     },
     [accounts.length],
   );
+
+  /** Plaid bank-sync flow (preview data until the backend exists). */
+  const handleConnectBank = useCallback(() => {
+    // Let the sheet Modal dismiss before presenting the flow.
+    setTimeout(() => router.push('/connect-bank'), 280);
+  }, [router]);
 
   const closeAccountForm = useCallback(() => {
     setAccountForm(null);
@@ -348,23 +370,40 @@ export function ProtoWalletHub() {
 
   /* ── Derived numbers ── */
 
+  // Smallest balance left first: the next win is at the top.
+  // Closest to done first, then under way, then not started; reached goals last.
+  const sortedGoals = useMemo(() => {
+    const progressOf = (goal: (typeof goals)[number]) =>
+      (goal.targetAmount ?? 0) > 0 ? (goal.currentAmount ?? 0) / (goal.targetAmount ?? 0) : 0;
+    return [...goals].sort((a, b) => {
+      const pa = progressOf(a);
+      const pb = progressOf(b);
+      const doneA = pa >= 1 ? 1 : 0;
+      const doneB = pb >= 1 ? 1 : 0;
+      if (doneA !== doneB) return doneA - doneB;
+      return pb - pa;
+    });
+  }, [goals]);
+
+  const goalTotals = useMemo(() => {
+    const all = buildGoalProgressions(goals);
+    return {
+      saved: all.reduce((sum, goal) => sum + Math.min(goal.currentAmount, goal.targetAmount), 0),
+      target: all.reduce((sum, goal) => sum + goal.targetAmount, 0),
+      count: all.length,
+      reached: all.filter((goal) => goal.completed).length,
+    };
+  }, [goals]);
+
   const listedAccounts = useMemo(() => accounts.filter((a) => !a.hidden), [accounts]);
   const liquidAccounts = useMemo(() => listedAccounts.filter((a) => isLiquid(a.kind)), [listedAccounts]);
   const creditAccounts = useMemo(() => listedAccounts.filter((a) => !isLiquid(a.kind)), [listedAccounts]);
+  const orderedAccounts = useMemo(() => [...liquidAccounts, ...creditAccounts], [liquidAccounts, creditAccounts]);
 
   const liquidCash = liquidAccounts.reduce((sum, a) => sum + a.balance, 0);
   const creditTotal = creditAccounts.reduce((sum, a) => sum + a.balance, 0);
   const netWorth = liquidCash + creditTotal;
-  const availableNow = liquidAccounts
-    .filter((a) => a.kind === 'checking' || a.kind === 'cash')
-    .reduce((sum, a) => sum + a.balance, 0);
-  const savingsTotal = liquidAccounts.filter((a) => a.kind === 'savings').reduce((sum, a) => sum + a.balance, 0);
   const creditUsed = creditAccounts.reduce((sum, a) => sum + Math.max(0, -a.balance), 0);
-  const creditLimitTotal = creditAccounts.reduce(
-    (sum, a) => sum + (typeof a.creditLimit === 'number' && a.creditLimit > 0 ? a.creditLimit : 0),
-    0,
-  );
-  const creditUtilization = creditLimitTotal > 0 ? creditUsed / creditLimitTotal : 0;
   const netWorthSeries = useMemo(
     () =>
       listedAccounts.length === 0
@@ -390,14 +429,19 @@ export function ProtoWalletHub() {
   const renderAccountRow = (account: SimulatedAccount, isLast: boolean, interactive = true) => {
     const selected = selectedAccountIds.includes(account.id);
     const title = accountBalanceDisplayName(account) || 'Compte';
-    return (
+    const meta = accountMeta(account);
+    const row = (
       <ListRow
         key={account.id}
-        leading={managingAccounts ? <SelectWell selected={selected} /> : <View style={styles.logoSlot}><InstitutionMark account={account} size={36} tile /></View>}
+        leading={managingAccounts ? <SelectWell selected={selected} /> : <View style={styles.logoSlot}><InstitutionMark account={account} size={CARD_NETWORK_RE.test(`${account.institution ?? ''} ${account.name}`) ? 40 : 36} tile /></View>}
         title={title}
-        subtitle={accountMeta(account)}
+        subtitle={meta}
+        subtitleAbove
         value={money(account.balance)}
-        valueColor={account.balance < 0 && !hideBalances ? colors.danger : colors.text}
+        // The minus already says it is owed; colour stays off the amount.
+        valueColor={colors.text}
+        large
+        valueOnTitleLine
         trailing={
           managingAccounts && listedAccounts.length > 1 ? (
             <View style={styles.dragHandle}>
@@ -414,12 +458,13 @@ export function ProtoWalletHub() {
         }
       />
     );
+    return row;
   };
 
   const renderSortableAccount = useCallback<SortableGridRenderItem<SimulatedAccount>>(
     ({ item, index }) => (
       <Sortable.Touchable onTap={() => toggleIn(setSelectedAccountIds)(item.id)}>
-        {renderAccountRow(item, index === listedAccounts.length - 1, false)}
+        <ListCard>{renderAccountRow(item, true, false)}</ListCard>
       </Sortable.Touchable>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -428,10 +473,10 @@ export function ProtoWalletHub() {
 
   const addAccountRow = (
     <ListRow
-      leading={<IconWell icon="add" color={colors.text} />}
-      title="Ajouter un compte"
-      subtitle="Chèque, épargne, carte de crédit…"
+      leading={<View style={styles.logoSlot}><IconWell icon="add" color={colors.text} /></View>}
+      title={listedAccounts.length === 0 ? 'Créer un compte' : 'Ajouter un compte'}
       isLast
+      large
       onPress={openAddAccount}
     />
   );
@@ -440,6 +485,7 @@ export function ProtoWalletHub() {
     <PageTransition animate={false}>
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
         <ScrollView
+          ref={pageScrollRef}
           style={styles.screen}
           contentContainerStyle={{
             paddingBottom: insets.bottom + FLOATING_NAV_CONTENT_PADDING,
@@ -453,7 +499,7 @@ export function ProtoWalletHub() {
         >
           <PageHeader
             topInset={insets.top}
-            title="Wallet"
+            title="Portefeuille"
             trailing={
               <HeaderIconButton
                 icon={hideBalances ? 'eye-off-outline' : 'eye-outline'}
@@ -467,82 +513,49 @@ export function ProtoWalletHub() {
             }
           />
 
-          <View style={styles.section}>
-            <SummaryCard
-              label="Valeur nette"
-              amount={hideBalances ? '••••••' : signedMoney(netWorth)}
-              amountValue={hideBalances ? undefined : netWorth}
-              formatAmount={signedMoney}
-              amountColor={netWorth < 0 && !hideBalances ? colors.danger : colors.text}
-              badge={
-                netWorthPct != null && !hideBalances
-                  ? {
-                      label: `${netWorthPct >= 0 ? '+' : '−'}${Math.abs(netWorthPct).toFixed(1).replace('.', ',')} % · 30 j`,
-                      color: netWorthPct >= 0 ? colors.accentGreen : colors.danger,
-                    }
-                  : undefined
+          {hasLoaded ? (
+          <>
+          <Reveal index={0} style={styles.section}>
+            <NetWorthOverview
+              amount={signedMoney(Math.round(netWorth))}
+              trend={
+                netWorthPct != null
+                  ? `${netWorthPct >= 0 ? '+' : '−'}${Math.abs(netWorthPct).toFixed(1).replace('.', ',')} % · 30 j`
+                  : null
               }
-              stats={[
-                { label: 'Disponible', value: money(availableNow) },
-                { label: 'Épargne', value: money(savingsTotal) },
-                creditLimitTotal > 0
-                  ? {
-                      label: 'Crédit utilisé',
-                      value: `${Math.round(creditUtilization * 100)} %`,
-                      color: creditUtilization >= 0.7 ? colors.danger : undefined,
-                    }
-                  : { label: 'Crédit', value: money(creditTotal) },
-              ]}
-            >
-              {!hideBalances && netWorthSeries.length > 1 ? (
-                <AreaSparkline
-                  data={netWorthSeries}
-                  color={(netWorthPct ?? 0) >= 0 ? colors.accentGreen : colors.danger}
-                  height={48}
-                />
-              ) : null}
-              {!hideBalances && (liquidCash > 0 || creditUsed > 0) ? (
-                <View style={styles.balanceBlock}>
-                  <View style={styles.balanceLabels}>
-                    <Text style={[styles.balanceLabel, { color: colors.textMuted }]}>
-                      Liquidités <Text style={{ color: colors.text }}>{formatCompactCurrency(liquidCash)}</Text>
-                    </Text>
-                    <Text style={[styles.balanceLabel, { color: colors.textMuted }]}>
-                      Dettes de carte <Text style={{ color: colors.danger }}>{formatCompactCurrency(creditUsed)}</Text>
-                    </Text>
-                  </View>
-                  <View style={styles.balanceBar}>
-                    <View style={{ flex: Math.max(liquidCash, 0.0001), backgroundColor: colors.text, borderRadius: 4 }} />
-                    {creditUsed > 0 ? (
-                      <View style={{ flex: creditUsed, backgroundColor: colors.danger, borderRadius: 4, marginLeft: 3 }} />
-                    ) : null}
-                  </View>
-                </View>
-              ) : null}
-            </SummaryCard>
-          </View>
+              trendUp={(netWorthPct ?? 0) >= 0}
+              series={netWorthSeries}
+              assets={formatCompactCurrency(Math.round(liquidCash))}
+              debts={creditUsed > 0 ? formatCompactCurrency(Math.round(creditUsed)) : null}
+              assetsValue={liquidCash}
+              debtsValue={creditUsed}
+              hidden={hideBalances}
+            />
+          </Reveal>
 
-          <View style={styles.section}>
+          <Reveal index={1} style={styles.section}>
             <SectionLabel
               title="Comptes"
               trailing={
                 listedAccounts.length > 0 ? (
-                  <TextAction
-                    label={managingAccounts ? 'Terminé' : 'Modifier'}
-                    onPress={toggleManagingAccounts}
-                  />
+                  <View style={styles.headerActions}>
+                    <TextAction
+                      label={managingAccounts ? 'Terminé' : 'Modifier'}
+                      onPress={toggleManagingAccounts}
+                    />
+                  </View>
                 ) : undefined
               }
             />
             {managingAccounts ? (
               <>
-                <ListCard>
+                <View>
                   <Sortable.Grid
                     columns={1}
                     data={listedAccounts}
                     keyExtractor={(item) => item.id}
                     renderItem={renderSortableAccount}
-                    rowGap={0}
+                    rowGap={spacing.sm}
                     itemEntering={null}
                     sortEnabled={listedAccounts.length > 1}
                     dragActivationDelay={ACCOUNT_DRAG_ACTIVATION_MS}
@@ -557,7 +570,7 @@ export function ProtoWalletHub() {
                     }}
                     onDragEnd={handleAccountsDragEnd}
                   />
-                </ListCard>
+                </View>
                 <Text style={[styles.hint, { color: colors.textMuted }]}>
                   Touche pour sélectionner · maintiens pour réordonner
                 </Text>
@@ -571,80 +584,43 @@ export function ProtoWalletHub() {
               </>
             ) : (
               <>
-                {liquidAccounts.length > 0 ? (
-                  <ListCard style={styles.cardGap}>
-                    {liquidAccounts.map((account, index) =>
-                      renderAccountRow(account, index === liquidAccounts.length - 1),
-                    )}
-                  </ListCard>
-                ) : null}
-                {creditAccounts.length > 0 ? (
-                  <>
-                    <Text style={[styles.subLabel, { color: colors.textMuted }]}>Crédit</Text>
-                    <ListCard style={styles.cardGap}>
-                      {creditAccounts.map((account, index) =>
-                        renderAccountRow(account, index === creditAccounts.length - 1),
-                      )}
-                    </ListCard>
-                  </>
-                ) : null}
-                <ListCard>{addAccountRow}</ListCard>
+                {/* One list: liquid accounts first, credit cards last (the row already says « Crédit ··9104 »). */}
+                {/* Inset grouped list: accounts then « Ajouter », one card. */}
+                {/* Chaque compte dans son propre conteneur, « Ajouter » aussi. */}
+                <View style={styles.cardStack}>
+                  {orderedAccounts.map((account) => (
+                    <ListCard key={account.id}>{renderAccountRow(account, true)}</ListCard>
+                  ))}
+                  <ListCard>{addAccountRow}</ListCard>
+                </View>
               </>
             )}
-          </View>
+          </Reveal>
 
-          {loans.length > 0 ? (
-            <View style={styles.section}>
-              <SectionLabel title="Prêts" />
-              <ListCard>
-                {loans.map((loan, index) => {
-                  const row = formatWalletLoanGoalRow(loan, hideBalances);
-                  return (
-                    <ListRow
-                      key={loan.id}
-                      leading={<UserPickedIconWell icon={resolveLoanIcon(loan)} size={40} />}
-                      title={formatLoanObligationName(loan)}
-                      subtitle={row.remainingLabel}
-                      value={`${formatNumberDisplay(Math.round(row.pct * 100))} %`}
-                      valueSub="remboursé"
-                      valueColor={row.done ? colors.accentGreen : colors.text}
-                      progress={row.pct}
-                      isLast={index === loans.length - 1}
-                      onPress={() => router.push({ pathname: '/loan-detail', params: { loanId: loan.id } })}
-                    />
-                  );
-                })}
-              </ListCard>
-            </View>
-          ) : null}
-
-          <View style={styles.section}>
+          <Reveal index={2} style={styles.section}>
             <SectionLabel
               title="Objectifs"
               trailing={
                 <View style={styles.sectionActions}>
-                  {!managingGoals ? <TextAction label="Ajouter" onPress={openNewGoalForm} /> : null}
                   {goals.length > 0 ? (
                     <TextAction label={managingGoals ? 'Terminé' : 'Modifier'} onPress={toggleManagingGoals} />
                   ) : null}
                 </View>
               }
             />
-            {goals.length === 0 ? (
-              <ListCard>
-                <ListRow
-                  leading={<IconWell icon="flag-outline" />}
-                  title="Créer un objectif"
-                  subtitle="Fonds d’urgence, voyage, mise de fonds…"
-                  isLast
-                  onPress={openNewGoalForm}
-                />
-              </ListCard>
-            ) : (
-              <View style={styles.goalGrid}>
-                {goals.map((goal) => (
-                  <View key={goal.id} style={styles.goalCell}>
-                    <GoalTile
+            {goalTotals.count > 1 && !managingGoals ? (
+              <View style={styles.goalSummary}>
+                <GoalsOverview {...goalTotals} hidden={hideBalances} onPress={() => router.push('/savings-goals')} />
+              </View>
+            ) : null}
+            {
+              // Cartes imbriquées, comme les prêts ; « Ajouter » est la dernière tuile.
+              <ListCard nested>
+                {sortedGoals.map((goal, index) => (
+                  <View key={goal.id}>
+                    <GoalWideCard
+                      grouped
+                      isLast={managingGoals && index === sortedGoals.length - 1}
                       name={goal.name}
                       icon={<UserPickedIconWell icon={resolveSavingsGoalDisplayIcon(goal)} size={32} />}
                       saved={goal.currentAmount ?? 0}
@@ -660,8 +636,11 @@ export function ProtoWalletHub() {
                     />
                   </View>
                 ))}
-              </View>
-            )}
+                {!managingGoals ? (
+                  <AddWideCard grouped label={goals.length === 0 ? 'Créer un objectif' : 'Ajouter un objectif'} onPress={openNewGoalForm} />
+                ) : null}
+              </ListCard>
+            }
             {managingGoals ? (
               <DeleteButton
                 isLight={isLight}
@@ -671,21 +650,48 @@ export function ProtoWalletHub() {
                 onPress={() => setConfirmDeleteGoalsVisible(true)}
               />
             ) : null}
-          </View>
+          </Reveal>
 
-          <View style={styles.section}>
-            <SectionLabel title="Patrimoine" />
-            <ListCard>
-              <ListRow
-                leading={<IconWell icon="home-outline" />}
-                title="Placements et biens"
-                subtitle="Actions, immobilier, véhicules"
-                chevron
-                isLast
-                onPress={() => router.push('/patrimoine')}
-              />
+          <Reveal index={3} style={styles.section}>
+            <SectionLabel
+              title="Prêts et obligations"
+              trailing={
+                loans.length > 0 ? <TextAction label="Tout voir" onPress={() => router.push('/loans')} /> : undefined
+              }
+            />
+            {/* Même présentation que les objectifs : résumé, puis une liste groupée avec « Ajouter » en dernier. */}
+            {loans.length > 1 ? (
+              <View style={styles.goalSummary}>
+                <LoansOverview
+                  remaining={loans.reduce((sum, loan) => sum + Math.max(0, loan.balanceRemaining), 0)}
+                  principal={loans.reduce((sum, loan) => sum + loan.principal, 0)}
+                  count={loans.length}
+                  paidOff={loans.length - activeLoans.length}
+                  hidden={hideBalances}
+                  onPress={() => router.push('/loans')}
+                />
+              </View>
+            ) : null}
+            <ListCard nested>
+              {activeLoans.map((loan) => (
+                <LoanWideCard
+                  key={loan.id}
+                  grouped
+                  name={formatLoanObligationName(loan)}
+                  icon={<UserPickedIconWell icon={resolveLoanIcon(loan)} size={34} iconSize={17} noBackground wellGlyphWhite />}
+                  principal={loan.principal}
+                  remaining={loan.balanceRemaining}
+                  hidden={hideBalances}
+                  onPress={() => router.push({ pathname: '/loan-detail', params: { loanId: loan.id } })}
+                />
+              ))}
+              <AddLoanInline grouped label="Ajouter un prêt" accounts={accounts} />
             </ListCard>
-          </View>
+          </Reveal>
+
+          </>
+          ) : null}
+
         </ScrollView>
 
         <ConfirmDeleteModal
@@ -714,14 +720,14 @@ export function ProtoWalletHub() {
           onCancel={() => setConfirmDeleteGoalsVisible(false)}
         />
 
-        <SettingsPickerSheet
+
+        <AddAccountSheet
           visible={accountTypePickerVisible}
-          title="Type de compte"
-          options={ACCOUNT_TYPE_PICKER_OPTIONS}
-          selectedId={'' as AccountKind}
           onClose={() => setAccountTypePickerVisible(false)}
-          onSelect={handleSelectAccountType}
+          onSelectKind={handleSelectAccountType}
+          onConnectBank={handleConnectBank}
         />
+
 
         <SimulatedAccountFormModal
           form={accountForm}
@@ -799,22 +805,22 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   section: { marginBottom: SECTION_GAP + spacing.sm },
   sectionActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  cardStack: { gap: spacing.sm },
+  /** 44×44 target centred on the 28pt chevron (row padding is 14, so 14 − 8 = 6 from the edge). */
   cardGap: { marginBottom: spacing.md },
   subLabel: {
-    ...typographyKit.eyebrow,
-    fontSize: 11,
-    letterSpacing: 0.8,
+    ...typographyKit.metaMedium,
+    fontSize: 13.5,
+    lineHeight: 18,
     marginBottom: 8,
     paddingHorizontal: 2,
   },
   hint: { ...typographyKit.metaMedium, fontSize: 11, marginTop: spacing.sm, paddingHorizontal: 2 },
-  goalGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -5 },
-  goalCell: { width: '50%', paddingHorizontal: 5, paddingBottom: 10 },
+  goalSummary: { marginBottom: 10 },
+  loanGrid: { flexDirection: 'column', gap: spacing.md },
+  loanCell: { width: '100%' },
   logoSlot: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  balanceBlock: { gap: 8 },
-  balanceLabels: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  balanceLabel: { ...typographyKit.metaMedium, fontSize: 12 },
-  balanceBar: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden' },
   dragHandle: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   manageValue: { ...typographyKit.metaSemibold, fontSize: 13 },
   deleteButton: { marginTop: spacing.md },

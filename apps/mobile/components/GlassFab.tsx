@@ -36,6 +36,8 @@ type Props = {
    * green fill disk; glyph color comes from children.
    */
   tone?: 'accentGreen' | 'neutral';
+  /** Bouton assistant : disque plein couleur du texte (blanc en sombre), plus visible que le verre neutre. */
+  glow?: boolean;
 };
 
 export function GlassFab({
@@ -46,6 +48,7 @@ export function GlassFab({
   style,
   size = TRANSACTIONS_FAB_SIZE,
   tone = 'neutral',
+  glow = false,
 }: Props) {
   const { colors, isLight } = useAppTheme();
   const [pressed, setPressed] = useState(false);
@@ -123,10 +126,14 @@ export function GlassFab({
           {
             borderRadius: cornerRadius,
             borderWidth: StyleSheet.hairlineWidth,
-            borderColor: outlineColor,
+            borderColor: glow ? 'transparent' : outlineColor,
           },
         ]}
       />
+      {glow ? (
+        // Assistant: a plain solid disc in the text tone (white on dark), the app's primary-button look.
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: cornerRadius, backgroundColor: colors.text }]} />
+      ) : null}
       <View pointerEvents="none" style={styles.content}>
         {children}
       </View>

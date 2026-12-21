@@ -117,6 +117,7 @@ export function MonthRangePicker({
     [anchor, mode],
   );
 
+  const [gridWidth, setGridWidth] = useState(0);
   const months = useMemo(
     () =>
       Array.from({ length: 12 }, (_, index) => {
@@ -127,6 +128,7 @@ export function MonthRangePicker({
   );
 
   const thisMonth = currentMonthKey();
+  const monthCellWidth = Math.max(0, Math.floor((gridWidth - 2 * spacing.xs) / 3));
   const hint = resolveHint(mode, anchor, range);
 
   return (
@@ -153,25 +155,32 @@ export function MonthRangePicker({
             <Pressable
               onPress={() => stepYear(-1)}
               hitSlop={{ top: 14, bottom: 14, right: 12, left: 0 }}
-              style={({ pressed }) => [styles.yearNavButton, pressed && styles.pressed]}
+              style={({ pressed }) => pressed && styles.pressed}
               accessibilityRole="button"
               accessibilityLabel="Année précédente"
             >
-              <AppIcon family="ionicons" name="chevron-back" size={20} color={ghost.mutedSoft} />
+              <View style={styles.yearNavButton}>
+                <AppIcon family="ionicons" name="chevron-back" size={20} color={ghost.mutedSoft} />
+              </View>
             </Pressable>
             <Text style={styles.yearTitle}>{visibleYear}</Text>
             <Pressable
               onPress={() => stepYear(1)}
               hitSlop={{ top: 14, bottom: 14, left: 12, right: 0 }}
-              style={({ pressed }) => [styles.yearNavButton, pressed && styles.pressed]}
+              style={({ pressed }) => pressed && styles.pressed}
               accessibilityRole="button"
               accessibilityLabel="Année suivante"
             >
-              <AppIcon family="ionicons" name="chevron-forward" size={20} color={ghost.mutedSoft} />
+              <View style={styles.yearNavButton}>
+                <AppIcon family="ionicons" name="chevron-forward" size={20} color={ghost.mutedSoft} />
+              </View>
             </Pressable>
           </View>
 
-          <View style={styles.monthGrid}>
+          <View
+            style={styles.monthGrid}
+            onLayout={(event) => setGridWidth(Math.floor(event.nativeEvent.layout.width))}
+          >
             {months.map((month) => {
               const isEndpoint =
                 range !== null && (month.key === range.start || month.key === range.end);
@@ -186,23 +195,27 @@ export function MonthRangePicker({
                   accessibilityRole="button"
                   accessibilityLabel={formatMonthKeyLabel(month.key)}
                   accessibilityState={{ selected: isEndpoint || isInside }}
-                  style={({ pressed }) => [
-                    styles.monthCell,
-                    isCurrent && styles.currentMonthCell,
-                    isInside && styles.insideRangeCell,
-                    isEndpoint && styles.selectedMonthCell,
-                    pressed && styles.pressed,
-                  ]}
+                  style={({ pressed }) => pressed && styles.pressed}
                 >
-                  <Text
+                  <View
                     style={[
-                      styles.monthText,
-                      isEndpoint && styles.selectedMonthText,
+                      styles.monthCell,
+                      { width: monthCellWidth },
+                      isCurrent && styles.currentMonthCell,
+                      isInside && styles.insideRangeCell,
+                      isEndpoint && styles.selectedMonthCell,
                     ]}
-                    numberOfLines={1}
                   >
-                    {month.label}
-                  </Text>
+                    <Text
+                      style={[
+                        styles.monthText,
+                        isEndpoint && styles.selectedMonthText,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {month.label}
+                    </Text>
+                  </View>
                 </Pressable>
               );
             })}
@@ -220,17 +233,21 @@ export function MonthRangePicker({
               }}
               accessibilityRole="button"
               accessibilityLabel="Tous les mois"
-              style={({ pressed }) => [styles.ghostAction, pressed && styles.pressed]}
+              style={({ pressed }) => pressed && styles.pressed}
             >
-              <Text style={styles.ghostActionText}>Tous les mois</Text>
+              <View style={styles.ghostAction}>
+                <Text style={styles.ghostActionText} numberOfLines={1}>Tous les mois</Text>
+              </View>
             </Pressable>
             <View style={styles.rightActions}>
               <Pressable
                 onPress={onCancel}
                 accessibilityRole="button"
-                style={({ pressed }) => [styles.ghostAction, pressed && styles.pressed]}
+                style={({ pressed }) => pressed && styles.pressed}
               >
-                <Text style={styles.ghostActionText}>Annuler</Text>
+                <View style={styles.ghostAction}>
+                  <Text style={styles.ghostActionText} numberOfLines={1}>Annuler</Text>
+                </View>
               </Pressable>
               <Pressable
                 onPress={() => {
@@ -238,9 +255,11 @@ export function MonthRangePicker({
                   onConfirm(range);
                 }}
                 accessibilityRole="button"
-                style={({ pressed }) => [styles.doneAction, pressed && styles.pressed]}
+                style={({ pressed }) => pressed && styles.pressed}
               >
-                <Text style={styles.doneActionText}>Terminer</Text>
+                <View style={styles.doneAction}>
+                  <Text style={styles.doneActionText} numberOfLines={1}>Terminer</Text>
+                </View>
               </Pressable>
             </View>
           </View>
@@ -327,7 +346,6 @@ function createStyles(colors: AppColors, ghost: GhostTokens, isLight: boolean) {
       gap: spacing.xs,
     },
     monthCell: {
-      width: `${(100 - 2 * 1.5) / 3}%`,
       minHeight: 44,
       borderRadius: radius.md,
       alignItems: 'center',
@@ -373,7 +391,7 @@ function createStyles(colors: AppColors, ghost: GhostTokens, isLight: boolean) {
     },
     ghostAction: {
       minHeight: 42,
-      borderRadius: radius.md,
+      borderRadius: radius.pill,
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: spacing.md,
@@ -386,7 +404,7 @@ function createStyles(colors: AppColors, ghost: GhostTokens, isLight: boolean) {
     },
     doneAction: {
       minHeight: 42,
-      borderRadius: radius.md,
+      borderRadius: radius.pill,
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: spacing.md,

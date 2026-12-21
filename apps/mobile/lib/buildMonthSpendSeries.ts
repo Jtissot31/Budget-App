@@ -540,7 +540,7 @@ export function spendTrendScrubLabel(
   if (granularity === 'year') {
     return MONTH_SHORT_FR[Math.min(11, Math.max(0, index))] ?? '';
   }
-  return `Jour ${index + 1}`;
+  return `${index + 1} ${anchor.toLocaleDateString('fr-FR', { month: 'short' })}`;
 }
 
 export function spendTrendPeriodSpentLabel(granularity: SpendTrendGranularity): string {
@@ -566,12 +566,10 @@ export function spendTrendNavigatorLabels(
     end.setDate(start.getDate() + 6);
     const startMonth = start
       .toLocaleDateString('fr-FR', { month: 'short' })
-      .replace('.', '')
-      .toUpperCase();
+      .replace('.', '');
     const endMonth = end
       .toLocaleDateString('fr-FR', { month: 'short' })
-      .replace('.', '')
-      .toUpperCase();
+      .replace('.', '');
     const primary =
       start.getMonth() === end.getMonth()
         ? `${start.getDate()}–${end.getDate()} ${startMonth}`
@@ -588,7 +586,8 @@ export function spendTrendNavigatorLabels(
     return { primary: year, secondary: '', a11y: year };
   }
   const month = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
-  const primary = month.toLocaleDateString('fr-FR', { month: 'long' }).toUpperCase();
+  const monthName = month.toLocaleDateString('fr-FR', { month: 'long' });
+  const primary = monthName.charAt(0).toUpperCase() + monthName.slice(1);
   const secondary = String(month.getFullYear());
   return {
     primary,

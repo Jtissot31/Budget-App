@@ -1,6 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { INCOME_CATEGORY } from '@/constants/categoryOptions';
-import { deleteCategoryBudget, getCategoryBudgets, getCategorySpentForMonth } from '@/lib/db';
+import {
+  deleteCategoryBudget,
+  getCategoryBudgets,
+  getCategorySpentForMonth,
+  getDb,
+  upsertCategory,
+  upsertCategoryBudget,
+} from '@/lib/db';
 import { isSameMonth } from '@/lib/budgetMonth';
 import { getMockBudgetSnapshotForMonth } from '@/lib/budgetMonthMock';
 import { isDemoSeedEnabled } from '@/lib/demoSeedGate';
@@ -23,8 +30,11 @@ export type BudgetCategory = {
 };
 
 const STORAGE_KEY = 'budget_tracker_categories';
-/** v5: stop auto-seeding mock budget allocations when demo seed is off (release APK). */
-const MOCK_VERSION = '5';
+/**
+ * v5: stop auto-seeding mock budget allocations when demo seed is off (release APK).
+ * v6: the nine categories below replace every older one (see `migrateToNineCategories`).
+ */
+const MOCK_VERSION = '6';
 const VERSION_KEY = 'budget_tracker_categories_version';
 
 /** Green-toned palette — one unique color per mock category (shuffled). */
@@ -51,15 +61,123 @@ type MockCategoryDef = {
 /** Lucide icon names (PascalCase) — baseline mock budget categories. */
 const MOCK_CATEGORY_DEFS: MockCategoryDef[] = [
   { id: 'cat-budget-logement', name: 'Logement', icon: 'House', limit: 1200, spent: 1200 },
-  { id: 'cat-budget-epicerie', name: 'Épicerie', icon: 'ShoppingBag', limit: 400, spent: 450 },
-  { id: 'cat-budget-transport', name: 'Transport', icon: 'Car', limit: 300, spent: 245 },
-  { id: 'cat-budget-telephone', name: 'Téléphone', icon: 'Smartphone', limit: 100, spent: 100 },
-  { id: 'cat-budget-restaurants', name: 'Restaurants', icon: 'Utensils', limit: 200, spent: 158 },
-  { id: 'cat-budget-loisirs', name: 'Loisirs', icon: 'Gamepad2', limit: 150, spent: 87 },
-  { id: 'cat-budget-vetements', name: 'Vêtements', icon: 'Shirt', limit: 100, spent: 45 },
+  { id: 'cat-budget-epicerie', name: 'Épicerie', icon: 'ShoppingCart', limit: 400, spent: 450 },
+  { id: 'cat-budget-transport', name: 'Transport / essence', icon: 'Car', limit: 300, spent: 245 },
+  { id: 'cat-budget-restaurants', name: 'Restaurants / cafés', icon: 'Utensils', limit: 200, spent: 158 },
+  { id: 'cat-budget-factures', name: 'Factures', icon: 'Receipt', limit: 250, spent: 210 },
   { id: 'cat-budget-sante', name: 'Santé', icon: 'HeartPulse', limit: 100, spent: 30 },
-  { id: 'cat-budget-depenses-inutiles', name: 'Dépenses inutiles', icon: 'CircleAlert', limit: 150, spent: 95 },
+  { id: 'cat-budget-loisirs', name: 'Loisirs', icon: 'Gamepad2', limit: 150, spent: 87 },
+  { id: 'cat-budget-shopping', name: 'Shopping', icon: 'ShoppingBag', limit: 150, spent: 95 },
+  { id: 'cat-budget-epargne', name: 'Épargne', icon: 'PiggyBank', limit: 300, spent: 300 },
 ];
+
+/**
+ * Where every older category goes: previous budget categories and the legacy taxonomy
+ * (`constants/categoryOptions`). Anything not listed is matched on its name, else Shopping.
+ */
+const NINE_CATEGORY_REMAP: Record<string, string> = {
+  'cat-budget-telephone': 'cat-budget-factures',
+  'cat-budget-vetements': 'cat-budget-shopping',
+  'cat-budget-depenses-inutiles': 'cat-budget-shopping',
+  'cat-home': 'cat-budget-logement',
+  'cat-home-maintenance': 'cat-budget-logement',
+  'cat-food': 'cat-budget-epicerie',
+  'cat-rest': 'cat-budget-restaurants',
+  'cat-gas': 'cat-budget-transport',
+  'cat-transport': 'cat-budget-transport',
+  'cat-travel': 'cat-budget-transport',
+  'cat-car-payment': 'cat-budget-transport',
+  'cat-car-insurance': 'cat-budget-transport',
+  'cat-car-emergency': 'cat-budget-transport',
+  'cat-utilities': 'cat-budget-factures',
+  'cat-phone': 'cat-budget-factures',
+  'cat-insurance': 'cat-budget-factures',
+  'cat-taxes-fees': 'cat-budget-factures',
+  'cat-debt': 'cat-budget-factures',
+  'cat-bank-loan': 'cat-budget-factures',
+  'cat-health': 'cat-budget-sante',
+  'cat-personal-care': 'cat-budget-sante',
+  'cat-fun': 'cat-budget-loisirs',
+  'cat-sports': 'cat-budget-loisirs',
+  'cat-shopping': 'cat-budget-shopping',
+  'cat-clothing': 'cat-budget-shopping',
+  'cat-electronics': 'cat-budget-shopping',
+  'cat-gifts': 'cat-budget-shopping',
+  'cat-pets': 'cat-budget-shopping',
+  'cat-family': 'cat-budget-shopping',
+  'cat-education': 'cat-budget-shopping',
+  'cat-savings': 'cat-budget-epargne',
+};
+
+/** Ids never remapped: income, transfers, uncategorized. */
+const KEEP_CATEGORY_IDS = new Set([INCOME_CATEGORY.id, 'cat-transfer', 'cat-uncategorized']);
+
+const NAME_HINTS: [RegExp, string][] = [
+  [/loge|loyer|hypoth|maison|appart/i, 'cat-budget-logement'],
+  [/[ée]picerie|courses|march[ée]/i, 'cat-budget-epicerie'],
+  [/transport|essence|auto|voiture|bus|taxi|uber|gaz/i, 'cat-budget-transport'],
+  [/resto|restaurant|caf[ée]|bouffe|livraison/i, 'cat-budget-restaurants'],
+  [/facture|t[ée]l[ée]phone|internet|hydro|[ée]lectricit|assurance|abonnement|dette|pr[êe]t/i, 'cat-budget-factures'],
+  [/sant[ée]|pharma|m[ée]dic|dentist|soin/i, 'cat-budget-sante'],
+  [/loisir|sport|gym|sortie|jeu|divertis/i, 'cat-budget-loisirs'],
+  [/[ée]pargne|[ée]conomie|placement/i, 'cat-budget-epargne'],
+];
+
+function remapCategoryId(id: string, name: string): string {
+  const known = NINE_CATEGORY_REMAP[id];
+  if (known) return known;
+  return NAME_HINTS.find(([pattern]) => pattern.test(name))?.[1] ?? 'cat-budget-shopping';
+}
+
+/**
+ * Replaces every expense category with the nine above. Transactions, recurring payments and
+ * budget limits move to the closest new category (limits add up), so no history is lost.
+ */
+async function migrateToNineCategories(): Promise<BudgetCategory[]> {
+  const nineIds = new Set(MOCK_CATEGORY_DEFS.map((def) => def.id));
+  const stored = await readStoredCategories();
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ id: string; name: string }>('SELECT id, name FROM categories');
+  const nameById = new Map<string, string>([
+    ...rows.map((row) => [row.id, row.name] as [string, string]),
+    ...stored.map((category) => [category.id, category.name] as [string, string]),
+  ]);
+
+  // Limits carried over from the old categories (demo starts from its baseline instead).
+  const carried = new Map<string, number>();
+  if (!isDemoSeedEnabled()) {
+    for (const category of stored) {
+      const target = nineIds.has(category.id) ? category.id : remapCategoryId(category.id, category.name);
+      carried.set(target, (carried.get(target) ?? 0) + category.limit);
+    }
+  }
+
+  for (const def of MOCK_CATEGORY_DEFS) {
+    await upsertCategory({ id: def.id, name: def.name, icon: def.icon, color: colorFor(def.id) });
+  }
+
+  for (const [id, name] of nameById) {
+    if (nineIds.has(id) || KEEP_CATEGORY_IDS.has(id)) continue;
+    const target = remapCategoryId(id, name);
+    await db.runAsync('UPDATE transactions SET category_id = ? WHERE category_id = ?', [target, id]);
+    await db.runAsync('UPDATE recurring_payments SET category_id = ? WHERE category_id = ?', [target, id]);
+    await db.runAsync('DELETE FROM category_budgets WHERE category_id = ?', [id]);
+    await db.runAsync('DELETE FROM categories WHERE id = ?', [id]);
+  }
+
+  const next = MOCK_BUDGET_CATEGORIES.map((category) =>
+    isDemoSeedEnabled() ? { ...category } : { ...category, limit: carried.get(category.id) ?? 0, spent: 0 },
+  );
+  for (const category of next) {
+    if (category.limit > 0) await upsertCategoryBudget(category.id, category.limit);
+  }
+  return next;
+}
+
+function colorFor(id: string): string {
+  const index = MOCK_CATEGORY_DEFS.findIndex((def) => def.id === id);
+  return MOCK_CATEGORY_COLORS[index] ?? MOCK_CATEGORY_COLORS[0];
+}
 
 export const MOCK_BUDGET_CATEGORIES: BudgetCategory[] = MOCK_CATEGORY_DEFS.map((def, index) => ({
   ...def,
@@ -124,13 +242,22 @@ async function enrichFromDatabase(categories: BudgetCategory[]): Promise<BudgetC
   }
 }
 
-export async function initializeCategories(): Promise<void> {
+/** Several screens initialise at boot in parallel: the migration must run once. */
+let initializing: Promise<void> | null = null;
+
+export function initializeCategories(): Promise<void> {
+  initializing ??= runInitializeCategories().finally(() => {
+    initializing = null;
+  });
+  return initializing;
+}
+
+async function runInitializeCategories(): Promise<void> {
   try {
     const version = await AsyncStorage.getItem(VERSION_KEY);
     if (version === MOCK_VERSION) return;
 
-    // Demo only: pre-fill budget allocations + fake spend. Release/APK stays empty.
-    const initial = isDemoSeedEnabled() ? buildBaselineCategories() : [];
+    const initial = await migrateToNineCategories();
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
     await AsyncStorage.setItem(VERSION_KEY, MOCK_VERSION);
   } catch (error) {
@@ -224,6 +351,41 @@ export async function addCategory(category: BudgetCategory): Promise<void> {
   } catch (error) {
     console.warn('[budgetCategories] addCategory failed', error);
   }
+}
+
+/** The nine categories, offered as one-tap suggestions on the Budget tab. `starterLimit` is a
+ * typical starting amount, used when the user has no spending history for that category. */
+export const BUDGET_STARTER_CATEGORIES: readonly { id: string; name: string; icon: string; starterLimit: number }[] =
+  MOCK_CATEGORY_DEFS.map((def) => ({ id: def.id, name: def.name, icon: def.icon, starterLimit: def.limit }));
+
+/** Adds starter categories with their limits in one go (one storage write, so no lost updates).
+ * Uses the fixed ids, so transactions already filed under them count right away. */
+export async function addStarterBudgetCategories(items: readonly { id: string; limit: number }[]): Promise<void> {
+  const defs = items
+    .map((item) => ({ item, def: MOCK_CATEGORY_DEFS.find((def) => def.id === item.id) }))
+    .filter((entry): entry is { item: { id: string; limit: number }; def: MockCategoryDef } => entry.def != null);
+  if (defs.length === 0) return;
+  for (const { item, def } of defs) {
+    await upsertCategory({ id: def.id, name: def.name, icon: def.icon, color: colorFor(def.id) });
+    await upsertCategoryBudget(def.id, item.limit);
+  }
+  const stored = await readStoredCategories();
+  const ids = new Set(defs.map(({ def }) => def.id));
+  const now = new Date().toISOString();
+  await saveCategories([
+    ...stored.filter((entry) => !ids.has(entry.id)),
+    ...defs.map(({ item, def }) => ({
+      id: def.id,
+      name: def.name,
+      icon: def.icon,
+      color: colorFor(def.id),
+      limit: item.limit,
+      spent: 0,
+      period: 'monthly' as const,
+      created_by: 'user' as const,
+      createdAt: now,
+    })),
+  ]);
 }
 
 export async function updateCategoryLimit(id: string, limit: number): Promise<void> {

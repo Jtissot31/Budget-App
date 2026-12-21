@@ -38,7 +38,7 @@ export const DASHBOARD_ACCOUNTS: {
   },
   {
     id: '4',
-    name: 'Argent Cash',
+    name: 'Argent comptant',
     number: '',
     balance: 350,
     domain: '',

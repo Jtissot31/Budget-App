@@ -1,5 +1,5 @@
 /**
- * Budget Proto transaction row — square arrow well, category subtitle, signed amount.
+ * Budget Proto transaction row — square arrow well, payment method (transfers: their route), signed amount.
  * Merchant logos replace the income glyph / expense arrow when a logo is available.
  */
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
@@ -9,6 +9,7 @@ import { IncomeIcon } from '@/components/icons/IncomeIcon';
 import { RemoteLogoImage } from '@/components/IconFrame';
 import {
   jakartaMediumText,
+  jakartaRegularText,
   jakartaSemiboldText,
   transactionRowAmountTypography,
 } from '@/constants/theme';
@@ -18,8 +19,17 @@ import {
 } from '@/lib/accountTransactionFlow';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { tapHaptic } from '@/lib/haptics';
-import { getLocalMerchantLogoAsset, getMerchantLogoUrls } from '@/lib/merchantLogo';
+import { MdiIcon } from '@/components/MdiIcon';
+import { useMerchantOverrideMap } from '@/hooks/useMerchantOverrideMap';
+import {
+  getLocalMerchantLogoAsset,
+  getMerchantLogoUrls,
+  normalizeMerchantKey,
+  resolveTransactionMerchantLogo,
+} from '@/lib/merchantLogo';
+import type { MdiIconName } from '@/lib/mdiIconCatalog';
 import { userPickedIconLogoInset, userPickedIconLogoSize } from '@/lib/userPickedIcon';
+import { useInNestedCard } from '@/components/proto/ProtoGlassCard';
 import { useAppTheme } from '@/lib/themeContext';
 import type { SimulatedAccount, Transaction } from '@/types';
 
@@ -27,12 +37,8 @@ const ICON_WELL = 40;
 /** Same inset as `remoteLogoImageStyle`, laid out in flow so native matches web. */
 const LOGO_SIDE = userPickedIconLogoSize(ICON_WELL);
 const LOGO_INSET = userPickedIconLogoInset(ICON_WELL);
-/**
- * Glyph size inside the pale well.
- * Income `$` uses a larger box than expense fallbacks so it reads clearly in the 40px well.
- */
+/** Glyph size for rows without a logo. */
 const ICON_GLYPH_FALLBACK = 24;
-const ICON_GLYPH_INCOME = 30;
 
 type Props = {
   transaction: Transaction;
@@ -40,6 +46,8 @@ type Props = {
   savingsGoals: readonly { id: string; name: string }[];
   isLast: boolean;
   onPressId: (transactionId: string) => void;
+  /** Date under the amount, when the list has no day headers. Also draws the row separator. */
+  dateLabel?: string;
 };
 
 export const ProtoTransactionRow = memo(function ProtoTransactionRow({
@@ -48,7 +56,9 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
   savingsGoals,
   isLast,
   onPressId,
+  dateLabel,
 }: Props) {
+  const nested = useInNestedCard();
   const { colors } = useAppTheme();
   const isIncome = transaction.type === 'income';
   const isTransfer = transaction.type === 'transfer';
@@ -67,24 +77,40 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
         getTransactionTypeLabel('transfer')
       );
     }
-    // List rows: category only — not "Épicerie · Desjardins · 4521".
-    return transaction.categoryName?.trim() || getTransactionTypeLabel(transaction.type);
+    // Payment method, not the category (owner's call: « Visa · 9104 »); the detail page has the category.
+    return (
+      resolveTransactionPaymentMethodLabel(transaction, { accounts, savingsGoals }) ??
+      getTransactionTypeLabel(transaction.type)
+    );
   }, [accounts, isTransfer, savingsGoals, transaction]);
 
+  // The logo / icon the user picked for this merchant wins over the automatic one.
+  const overrideMap = useMerchantOverrideMap();
+  const merchantOverride = isTransfer ? undefined : overrideMap.get(normalizeMerchantKey(transaction.label));
+  const resolvedOverride = useMemo(
+    () => (merchantOverride ? resolveTransactionMerchantLogo(transaction.label, merchantOverride) : null),
+    [merchantOverride, transaction.label],
+  );
+  const manualChoice = merchantOverride?.useAutoLogo === false;
+  const manualIcon = (resolvedOverride?.manualIcon ?? (merchantOverride?.icon || null)) as MdiIconName | null;
+
   const localLogoAsset = useMemo(() => {
-    if (isTransfer) return null;
+    if (isTransfer || manualChoice) return null;
     return getLocalMerchantLogoAsset(transaction.label);
-  }, [isTransfer, transaction.label]);
+  }, [isTransfer, manualChoice, transaction.label]);
 
   const merchantLogoUrls = useMemo(() => {
     if (isTransfer) return [] as string[];
+    const savedLogo = resolvedOverride?.logoUrl ?? null;
+    if (manualChoice) return savedLogo ? [savedLogo] : ([] as string[]);
     // Prefer remote candidates only — bundled assets load via `asset` module id.
     // getMerchantLogoUrls still includes a Metro URI for locals; skip those when we
     // already have a require() module (avoids the flaky Asset.uri path).
-    const urls = getMerchantLogoUrls(transaction.label);
+    const auto = getMerchantLogoUrls(transaction.label);
+    const urls = savedLogo ? [savedLogo, ...auto.filter((url) => url !== savedLogo)] : auto;
     if (localLogoAsset == null) return urls;
     return urls.filter((url) => /^https?:\/\//i.test(url));
-  }, [isTransfer, localLogoAsset, transaction.label]);
+  }, [isTransfer, localLogoAsset, manualChoice, resolvedOverride, transaction.label]);
 
   const [logoSourceIndex, setLogoSourceIndex] = useState(0);
   const [localFailed, setLocalFailed] = useState(false);
@@ -102,7 +128,6 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
   const showMerchantLogo = showLocalLogo || showRemoteLogo;
 
   const amountColor = isIncome ? colors.accentGreen : isTransfer ? colors.textMuted : colors.text;
-  const iconColor = isIncome ? colors.accentGreen : colors.textMuted;
   const abs = Math.abs(transaction.amount);
   const signed =
     isIncome
@@ -116,23 +141,24 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${signed}`}
       onPress={handlePress}
-      style={({ pressed }) => [
-        styles.hit,
-        !isLast && {
-          borderBottomWidth: StyleSheet.hairlineWidth,
-          borderBottomColor: colors.containerBorder,
-        },
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => [styles.hit, pressed && styles.pressed]}
     >
       {/* Layout lives on a plain View. Pressable on Android does not reliably
           apply flexDirection, which stacked the logo above the amount. */}
-      <View style={styles.row}>
+      <View
+        style={styles.row}
+      >
+      {/* Subtle divider under the text (not under the logo), on a plain View: Android drops
+          borders set in a Pressable style function. */}
+      {!isLast && !nested ? (
+        <View pointerEvents="none" style={[styles.divider, { backgroundColor: colors.borderSubtle }]} />
+      ) : null}
       <View
         collapsable={false}
         style={[
           styles.iconWell,
-          !showMerchantLogo && { backgroundColor: colors.surfaceElevated },
+          // Income sits frameless like the logos; its green stays on the amount.
+          !showMerchantLogo && !isIncome && { backgroundColor: colors.surfaceElevated },
           showMerchantLogo && styles.iconWellLogo,
         ]}
       >
@@ -162,10 +188,12 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
               }}
             />
           </View>
+        ) : manualIcon ? (
+          <MdiIcon name={manualIcon} size={ICON_GLYPH_FALLBACK} color={colors.text} />
         ) : isIncome ? (
-          <IncomeIcon size={ICON_GLYPH_INCOME} color={iconColor} />
+          <IncomeIcon size={ICON_GLYPH_FALLBACK} color={colors.textMuted} />
         ) : (
-          <AppIcon family="ionicons" name="trending-down" size={ICON_GLYPH_FALLBACK} color={iconColor} />
+          <AppIcon family="ionicons" name="trending-down" size={ICON_GLYPH_FALLBACK} color={colors.textMuted} />
         )}
       </View>
       <View style={styles.copy} collapsable={false}>
@@ -178,7 +206,7 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
         </Text>
         {subtitle ? (
           <Text
-            style={[styles.subtitle, jakartaMediumText, { color: colors.textMuted }]}
+            style={[styles.subtitle, jakartaRegularText, { color: colors.textMuted }]}
             numberOfLines={1}
             ellipsizeMode="tail"
           >
@@ -186,22 +214,36 @@ export const ProtoTransactionRow = memo(function ProtoTransactionRow({
           </Text>
         ) : null}
       </View>
-      <Text
-        style={[
-          styles.amount,
-          transactionRowAmountTypography({ fontSize: 15, lineHeight: 20 }),
-          { color: amountColor, letterSpacing: -0.3 },
-        ]}
-        numberOfLines={1}
-      >
-        {signed}
-      </Text>
+      <View style={styles.amountCol}>
+        <Text
+          style={[
+            styles.amount,
+            transactionRowAmountTypography({ fontSize: 15, lineHeight: 20 }),
+            { color: amountColor, letterSpacing: -0.3 },
+          ]}
+          numberOfLines={1}
+        >
+          {signed}
+        </Text>
+        {dateLabel ? (
+          <Text style={[styles.date, jakartaMediumText, { color: colors.textMuted }]} numberOfLines={1}>
+            {dateLabel}
+          </Text>
+        ) : null}
+      </View>
       </View>
     </Pressable>
   );
 });
 
 const styles = StyleSheet.create({
+  divider: {
+    position: 'absolute',
+    left: 14 + ICON_WELL + 12,
+    right: 14,
+    bottom: 0,
+    height: StyleSheet.hairlineWidth,
+  },
   hit: {
     alignSelf: 'stretch',
     width: '100%',
@@ -269,9 +311,19 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     ...(Platform.OS === 'web' ? null : { flexShrink: 1, marginTop: 2 }),
   },
+  amountCol: {
+    flexGrow: 0,
+    flexShrink: 0,
+    alignItems: 'flex-end',
+  },
   amount: {
     flexGrow: 0,
     flexShrink: 0,
+  },
+  date: {
+    fontSize: 12.5,
+    lineHeight: 16,
+    marginTop: 2,
   },
   pressed: { opacity: 0.78 },
 });

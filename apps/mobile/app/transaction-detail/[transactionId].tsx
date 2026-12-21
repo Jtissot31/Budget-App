@@ -96,7 +96,11 @@ import {
   getTransactionById,
   getTransactions,
   insertTransaction,
+  getMerchantOverrides,
 } from '@/lib/db';
+import { MerchantEditModal, type MerchantEditTarget } from '@/components/MerchantEditModal';
+import { normalizeMerchantKey } from '@/lib/merchantLogo';
+import { TimePickerSheet } from '@/components/TimePickerSheet';
 import {
   BUDGET_CATEGORY_PICKER_EMPTY_HINT,
   ensureCategoryInPickerList,
@@ -110,12 +114,14 @@ import { HandledSaveError } from '@/lib/editableSaveError';
 import { formatDisplayMoneyAbsolute } from '@/lib/formatDisplayMoney';
 import { parseFormattedNumber } from '@/lib/formatNumber';
 import { toLocalDateInputValue } from '@/lib/localDateInput';
-import { getTransactionInsight } from '@/lib/transactionInsight';
+import { getTransactionInsight, TRANSIT_MERCHANT } from '@/lib/transactionInsight';
+import { reloadMerchantOverrides, useMerchantOverrideMap } from '@/hooks/useMerchantOverrideMap';
 import { tapHaptic, successHaptic } from '@/lib/haptics';
 import { dataEvents } from '@/lib/events';
 import { useAppTheme } from '@/lib/themeContext';
 import { useContactPhotoMap } from '@/hooks/useContactPhotoMap';
 import { accountPickerRowPresentation } from '@/lib/accountBalancePresentation';
+import { AccountPickerMark } from '@/components/wallet/AccountCardPrototypes';
 import {
   countPaymentAccountUsage,
   sortByPaymentAccountUsage,
@@ -146,7 +152,49 @@ type AmountFieldEditor = {
 type DateFieldEditor = {
   dateValue: string;
   onSaveDate: (dayYmd: string) => Promise<void>;
+  /** Opens the hour picker for the Heure row. */
+  onOpenTime?: () => void;
+  /** Saves the litres of a fuel purchase (stored as a « litres: » note line). */
+  onSaveLitres?: (litres: string) => Promise<void>;
+  /** Saves a price per litre: litres = amount ÷ price. */
+  onSavePricePerLitre?: (price: string) => Promise<void>;
+  /** Value colour for custom value content (the Heure text). */
+  textColor?: string;
 };
+
+const FUEL_STATION_RE = /petro[- ]?canada|\besso\b|\bshell\b|ultramar|irving|\bsonic\b|crevier|\bolco\b|husky|chevron|costco (essence|gas)|harnois|pioneer|station[- ]service|\bessence\b|\bcarburant\b/i;
+function formatPricePerLitre(price: number): string {
+  return price.toLocaleString('fr-CA', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+}
+
+const FUEL_CATEGORY_RE = /essence|carburant|gaz\b|fuel/i;
+
+/** Gas purchase: fuel category, or a known station name. */
+function isFuelTransaction(tx: Pick<Transaction, 'type' | 'label' | 'categoryName' | 'note'>): boolean {
+  if (tx.type !== 'expense') return false;
+  if (FUEL_STATION_RE.test(tx.label ?? '') || parseLitresFromNote(tx.note) != null) return true;
+  if (TRANSIT_MERCHANT.test(tx.label ?? '')) return false;
+  // Only a gas station: « Transport / essence » also holds the bus, parking, repairs…
+  const category = tx.categoryName ?? '';
+  return FUEL_CATEGORY_RE.test(category) && !/transport/i.test(category);
+}
+
+function parseLitresFromNote(note?: string): number | null {
+  const line = note?.split('\n').find((part) => part.startsWith('litres:'));
+  const value = line ? Number(line.slice('litres:'.length).trim().replace(',', '.')) : NaN;
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function noteWithLitres(note: string | undefined, litres: number | null): string {
+  const lines = (note ?? '').split('\n').filter((line) => line && !line.startsWith('litres:'));
+  if (litres != null) lines.push(`litres:${litres}`);
+  return lines.join('\n');
+}
+
+const formatLitres = (litres: number) =>
+  litres.toLocaleString('fr-CA', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
+
+const detailTimeValuePressable = { alignSelf: 'flex-end' as const, paddingHorizontal: 4, paddingVertical: 2 };
 
 const detailRowSelectTextStyle: TextStyle = {
   ...detailRowSelectValueText,
@@ -203,6 +251,7 @@ function buildPaymentAccountOptions(
             icon: row.icon,
             logoUrl: row.logoUrl,
             logoAsset: row.logoAsset,
+            leading: <AccountPickerMark account={account} />,
           };
         })
       : (() => {
@@ -488,6 +537,21 @@ function buildTransactionDetailSections(
         label: 'Heure',
         value: formatTransactionTime(tx.date),
         icon: 'time-outline',
+        ...(dateEditor?.onOpenTime
+          ? {
+              valueContent: (
+                <Pressable
+                  onPress={dateEditor.onOpenTime}
+                  accessibilityRole="button"
+                  accessibilityLabel="Modifier l’heure"
+                  hitSlop={8}
+                  style={detailTimeValuePressable}
+                >
+                  <Text style={[detailRowSelectTextStyle, { color: dateEditor.textColor }]}>{formatTransactionTime(tx.date)}</Text>
+                </Pressable>
+              ),
+            }
+          : null),
       },
     ].filter((row) => row.value !== ''),
   };
@@ -566,7 +630,68 @@ function buildTransactionDetailSections(
     ].filter(Boolean) as DetailSection['rows'],
   };
 
+  // Gas: litres (editable) and the price per litre worked out from the amount.
+  const litres = parseLitresFromNote(tx.note);
+  const fuelSection: DetailSection | null = isFuelTransaction(tx)
+    ? {
+        title: 'Essence',
+        rows: [
+          {
+            label: 'Litres',
+            value: litres != null ? `${formatLitres(litres)} L` : 'Ajouter',
+            icon: 'water-outline' as const,
+            ...(dateEditor?.onSaveLitres
+              ? {
+                  valueContent: (
+                    <EditableField
+                      type="text"
+                      value={litres != null ? formatLitres(litres) : ''}
+                      onSave={dateEditor.onSaveLitres}
+                      allowEmpty
+                      align="right"
+                      keyboardType="decimal-pad"
+                      placeholder="Ajouter"
+                      accessibilityLabel="Modifier les litres"
+                      containerStyle={detailRowEditableContainer}
+                      textStyle={detailRowSelectTextStyle}
+                    />
+                  ),
+                }
+              : null),
+          },
+          ...(tx.amount > 0
+            ? [
+                {
+                  label: 'Prix au litre',
+                  value: litres != null ? `${formatPricePerLitre(tx.amount / litres)}$/L` : 'Ajouter',
+                  icon: 'speedometer-outline' as const,
+                  ...(dateEditor?.onSavePricePerLitre
+                    ? {
+                        valueContent: (
+                          <EditableField
+                            type="text"
+                            value={litres != null ? formatPricePerLitre(tx.amount / litres) : ''}
+                            onSave={dateEditor.onSavePricePerLitre}
+                            allowEmpty
+                            align="right"
+                            keyboardType="decimal-pad"
+                            placeholder="Ajouter"
+                            accessibilityLabel="Modifier le prix au litre"
+                            containerStyle={detailRowEditableContainer}
+                            textStyle={detailRowSelectTextStyle}
+                          />
+                        ),
+                      }
+                    : null),
+                },
+              ]
+            : []),
+        ],
+      }
+    : null;
+
   const sections = [transactionSection];
+  if (fuelSection) sections.push(fuelSection);
   if (transferSection) sections.push(transferSection);
   else if (compteSection.rows.length > 0) sections.push(compteSection);
   if (categorySection.rows.length > 0) sections.push(categorySection);
@@ -576,7 +701,7 @@ function buildTransactionDetailSections(
 
 const NOTE_METADATA_PREFIXES = [
   'compte:', 'transfert:', 'asset:', 'goal:', 'articles:',
-  'raison:', 'source:', 'contact:', 'destinataire:', 'expediteur:', 'motif:',
+  'raison:', 'source:', 'contact:', 'destinataire:', 'expediteur:', 'motif:', 'litres:',
 ];
 
 function parseVisibleNoteText(note: string | undefined): string {
@@ -630,7 +755,6 @@ function TransactionDetailCard({
 }) {
   return (
     <SurfaceCard style={[detailSectionsCardStyle(), { gap: spacing.md }]}>
-      <Text style={[detailSectionLabelStyle(), { color: colors.textMuted }]}>DÉTAILS</Text>
       <DetailSectionsList sections={sections} colors={colors} />
       <View style={compactCategoryToNotesGap ? styles.notesSectionCompact : styles.notesSection}>
         <Text style={[detailSubSectionHeaderStyle(), { color: colors.textMuted }]}>Notes</Text>
@@ -641,9 +765,9 @@ function TransactionDetailCard({
             allowEmpty
             value={noteText}
             onSave={onSaveNote}
-            placeholder={EMPTY_DETAIL_VALUE}
+            placeholder="Ajouter une note"
             accessibilityLabel="Modifier la note"
-            textStyle={styles.noteBody}
+            textStyle={noteText ? styles.noteBody : styles.notePlaceholder}
             containerStyle={styles.noteEditableField}
             fieldRef={notesFieldRef}
             onEditStart={onNotesEditStart}
@@ -1111,8 +1235,6 @@ function TransactionReceiptCard({
     () => getRemainingArticleBudget(transaction.amount, articles),
     [articles, transaction.amount],
   );
-  const tearColor = isLight ? 'rgba(0,0,0,0.11)' : 'rgba(255,255,255,0.11)';
-  const ghostBorder = isLight ? 'rgba(0,0,0,0.11)' : 'rgba(255,255,255,0.11)';
   const receiptWell = isLight ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.06)';
   const [scanSourcePickerOpen, setScanSourcePickerOpen] = useState(false);
 
@@ -1134,7 +1256,6 @@ function TransactionReceiptCard({
     >
       {receiptLabel ? (
         <>
-          <View style={[styles.receiptTearLine, { borderColor: tearColor }]} />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={canPreviewReceipt ? 'Voir le reçu' : receiptLabel}
@@ -1220,7 +1341,7 @@ function TransactionReceiptCard({
                 }}
                 style={({ pressed }) => [
                   styles.receiptScanSourceOption,
-                  { borderColor: ghostBorder },
+                  { borderWidth: 0, backgroundColor: receiptWell },
                   pressed && styles.pressed,
                 ]}
               >
@@ -1241,7 +1362,7 @@ function TransactionReceiptCard({
                 }}
                 style={({ pressed }) => [
                   styles.receiptScanSourceOption,
-                  { borderColor: ghostBorder },
+                  { borderWidth: 0, backgroundColor: receiptWell },
                   pressed && styles.pressed,
                 ]}
               >
@@ -1273,6 +1394,22 @@ export default function TransactionDetailScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
   const [transaction, setTransaction] = useState<Transaction | null>(null);
+  const [logoEditTarget, setLogoEditTarget] = useState<MerchantEditTarget | null>(null);
+  // The merchant's saved logo / icon from the shared in-memory map: shown at once, follows a save.
+  const merchantOverrideMap = useMerchantOverrideMap();
+  const merchantKey = transaction && transaction.type !== 'transfer' ? normalizeMerchantKey(transaction.label.trim()) : '';
+  const merchantOverride = merchantKey ? merchantOverrideMap.get(merchantKey) ?? null : null;
+  const [timePickerOpen, setTimePickerOpen] = useState(false);
+  // One tap on the logo opens the merchant's logo options.
+  const openLogoEditor = async () => {
+    if (!transaction || transaction.type === 'transfer') return;
+    const key = transaction.label.trim();
+    if (!key) return;
+    tapHaptic();
+    const overrides = await getMerchantOverrides();
+    const override = overrides.find((item) => normalizeMerchantKey(item.originalName) === normalizeMerchantKey(key));
+    setLogoEditTarget({ originalName: override?.originalName ?? key, displayName: override?.displayName?.trim() || key, override });
+  };
   const [accounts, setAccounts] = useState<SimulatedAccount[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [savingsGoals, setSavingsGoals] = useState<SavingsGoal[]>([]);
@@ -1475,6 +1612,39 @@ export default function TransactionDetailScreen() {
       });
     },
     [categories, persistTransactionUpdate, transaction],
+  );
+
+  const handleSaveLitres = useCallback(
+    async (raw: string) => {
+      if (!transaction) return;
+      const cleaned = raw.replace(/\s/g, '').replace(',', '.').replace(/[^0-9.]/g, '');
+      const value = cleaned ? Number(cleaned) : null;
+      if (value != null && (!Number.isFinite(value) || value <= 0 || value > 2000)) {
+        Alert.alert('Litres invalides', 'Entre un nombre de litres, par exemple 42,5.');
+        throw new HandledSaveError();
+      }
+      await persistTransactionUpdate({ note: noteWithLitres(transaction.note, value) });
+    },
+    [persistTransactionUpdate, transaction],
+  );
+
+  const handleSavePricePerLitre = useCallback(
+    async (raw: string) => {
+      if (!transaction) return;
+      const cleaned = raw.replace(/\s/g, '').replace(',', '.').replace(/[^0-9.]/g, '');
+      if (!cleaned) {
+        await persistTransactionUpdate({ note: noteWithLitres(transaction.note, null) });
+        return;
+      }
+      const price = Number(cleaned);
+      if (!Number.isFinite(price) || price <= 0 || price > 10 || transaction.amount <= 0) {
+        Alert.alert('Prix invalide', 'Entre le prix au litre, par exemple 1,609.');
+        throw new HandledSaveError();
+      }
+      const litres = Math.round((transaction.amount / price) * 100) / 100;
+      await persistTransactionUpdate({ note: noteWithLitres(transaction.note, litres) });
+    },
+    [persistTransactionUpdate, transaction],
   );
 
   const handleSaveDate = useCallback(
@@ -1889,8 +2059,24 @@ export default function TransactionDetailScreen() {
     return {
       dateValue: transaction.date,
       onSaveDate: handleSaveDate,
+      onOpenTime: () => setTimePickerOpen(true),
+      onSaveLitres: handleSaveLitres,
+      onSavePricePerLitre: handleSavePricePerLitre,
+      textColor: colors.text,
     };
-  }, [handleSaveDate, transaction]);
+  }, [colors.text, handleSaveDate, handleSaveLitres, handleSavePricePerLitre, transaction]);
+
+  const handleSaveTime = useCallback(
+    async (hour: number, minute: number) => {
+      if (!transaction) return;
+      const next = new Date(transaction.date);
+      if (Number.isNaN(next.getTime())) return;
+      if (next.getHours() === hour && next.getMinutes() === minute) return;
+      next.setHours(hour, minute, 0, 0);
+      await persistTransactionUpdate({ date: next.toISOString() });
+    },
+    [persistTransactionUpdate, transaction],
+  );
 
   const articles = useMemo(
     () => (transaction ? parseItemizedNote(transaction.note) : []),
@@ -2118,6 +2304,26 @@ export default function TransactionDetailScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           keyboardVerticalOffset={Platform.OS === 'ios' ? topBarHeight : 0}
         >
+          {transaction ? (
+            <TimePickerSheet
+              visible={timePickerOpen}
+              hour={new Date(transaction.date).getHours() || 0}
+              minute={new Date(transaction.date).getMinutes() || 0}
+              onClose={() => setTimePickerOpen(false)}
+              onSave={handleSaveTime}
+            />
+          ) : null}
+          <MerchantEditModal
+            visible={Boolean(logoEditTarget)}
+            merchant={logoEditTarget}
+            showDelete={false}
+            transactionMerchantNames={transaction ? [transaction.label] : []}
+            onClose={() => setLogoEditTarget(null)}
+            onSaved={async () => {
+              await reloadMerchantOverrides();
+              await load();
+            }}
+          />
           <ScrollView
             ref={scrollRef}
             style={[styles.scroll, { backgroundColor: colors.background }]}
@@ -2143,7 +2349,15 @@ export default function TransactionDetailScreen() {
                 <View style={styles.scrollContent}>
                   <View style={[accountDetailHeroBlockStyle(), { gap: spacing.lg }]}>
                     <View style={styles.heroIdentityRow}>
-                      <TransactionAvatar transaction={transaction} contactPhotoUri={contactPhotoUri} size={isTransfer ? 46 : 56} />
+                      <Pressable
+                        onPress={() => void openLogoEditor()}
+                        disabled={isTransfer}
+                        accessibilityRole="button"
+                        accessibilityLabel="Changer le logo"
+                        hitSlop={6}
+                      >
+                        <TransactionAvatar transaction={transaction} contactPhotoUri={contactPhotoUri} merchantOverride={merchantOverride} size={isTransfer ? 46 : 56} />
+                      </Pressable>
                       <View style={styles.heroIdentityCopy}>
                         <EditableField
                           type="text"
@@ -2171,7 +2385,10 @@ export default function TransactionDetailScreen() {
                     />
                   </View>
 
-                  {insight ? <TransactionInsightCard insight={insight} /> : null}
+                  {insight ? (
+                    // Folded card right above the details; the arrow opens it.
+                    <TransactionInsightCard insight={insight} />
+                  ) : null}
 
                   <TransactionDetailCard
                     sections={detailSections}
@@ -2364,6 +2581,12 @@ const styles = StyleSheet.create({
   },
   noteBody: {
     ...typographyKit.body,
+  },
+  // Empty note: quiet, row-sized hint instead of a big grey headline.
+  notePlaceholder: {
+    ...jakartaMediumText,
+    fontSize: 15,
+    lineHeight: 21,
   },
   rowHit: {
     alignSelf: 'stretch' as const,

@@ -65,3 +65,7 @@ expo-env.d.ts
 .agent-tmp-export/
 .agent-tmp*
 _figma-import/
+
+# Native folder is generated on EAS (prebuild); the local one may be stale.
+/android/
+/ios/

@@ -13,7 +13,7 @@ export function SettingsSection({ title, children, style }: Props) {
   return (
     <View style={[styles.section, style]}>
       <SectionLabel title={title} />
-      <ListCard style={styles.card}>{children}</ListCard>
+      <ListCard nested style={styles.card}>{children}</ListCard>
     </View>
   );
 }

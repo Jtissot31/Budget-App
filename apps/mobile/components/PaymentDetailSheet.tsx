@@ -81,6 +81,7 @@ import type {
   RecurringPaymentKind,
   SimulatedAccount,
 } from '@/types';
+import { FitText } from '@/components/kit/FitText';
 
 export type PaymentDetailPayload = {
   name: string;
@@ -133,6 +134,19 @@ function formatPaymentDetailDate(isoDate: string): string {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return isoDate.slice(0, 10);
   return date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function frequencyPeriodShort(frequency: RecurringPaymentFrequency): string {
+  switch (frequency) {
+    case 'weekly':
+      return 'sem.';
+    case 'biweekly':
+      return '2 sem.';
+    case 'yearly':
+      return 'an';
+    default:
+      return 'mois';
+  }
 }
 
 export function PaymentDetailSheet({ detail, onClose, onDeleted }: Props) {
@@ -717,6 +731,7 @@ export function PaymentDetailSheet({ detail, onClose, onDeleted }: Props) {
     ? formatRecurringPaymentAmount(displayAmount, displayKind)
     : formatDisplayMoneyAbsolute(displayAmount);
   const amountDirection = recurringPaymentAmountDirection(displayKind);
+  const showPerPeriodAmount = Boolean(detail.recurring) && !isEstimatedPayRow;
   const displayName = inlinePayment?.name ?? detail.name;
 
   const onSaveRecurring = async () => {
@@ -828,14 +843,29 @@ export function PaymentDetailSheet({ detail, onClose, onDeleted }: Props) {
               ) : null}
             </View>
 
-            <TransactionAmountLabel
-              amount={formattedAmount}
-              direction={amountDirection}
-              color={amountTint}
-              textStyle={detailHeroAmount}
-              containerStyle={styles.heroAmountContainer}
-              showDirectionIcon
-            />
+            {showPerPeriodAmount ? (
+              <View style={styles.perPeriodRow}>
+                <Text
+                  style={[detailHeroAmount, styles.perPeriodAmount, { color: amountTint }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.6}>
+                  {formattedAmount}
+                  <Text style={[styles.perPeriodSuffix, { color: colors.textSecondary }]}>
+                    {` / ${frequencyPeriodShort(displayFrequency)}`}
+                  </Text>
+                </Text>
+              </View>
+            ) : (
+              <TransactionAmountLabel
+                amount={formattedAmount}
+                direction={amountDirection}
+                color={amountTint}
+                textStyle={detailHeroAmount}
+                containerStyle={styles.heroAmountContainer}
+                showDirectionIcon
+              />
+            )}
           </View>
 
           {isEstimatedPayRow ? (
@@ -859,18 +889,15 @@ export function PaymentDetailSheet({ detail, onClose, onDeleted }: Props) {
               <Text style={[detailSectionLabelStyle(), { color: colors.textMuted }]}>
                 {displayKind === 'income' ? 'PROJECTION REVENU' : 'IMPACT BUDGET'}
               </Text>
-              <Text
+              <FitText
                 style={[
                   styles.impactValue,
                   displayKind === 'income' && { color: colors.success },
                   !isRecurringActive && { color: colors.textMuted },
                 ]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.72}
               >
                 {impactSummary.primary}
-              </Text>
+              </FitText>
               <Text style={styles.impactHint}>{impactSummary.secondary}</Text>
               {isRecurringActive &&
               detailCategoryBudget &&
@@ -1041,6 +1068,19 @@ function createStyles(colors: AppColors) {
     heroSubtitle: {
       ...typographyKit.microMedium,
       color: colors.textMuted,
+    },
+    perPeriodRow: {
+      alignSelf: 'stretch',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    perPeriodAmount: {
+      textAlign: 'center',
+    },
+    perPeriodSuffix: {
+      ...jakartaExtraBoldText,
+      fontSize: 22,
+      letterSpacing: -0.2,
     },
     heroAmountContainer: {
       justifyContent: 'center',
